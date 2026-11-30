@@ -62,7 +62,7 @@ public:
         int dispLen{ 0 };
     };
 
-    // Represents one visible "Line N:" entry in the dock. Its first match is the jump target.
+    // Represents one visible "Line N:" entry in the dock; pos and length are those of its first match
     struct Hit
     {
         std::string  fullPathUtf8;
@@ -153,7 +153,7 @@ public:
     static void setStatusCallback(StatusCallback cb) { _statusCallback = std::move(cb); }
 
     static bool SwitchAndJump(Hit hit);  // Opens or activates the hit's file, then selects the hit
-    void scrollToHitAndHighlight(int displayLineStart);
+    void showMatch(size_t hitIndex, Sci_Position pos);  // Selects a line's match in the dock, F4 goes on from it
 
     // ------------------- Global Shortcut Actions -----------------
     void focusDock();                     // F7: Show dock and set keyboard focus
@@ -288,8 +288,11 @@ private:
     // -------------------- Callbacks/Subclassing ---------------
     static void toggleFoldAtLine(HWND hSci, int line);
     static void foldFromMarginClick(HWND hSci, int line, bool ctrl, bool shift);
-    static bool navigateFromDockLine(HWND hSci, int dispLine);
+    static bool navigateFromDockPos(HWND hSci, Sci_Position pos);
     void gotoAdjacentHit(int direction);  // shared impl for gotoNextHit/gotoPrevHit
+    bool jumpToMatch(size_t hitIndex, size_t matchIndex) const;
+    void showStop(size_t hitIndex, size_t matchIndex, bool center);
+    bool shownStopValid() const;
     static LRESULT CALLBACK sciSubclassProc(HWND, UINT, WPARAM, LPARAM);
     static inline WNDPROC s_prevSciProc = nullptr;
 
@@ -397,4 +400,14 @@ private:
     // O(1) mapping from absolute line start to hit index
     void rebuildHitLineIndex();
     std::unordered_map<int, int> _lineStartToHitIndex;
+
+    // The match F4 or a jump from the dock went to, with the selection that shows it
+    struct ShownStop {
+        size_t hit = SIZE_MAX;
+        size_t match = 0;
+        int lineStart = -1;
+        Sci_Position selStart = -1;
+        Sci_Position selEnd = -1;
+    };
+    ShownStop _shownStop;
 };

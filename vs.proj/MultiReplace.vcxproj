@@ -68,6 +68,7 @@
     <ClInclude Include="..\src\FileLoad.h" />
     <ClInclude Include="..\src\FileLoadPool.h" />
     <ClInclude Include="..\src\HiddenSciGuard.h" />
+    <ClInclude Include="..\src\HitNavigation.h" />
     <ClInclude Include="..\src\image_data.h" />
     <ClInclude Include="..\src\IniFileCache.h" />
     <ClInclude Include="..\src\InputBlock.h" />

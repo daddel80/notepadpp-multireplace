@@ -23,6 +23,7 @@
 #include "StaticDialog/Docking.h"
 #include "StaticDialog/DockingDlgInterface.h"
 #include "ResultDock.h"
+#include "HitNavigation.h"
 #include "EditorIndicators.h"
 #include "NppStyleKit.h"
 #include "image_data.h"
@@ -73,6 +74,18 @@ namespace {
         std::string text(static_cast<size_t>(send(SCI_LINELENGTH, static_cast<uptr_t>(line), 0)), '\0');
         send(SCI_GETLINE, static_cast<uptr_t>(line), reinterpret_cast<sptr_t>(text.data()));
         return text;
+    }
+
+    // A dock line as HitNavigation sees it: where its matches are shown and where its text ends
+    static HitNavigation::Line navLine(HWND hSci, const ResultDock::Hit& hit)
+    {
+        HitNavigation::Line line;
+        line.matches.reserve(hit.matches.size());
+        for (const ResultDock::RowMatch& m : hit.matches)
+            line.matches.push_back({ m.dispStart, m.dispLen });
+        const LRESULT dockLine = ::SendMessage(hSci, SCI_LINEFROMPOSITION, hit.displayLineStart, 0);
+        line.textEnd = static_cast<int>(::SendMessage(hSci, SCI_GETLINEENDPOSITION, dockLine, 0) - hit.displayLineStart);
+        return line;
     }
 
     static constexpr uint32_t argb(BYTE a, COLORREF c)
@@ -141,6 +154,7 @@ void ResultDock::clear()
     // ----- Data structures -------------------------------------------------
     _hits.clear();
     _lineStartToHitIndex.clear();
+    _shownStop = {};
 
     _slotToColor.clear();
 
@@ -881,7 +895,7 @@ void ResultDock::applyHitIndicators(const std::vector<Hit>& hits) const
     for (const auto& h : hits) {
         if (h.displayLineStart < 0) continue;
         for (const RowMatch& m : h.matches) {
-            if (m.dispStart < 0 || m.colorIndex < 0 || m.colorIndex >= MAX_ENTRY_COLORS) continue;
+            if (m.dispStart < 0 || m.dispLen <= 0 || m.colorIndex < 0 || m.colorIndex >= MAX_ENTRY_COLORS) continue;
             S(SCI_SETINDICATORCURRENT, INDIC_ENTRY_BG_BASE + m.colorIndex);
             S(SCI_INDICATORFILLRANGE, h.displayLineStart + m.dispStart, m.dispLen);
         }
@@ -1030,7 +1044,8 @@ void ResultDock::prependBlock(const std::string& dockTextU8, std::vector<Hit>& n
 
     rebuildHitLineIndex();
 
-    // Ensure view starts at top-left after new block is inserted
+    // The new search shows at the top-left with the caret on its header, so F4 begins with its hits
+    S(SCI_SETEMPTYSELECTION, 0, 0);
     S(SCI_SETFIRSTVISIBLELINE, 0, 0);
     S(SCI_SETXOFFSET, 0, 0);
 
@@ -1410,7 +1425,8 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
             prevDocLine = line0;
         }
 
-        // The match on the current row, shown when it starts within the displayed text
+        // The match on the current row, shown when it starts within the displayed text; one of length 0
+        // keeps its place there for navigation
         RowMatch& m = rows.back().matches.emplace_back();
         m.findTextW = crit.findTextW;
         m.pos = h.pos;
@@ -1418,12 +1434,8 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
         m.searchFlags = crit.searchFlags;
         m.colorIndex = crit.colorIndex;
         if (dispStart < displayU8.size()) {
-            size_t safeLen = dispLen;
-            if (dispStart + safeLen > displayU8.size()) safeLen = displayU8.size() - dispStart;
-            if (safeLen > 0) {
-                m.dispStart = (int)(prefixU8Len + dispStart);
-                m.dispLen = (int)safeLen;
-            }
+            m.dispStart = (int)(prefixU8Len + dispStart);
+            m.dispLen = (int)(std::min)(dispLen, displayU8.size() - dispStart);
         }
     }
 }
@@ -1873,13 +1885,46 @@ bool ResultDock::SwitchAndJump(Hit hit)
     return true;
 }
 
-void ResultDock::scrollToHitAndHighlight(int displayLineStart)
+// Opens the dock line's file and selects one of the line's matches there
+bool ResultDock::jumpToMatch(size_t hitIndex, size_t matchIndex) const
 {
-    if (!_hSci || displayLineStart < 0)
+    if (hitIndex >= _hits.size()) return false;
+    const Hit& row = _hits[hitIndex];
+    const std::wstring wPath = Encoding::utf8ToWString(row.fullPathUtf8);
+    if (wPath.empty()) return false;
+
+    // Only what the jump needs, not the line's other matches
+    Hit target;
+    target.fullPathUtf8 = row.fullPathUtf8;
+    target.docLine = row.docLine;
+    target.pos = row.pos;
+    target.length = row.length;
+    target.searchFlags = row.searchFlags;
+    target.findTextW = row.findTextW;
+    if (matchIndex < row.matches.size()) {
+        const RowMatch& m = row.matches[matchIndex];
+        target.pos = m.pos;
+        target.length = m.length;
+        target.searchFlags = m.searchFlags;
+        if (m.findTextW) target.findTextW = *m.findTextW;
+    }
+
+    if (SwitchAndJump(std::move(target))) return true;
+    if (_statusCallback)
+        _statusCallback(LM.get(L"status_tab_not_found", { wPath }), true);
+    return false;
+}
+
+// Selects a match of a dock line as the current one, the place F4 and Shift+F4 go on from; a match beyond
+// the shown text is marked by the caret at the end of the line
+void ResultDock::showStop(size_t hitIndex, size_t matchIndex, bool center)
+{
+    if (!_hSci || hitIndex >= _hits.size() || _hits[hitIndex].displayLineStart < 0)
         return;
+    const Hit& hit = _hits[hitIndex];
 
     // Get the document line from the byte position
-    int docLine = static_cast<int>(S(SCI_LINEFROMPOSITION, displayLineStart, 0));
+    int docLine = static_cast<int>(S(SCI_LINEFROMPOSITION, hit.displayLineStart, 0));
 
     // Ensure the line is visible (expand any collapsed folds containing this line)
     S(SCI_ENSUREVISIBLE, docLine, 0);
@@ -1894,33 +1939,61 @@ void ResultDock::scrollToHitAndHighlight(int displayLineStart)
         parentLine = static_cast<int>(S(SCI_GETFOLDPARENT, parentLine, 0));
     }
 
-    // Convert document line to visible (display) line for proper centering
-    // This accounts for collapsed folds above the target line
-    int visibleLine = static_cast<int>(S(SCI_VISIBLEFROMDOCLINE, docLine, 0));
-
-    // Calculate target scroll position BEFORE setting selection
-    // (SCI_SETSEL can trigger auto-scroll which would corrupt our calculation)
-    int linesOnScreen = static_cast<int>(S(SCI_LINESONSCREEN, 0, 0));
-    int targetFirstLine = visibleLine - (linesOnScreen / 2);
-    if (targetFirstLine < 0) targetFirstLine = 0;
+    Sci_Position selStart = S(SCI_GETLINEENDPOSITION, docLine, 0);
+    Sci_Position selEnd = selStart;
+    if (matchIndex < hit.matches.size() && hit.matches[matchIndex].dispStart >= 0) {
+        selStart = hit.displayLineStart + hit.matches[matchIndex].dispStart;
+        selEnd = selStart + hit.matches[matchIndex].dispLen;
+    }
 
     // Suppress redraw during scroll operations to prevent flicker
     ::SendMessage(_hSci, WM_SETREDRAW, FALSE, 0);
 
-    // First scroll to the target position
-    S(SCI_SETFIRSTVISIBLELINE, targetFirstLine, 0);
+    if (center) {
+        // Convert document line to visible (display) line for proper centering
+        // This accounts for collapsed folds above the target line
+        int visibleLine = static_cast<int>(S(SCI_VISIBLEFROMDOCLINE, docLine, 0));
 
-    // Now set the selection (this won't auto-scroll since we're already at the right position)
-    Sci_Position lineStartPos = S(SCI_POSITIONFROMLINE, docLine, 0);
-    Sci_Position lineEndPos = S(SCI_GETLINEENDPOSITION, docLine, 0);
-    S(SCI_SETSEL, lineStartPos, lineEndPos);
+        // Calculate target scroll position BEFORE setting selection
+        // (SCI_SETSEL can trigger auto-scroll which would corrupt our calculation)
+        int linesOnScreen = static_cast<int>(S(SCI_LINESONSCREEN, 0, 0));
+        int targetFirstLine = visibleLine - (linesOnScreen / 2);
+        if (targetFirstLine < 0) targetFirstLine = 0;
+        S(SCI_SETFIRSTVISIBLELINE, targetFirstLine, 0);
 
-    // Reset horizontal scroll to show line beginning
-    S(SCI_SETXOFFSET, 0, 0);
+        // Show the line from its beginning; the selection scrolls on only as far as the match needs
+        S(SCI_SETXOFFSET, 0, 0);
+    }
+    S(SCI_SETSEL, selStart, selEnd);
 
     // Re-enable redraw and force repaint
     ::SendMessage(_hSci, WM_SETREDRAW, TRUE, 0);
     ::RedrawWindow(_hSci, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW);
+
+    _shownStop = { hitIndex, matchIndex, hit.displayLineStart, selStart, selEnd };
+}
+
+// Selects the match at a document position on a dock line, the line's first one when none is there
+void ResultDock::showMatch(size_t hitIndex, Sci_Position pos)
+{
+    if (hitIndex >= _hits.size()) return;
+    const std::vector<RowMatch>& matches = _hits[hitIndex].matches;
+    size_t matchIndex = 0;
+    for (size_t m = 0; m < matches.size(); ++m) {
+        if (matches[m].pos == pos) { matchIndex = m; break; }
+    }
+    showStop(hitIndex, matchIndex, true);
+}
+
+// True while the dock still shows the kept match: same line, same selection
+bool ResultDock::shownStopValid() const
+{
+    if (!_hSci || _shownStop.hit >= _hits.size()) return false;
+    const Hit& hit = _hits[_shownStop.hit];
+    return hit.displayLineStart == _shownStop.lineStart
+        && _shownStop.match < (std::max)(size_t{ 1 }, hit.matches.size())
+        && S(SCI_GETSELECTIONSTART, 0, 0) == _shownStop.selStart
+        && S(SCI_GETSELECTIONEND, 0, 0) == _shownStop.selEnd;
 }
 
 // ------------------- Global Shortcut Actions -----------------
@@ -1979,29 +2052,40 @@ void ResultDock::gotoAdjacentHit(int direction)
     }
     if (blockHits.empty()) return;
 
-    // Find current position among block hits and step in the given direction
+    // Every match of the block's lines is a stop, as in Notepad++'s search results
     const size_t n = blockHits.size();
+    std::vector<size_t> counts;
+    counts.reserve(n);
+    for (size_t i : blockHits)
+        counts.push_back((std::max)(size_t{ 1 }, _hits[i].matches.size()));
+    auto blockLine = [&](size_t hitIndex) -> size_t {
+        const auto it = std::lower_bound(blockHits.begin(), blockHits.end(), hitIndex);
+        return (it != blockHits.end() && *it == hitIndex) ? static_cast<size_t>(it - blockHits.begin()) : SIZE_MAX;
+    };
+
+    // Go on from the match the dock shows, else from the caret or selection on a hit line, else from the
+    // nearest hit line in the travel direction
     Sci_Position curLineStart = S(SCI_POSITIONFROMLINE, curLine, 0);
-
-    // Default: first hit (forward) or last hit (backward)
-    size_t pick = (direction > 0) ? 0 : n - 1;
-
     auto curIt = _lineStartToHitIndex.find(static_cast<int>(curLineStart));
-    if (curIt != _lineStartToHitIndex.end()) {
-        // Currently on a hit line — advance by one step in direction
-        for (size_t b = 0; b < n; ++b) {
-            if (blockHits[b] == static_cast<size_t>(curIt->second)) {
-                pick = (b + direction + n) % n;
-                break;
-            }
-        }
+    const size_t shownLine = shownStopValid() ? blockLine(_shownStop.hit) : SIZE_MAX;
+    const size_t caretLine = (curIt != _lineStartToHitIndex.end()) ? blockLine(static_cast<size_t>(curIt->second)) : SIZE_MAX;
+
+    HitNavigation::Stop target{ (direction > 0) ? 0 : n - 1, 0 };
+    if (shownLine != SIZE_MAX) {
+        target = HitNavigation::step(counts, { shownLine, _shownStop.match }, direction);
+    }
+    else if (caretLine != SIZE_MAX) {
+        // A selection is the current place: forward from its end, backward from its start
+        Sci_Position from = S(direction > 0 ? SCI_GETSELECTIONEND : SCI_GETSELECTIONSTART, 0, 0);
+        if (S(SCI_LINEFROMPOSITION, from, 0) != curLine) from = curPos;
+        target = HitNavigation::stepFromCaret(counts, caretLine, navLine(_hSci, _hits[blockHits[caretLine]]),
+            static_cast<int>(from - curLineStart), direction);
     }
     else {
-        // Not on a hit line — find nearest hit in the travel direction
         if (direction > 0) {
             for (size_t b = 0; b < n; ++b) {
                 if (_hits[blockHits[b]].displayLineStart > static_cast<int>(curLineStart)) {
-                    pick = b;
+                    target.line = b;
                     break;
                 }
             }
@@ -2009,17 +2093,17 @@ void ResultDock::gotoAdjacentHit(int direction)
         else {
             for (size_t b = n; b-- > 0;) {
                 if (_hits[blockHits[b]].displayLineStart < static_cast<int>(curLineStart)) {
-                    pick = b;
+                    target.line = b;
                     break;
                 }
             }
         }
+        target.match = (direction > 0) ? 0 : counts[target.line] - 1;
     }
 
-    size_t hitIdx = blockHits[pick];
-    navigateFromDockLine(_hSci,
-        static_cast<int>(S(SCI_LINEFROMPOSITION, _hits[hitIdx].displayLineStart, 0)));
-    scrollToHitAndHighlight(_hits[hitIdx].displayLineStart);
+    const size_t hitIdx = blockHits[target.line];
+    jumpToMatch(hitIdx, target.match);
+    showStop(hitIdx, target.match, true);
 }
 
 ResultDock::CursorHitInfo ResultDock::getCurrentCursorHitInfo() const {
@@ -2101,6 +2185,7 @@ size_t ResultDock::getHitIndexAtLineStart(int lineStartPos) const
 
 void ResultDock::rebuildHitLineIndex()
 {
+    _shownStop = {};   // the hit list changed
     _lineStartToHitIndex.clear();
     _lineStartToHitIndex.reserve(_hits.size());
     for (int i = 0; i < (int)_hits.size(); ++i)
@@ -2509,10 +2594,11 @@ void ResultDock::foldFromMarginClick(HWND hwnd, int line, bool ctrl, bool shift)
     ::SendMessage(hwnd, SCI_SETXOFFSET, 0, 0);
 }
 
-// Navigate from a result dock line to the corresponding hit in the editor.
+// Double-click or Enter on a dock line: jumps to the match at pos, else to the line's first one.
 // Returns true if the line was a hit and navigation was initiated.
-bool ResultDock::navigateFromDockLine(HWND hwnd, int dispLine)
+bool ResultDock::navigateFromDockPos(HWND hwnd, Sci_Position pos)
 {
+    const int dispLine = static_cast<int>(::SendMessage(hwnd, SCI_LINEFROMPOSITION, pos, 0));
     const int lineLen = static_cast<int>(::SendMessage(hwnd, SCI_LINELENGTH, dispLine, 0));
     if (lineLen <= 0) return false;
 
@@ -2525,30 +2611,17 @@ bool ResultDock::navigateFromDockLine(HWND hwnd, int dispLine)
     const size_t hitIndex = dock.getHitIndexAtLineStart(static_cast<int>(lineStartPos));
     if (hitIndex == SIZE_MAX) return false;
 
-    const auto& allHits = dock.hits();
-    if (hitIndex >= allHits.size()) return false;
-    const Hit& hit = allHits[hitIndex];
+    // The kept match while the dock still shows it on this line, else the one at pos
+    const size_t matchIndex = (dock.shownStopValid() && dock._shownStop.hit == hitIndex)
+        ? dock._shownStop.match
+        : HitNavigation::matchAt(navLine(hwnd, dock._hits[hitIndex]), static_cast<int>(pos - lineStartPos));
 
-    const std::wstring wPath = Encoding::utf8ToWString(hit.fullPathUtf8);
-    if (wPath.empty()) return false;
-
-    // Preserve dock scroll and cursor position across navigation
+    // Preserve dock scroll position across navigation
     const int firstVisible = static_cast<int>(::SendMessage(hwnd, SCI_GETFIRSTVISIBLELINE, 0, 0));
-    auto restoreDockView = [&]() {
-        ::SendMessage(hwnd, SCI_SETFIRSTVISIBLELINE, firstVisible, 0);
-        const Sci_Position dockLineStart = (Sci_Position)::SendMessage(hwnd, SCI_POSITIONFROMLINE, dispLine, 0);
-        ::SendMessage(hwnd, SCI_SETEMPTYSELECTION, dockLineStart, 0);
-        };
-
-    // Open/switch/create the target file and jump to the hit
-    if (!SwitchAndJump(hit)) {
-        if (_statusCallback)
-            _statusCallback(LM.get(L"status_tab_not_found", { wPath }), true);
-        return false;
-    }
-
-    restoreDockView();
-    return true;
+    const bool jumped = dock.jumpToMatch(hitIndex, matchIndex);
+    ::SendMessage(hwnd, SCI_SETFIRSTVISIBLELINE, firstVisible, 0);
+    dock.showStop(hitIndex, matchIndex, false);
+    return jumped;
 }
 
 LRESULT CALLBACK ResultDock::sciSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
@@ -2606,7 +2679,10 @@ LRESULT CALLBACK ResultDock::sciSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPA
             return 0;
         }
 
-        navigateFromDockLine(hwnd, dispLine);
+        // The character under the mouse picks the match
+        Sci_Position charPos = (Sci_Position)::SendMessage(hwnd, SCI_CHARPOSITIONFROMPOINT, x, y);
+        if (::SendMessage(hwnd, SCI_LINEFROMPOSITION, charPos, 0) != dispLine) charPos = posInDock;
+        navigateFromDockPos(hwnd, charPos);
         return 0;
     }
 
@@ -2651,7 +2727,7 @@ LRESULT CALLBACK ResultDock::sciSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPA
 
             // Enter on a hit line navigates to the match in the editor
             if (wp == VK_RETURN) {
-                navigateFromDockLine(hwnd, line);
+                navigateFromDockPos(hwnd, pos);
                 return 0;
             }
         }

@@ -344,6 +344,7 @@
 #define IDC_CFG_PICKUP_SELECTION          7911
 #define IDC_CFG_AUTO_ESCAPE_FIND          7912
 #define IDC_CFG_SEARCH_OPEN_DOCS          7913
+#define IDC_CFG_ALL_FROM_CURSOR_HELP      7914
 
 // -------------------------------------------------------------------
 //  List View Panel - Result Dock Group (7920-7929)

@@ -36,6 +36,15 @@ static LanguageManager& LM = LanguageManager::instance();
 
 static int clampInt(int v, int lo, int hi) { return (v < lo) ? lo : (v > hi ? hi : v); }
 
+// Language key of the text a (?) marker shows, nullptr for other controls
+static const wchar_t* helpTextKey(int markerId) {
+    switch (markerId) {
+    case IDC_CFG_ALL_FROM_CURSOR_HELP: return L"tooltip_all_from_cursor_help";
+    case IDC_CFG_REPORT_TEMPLATE_HELP: return L"tooltip_report_template_help";
+    default: return nullptr;
+    }
+}
+
 // ============================================================================
 // DATA BINDINGS
 // ============================================================================
@@ -143,9 +152,9 @@ MultiReplaceConfigDialog::~MultiReplaceConfigDialog()
     delete dpiMgr;
     dpiMgr = nullptr;
     if (_hCategoryFont) { ::DeleteObject(_hCategoryFont); _hCategoryFont = nullptr; }
-    if (_hTooltip) {
-        DestroyWindow(_hTooltip);
-        _hTooltip = nullptr;
+    if (_hHelpTip) {
+        DestroyWindow(_hHelpTip);
+        _hHelpTip = nullptr;
     }
 }
 
@@ -262,6 +271,9 @@ void MultiReplaceConfigDialog::refreshUILanguage()
         }
     }
 
+    // A (?) follows the new text; its balloon takes the new language when it next shows
+    placeHelpMarkers();
+
     // Force complete repaint with background erase
     RedrawWindow(_hSelf, nullptr, nullptr,
         RDW_ERASE | RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
@@ -305,12 +317,6 @@ intptr_t CALLBACK MultiReplaceConfigDialog::run_dlgProc(UINT message, WPARAM wPa
         else {
             SetWindowPos(_hSelf, nullptr, 0, 0, finalW, finalH, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
         }
-
-        // Create tooltip control
-        _hTooltip = CreateWindowEx(WS_EX_TOPMOST, TOOLTIPS_CLASS, nullptr,
-            WS_POPUP | TTS_NOPREFIX | TTS_ALWAYSTIP,
-            CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT,
-            _hSelf, nullptr, _hInst, nullptr);
 
         createFonts();  // Create fonts FIRST so we can calculate control heights
         calculateControlHeights();  // Calculate heights based on font metrics
@@ -361,7 +367,7 @@ intptr_t CALLBACK MultiReplaceConfigDialog::run_dlgProc(UINT message, WPARAM wPa
     case WM_DRAWITEM:
     {
         DRAWITEMSTRUCT* pdis = reinterpret_cast<DRAWITEMSTRUCT*>(lParam);
-        if (pdis->CtlID == IDC_CFG_REPORT_TEMPLATE_HELP) {
+        if (helpTextKey(static_cast<int>(pdis->CtlID))) {
             wchar_t buffer[16];
             GetWindowTextW(pdis->hwndItem, buffer, 16);
 
@@ -389,14 +395,10 @@ intptr_t CALLBACK MultiReplaceConfigDialog::run_dlgProc(UINT message, WPARAM wPa
     {
         NMHDR* nmhdr = reinterpret_cast<NMHDR*>(lParam);
         if (nmhdr->code == TTN_GETDISPINFO) {
+            // A (?) marker's text, asked for when its balloon shows, so it is in the current language
             NMTTDISPINFO* pdi = reinterpret_cast<NMTTDISPINFO*>(lParam);
-
-            // Get control ID from the tooltip
-            HWND hCtrl = reinterpret_cast<HWND>(pdi->hdr.idFrom);
-            int ctrlId = GetDlgCtrlID(hCtrl);
-
-            if (ctrlId == IDC_CFG_REPORT_TEMPLATE_HELP) {
-                pdi->lpszText = const_cast<LPWSTR>(LM.getLPCW(L"tooltip_report_template_help"));
+            if (const wchar_t* key = helpTextKey(GetDlgCtrlID(reinterpret_cast<HWND>(pdi->hdr.idFrom)))) {
+                pdi->lpszText = const_cast<LPWSTR>(LM.getLPCW(key));
                 pdi->hinst = nullptr;
             }
             return TRUE;
@@ -495,6 +497,16 @@ void MultiReplaceConfigDialog::showCategory(int index) {
 }
 
 void MultiReplaceConfigDialog::createUI() {
+    // One balloon for all (?) markers, made anew with the controls so it takes the current theme
+    if (_hHelpTip) ::DestroyWindow(_hHelpTip);
+    _hHelpTip = ::CreateWindowEx(0, TOOLTIPS_CLASS, nullptr, WS_POPUP | TTS_ALWAYSTIP | TTS_BALLOON | TTS_NOPREFIX,
+        CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, _hSelf, nullptr, _hInst, nullptr);
+    if (_hHelpTip) {
+        if (NppStyleKit::ThemeUtils::isDarkMode(nppData._nppHandle))
+            ::SetWindowTheme(_hHelpTip, L"DarkMode_Explorer", nullptr);
+        ::SendMessage(_hHelpTip, TTM_SETMAXTIPWIDTH, 0, 350);
+    }
+
     _hCategoryList = ::CreateWindowEx(0, WC_LISTBOX, TEXT(""), WS_CHILD | WS_VISIBLE | WS_BORDER | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, 0, 0, 0, 0, _hSelf, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_CONFIG_CATEGORY_LIST)), _hInst, nullptr);
     _hCloseButton = ::CreateWindowEx(0, WC_BUTTON, LM.getLPCW(L"config_btn_close"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0, 0, 0, 0, _hSelf, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDCANCEL)), _hInst, nullptr);
     _hResetButton = ::CreateWindowEx(0, WC_BUTTON, LM.getLPCW(L"config_btn_reset"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0, 0, 0, 0, _hSelf, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_BTN_RESET)), _hInst, nullptr);
@@ -600,6 +612,9 @@ void MultiReplaceConfigDialog::applyFonts() {
     if (_hCategoryList) ::SendMessage(_hCategoryList, WM_SETFONT, reinterpret_cast<WPARAM>(_hCategoryFont), TRUE);
     if (_hCloseButton)  ::SendMessage(_hCloseButton, WM_SETFONT, reinterpret_cast<WPARAM>(_hCategoryFont), TRUE);
     if (_hResetButton)  ::SendMessage(_hResetButton, WM_SETFONT, reinterpret_cast<WPARAM>(_hCategoryFont), TRUE);
+
+    // The text widths changed with the font
+    placeHelpMarkers();
 }
 
 void MultiReplaceConfigDialog::resizeUI() {
@@ -756,7 +771,11 @@ void MultiReplaceConfigDialog::createSearchReplacePanelControls() {
 
     LayoutBuilder lb(this, _hSearchReplacePanel, innerLeft, behaviourY + GROUP_PAD_TOP, innerWidth, ROW_STEP);
     lb.AddCheckbox(IDC_CFG_STAY_AFTER_REPLACE, LM.getLPCW(L"config_chk_stay_after_replace"));
+    const int fromCursorY = lb.y;
     lb.AddCheckbox(IDC_CFG_ALL_FROM_CURSOR, LM.getLPCW(L"config_chk_all_from_cursor"));
+    // Moves behind the option's text once the font is set (placeHelpMarkers)
+    createHelpMarker(_hSearchReplacePanel, IDC_CFG_ALL_FROM_CURSOR_HELP,
+        scaleX(innerLeft + innerWidth - 22), scaleY(fromCursorY), scaleX(22), _checkboxHeight);
     lb.AddCheckbox(IDC_CFG_MUTE_SOUNDS, LM.getLPCW(L"config_chk_mute_sounds"));
     lb.AddCheckbox(IDC_CFG_SHOW_FORMULA_ERRORS, LM.getLPCW(L"config_chk_show_formula_errors"));
 
@@ -831,6 +850,64 @@ HWND MultiReplaceConfigDialog::createSlider(HWND parent, int left, int top, int 
         ::SendMessage(hTrack, TBM_SETTIC, 0, static_cast<LPARAM>(tickMark));
     }
     return hTrack;
+}
+
+// A (?) marker: an owner-drawn static whose text the help balloon asks the dialog for when it shows
+HWND MultiReplaceConfigDialog::createHelpMarker(HWND parent, int id, int x, int y, int width, int height) {
+    HWND hMarker = ::CreateWindowEx(0, WC_STATIC, L"(?)", WS_CHILD | WS_VISIBLE | SS_CENTER | SS_OWNERDRAW | SS_NOTIFY,
+        x, y, width, height, parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), _hInst, nullptr);
+    if (hMarker && _hHelpTip) {
+        TOOLINFO ti = {};
+        ti.cbSize = sizeof(ti);
+        ti.hwnd = _hSelf;
+        ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+        ti.uId = reinterpret_cast<UINT_PTR>(hMarker);
+        ti.lpszText = LPSTR_TEXTCALLBACK;
+        ::SendMessage(_hHelpTip, TTM_ADDTOOL, 0, reinterpret_cast<LPARAM>(&ti));
+    }
+    return hMarker;
+}
+
+// Puts a checkbox's (?) right behind its text: the checkbox is cut to its text, so the marker follows
+// the language, the font and the scale
+void MultiReplaceConfigDialog::placeHelpMarkers() {
+    struct Marker { HWND panel; int checkboxId; int markerId; };
+    const Marker markers[] = {
+        { _hSearchReplacePanel, IDC_CFG_ALL_FROM_CURSOR, IDC_CFG_ALL_FROM_CURSOR_HELP },
+    };
+    const int dpi = dpiMgr ? dpiMgr->getDPIX() : 96;
+    const int rowRight = scaleX(GROUP_LEFT + GROUP_WIDTH - GROUP_PAD_X);
+    const int markerWidth = scaleX(22);
+
+    for (const Marker& m : markers) {
+        HWND hCheck = m.panel ? ::GetDlgItem(m.panel, m.checkboxId) : nullptr;
+        HWND hMarker = m.panel ? ::GetDlgItem(m.panel, m.markerId) : nullptr;
+        if (!hCheck || !hMarker) continue;
+
+        RECT rc{};
+        ::GetWindowRect(hCheck, &rc);
+        ::MapWindowPoints(nullptr, m.panel, reinterpret_cast<POINT*>(&rc), 2);
+        const int left = static_cast<int>(rc.left);
+        const int top = static_cast<int>(rc.top);
+        const int height = static_cast<int>(rc.bottom - rc.top);
+
+        std::wstring text(static_cast<size_t>(::GetWindowTextLengthW(hCheck)) + 1, L'\0');
+        ::GetWindowTextW(hCheck, text.data(), static_cast<int>(text.size()));
+        RECT rcText{};
+        if (HDC hdc = ::GetDC(hCheck)) {
+            HFONT hFont = reinterpret_cast<HFONT>(::SendMessage(hCheck, WM_GETFONT, 0, 0));
+            HGDIOBJ oldFont = hFont ? ::SelectObject(hdc, hFont) : nullptr;
+            ::DrawTextW(hdc, text.c_str(), -1, &rcText, DT_CALCRECT | DT_SINGLELINE);
+            if (oldFont) ::SelectObject(hdc, oldFont);
+            ::ReleaseDC(hCheck, hdc);
+        }
+
+        // Box and gap before the text as Windows draws them at this DPI, a little room after it
+        int width = ::MulDiv(17, dpi, 96) + static_cast<int>(rcText.right - rcText.left) + ::MulDiv(2, dpi, 96);
+        width = (std::min)(width, rowRight - markerWidth - left);
+        ::SetWindowPos(hCheck, nullptr, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        ::SetWindowPos(hMarker, nullptr, left + width, top, markerWidth, height, SWP_NOZORDER | SWP_NOACTIVATE);
+    }
 }
 
 // ============================================================================
@@ -926,33 +1003,8 @@ void MultiReplaceConfigDialog::createExportPanelControls() {
         createStaticText(_hReportPanel, innerLeft, innerTop, 70, 18,
             IDC_CFG_REPORT_TEMPLATE_LABEL, LM.getLPCW(L"config_lbl_report_template"));
 
-        HWND hHelp = ::CreateWindowEx(0, WC_STATIC, L"(?)",
-            WS_CHILD | WS_VISIBLE | SS_CENTER | SS_OWNERDRAW | SS_NOTIFY,
-            scaleX(innerLeft + 75), scaleY(innerTop - 2), scaleX(22), scaleY(18),
-            _hReportPanel, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_CFG_REPORT_TEMPLATE_HELP)),
-            _hInst, nullptr);
-
-        if (hHelp) {
-            HWND hwndTooltip = CreateWindowEx(0, TOOLTIPS_CLASS, nullptr,
-                WS_POPUP | TTS_ALWAYSTIP | TTS_BALLOON | TTS_NOPREFIX,
-                CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT,
-                _hSelf, nullptr, _hInst, nullptr);
-
-            if (hwndTooltip) {
-                if (NppStyleKit::ThemeUtils::isDarkMode(nppData._nppHandle)) {
-                    SetWindowTheme(hwndTooltip, L"DarkMode_Explorer", nullptr);
-                }
-                SendMessage(hwndTooltip, TTM_SETMAXTIPWIDTH, 0, 350);
-
-                TOOLINFO ti = {};
-                ti.cbSize = sizeof(ti);
-                ti.hwnd = _hSelf;
-                ti.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
-                ti.uId = reinterpret_cast<UINT_PTR>(hHelp);
-                ti.lpszText = const_cast<LPWSTR>(LM.getLPCW(L"tooltip_report_template_help"));
-                SendMessage(hwndTooltip, TTM_ADDTOOL, 0, reinterpret_cast<LPARAM>(&ti));
-            }
-        }
+        createHelpMarker(_hReportPanel, IDC_CFG_REPORT_TEMPLATE_HELP,
+            scaleX(innerLeft + 75), scaleY(innerTop - 2), scaleX(22), scaleY(18));
 
         HWND hEdit = createNumberEdit(_hReportPanel, innerLeft, row2Y, innerWidth, 22,
             IDC_CFG_REPORT_TEMPLATE_EDIT);

@@ -106,6 +106,7 @@ const LangKV kEnglishPairs[] = {
 { L"tooltip_filter_help", L"Separate patterns with semicolons (;)\n\nFind in specific file types:\n*.cpp; *.h; *.txt\n\nExclude file patterns:\n*.*; !*.exe; !*.obj; !*.log\n\nMatch a specific filename:\nmy report.txt\n\nExclude folders (in Files mode):\n*.*; !\\tests\\; !\\bin*\n\nExclude folders recursively:\n*.*; !+\\log*" },
 { L"tooltip_tab_color", L"Only tabs with this color. In Notepad++, right-click a tab and choose 'Apply Color to Tab'." },
 { L"tooltip_report_template_help", L"Available placeholders:\n\nData fields:\n  %FIND%              - Find what\n  %REPLACE%       - Replace with\n  %COMMENT%    - Comments\n  %FCOUNT%        - Matches\n  %RCOUNT%        - Replaced\n  %MODIFIED%      - Modified\n\nRow info:\n  %ROW%              - Row number\n  %SEL%                 - Enabled (1/0)\n\nOptions:\n  %REGEX%           - Regular expression (1/0)\n  %CASE%             - Match case (1/0)\n  %WORD%           - Match whole word only (1/0)\n  %EXT%                - Extended (1/0)\n  %VAR%               - Formula Support (1/0)\n\nUse \\t for tab delimiter" },
+{ L"tooltip_all_from_cursor_help", L"Only when 'Wrap around' is off, and not for runs over open documents or files." },
 { L"tooltip_move_up", L"Move selected rows up (Ctrl+Up)" },
 { L"tooltip_move_down", L"Move selected rows down (Ctrl+Down)" },
 { L"tooltip_bookmark_matches", L"Bookmark matched lines" },
@@ -400,7 +401,7 @@ const LangKV kEnglishPairs[] = {
 // Search & Replace Settings
 { L"config_grp_search_behaviour", L"Search behavior" },
 { L"config_chk_stay_after_replace", L"Replace: Don't move to the following occurrence" },
-{ L"config_chk_all_from_cursor", L"Find: Search from cursor position" },
+{ L"config_chk_all_from_cursor", L"Find All, Replace All, Mark: start at cursor" },
 { L"config_chk_mute_sounds", L"Mute all sounds" },
 { L"config_chk_show_formula_errors", L"Show formula error dialogs" },
 

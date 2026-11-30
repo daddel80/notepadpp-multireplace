@@ -84,6 +84,8 @@ private:
         int id);
     HWND createSlider(HWND parent, int left, int top, int width, int height,
         int id, int minValue, int maxValue, int tickMark = -1);
+    HWND createHelpMarker(HWND parent, int id, int x, int y, int width, int height);
+    void placeHelpMarkers();
 
     // Message Handlers
     INT_PTR handleCtlColorStatic(WPARAM wParam, LPARAM lParam);
@@ -113,7 +115,7 @@ private:
     HWND _hCsvFlowTabsPanel = nullptr;
     HWND _hReportPanel = nullptr;
 
-    HWND _hTooltip = nullptr;
+    HWND _hHelpTip = nullptr;   // balloon of the (?) markers, asks the dialog for their text
 
     // Subclass procedure for checkbox to notify dialog on click
     static LRESULT CALLBACK CheckboxSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData);

@@ -5601,7 +5601,7 @@ void MultiReplace::jumpToNextMatchInEditor(size_t listIndex) {
 
     // 6. Sync ResultDock to the matching hit
     if (hitIdx < allHits.size() && allHits[hitIdx].displayLineStart >= 0) {
-        dock.scrollToHitAndHighlight(allHits[hitIdx].displayLineStart);
+        dock.showMatch(hitIdx, ranges[foundIdx].start);
     }
     else if (!allHits.empty()) {
         // Fallback: find hit by line
@@ -5616,7 +5616,7 @@ void MultiReplace::jumpToNextMatchInEditor(size_t listIndex) {
                     }
                 }
                 if (textMatch) {
-                    dock.scrollToHitAndHighlight(hit.displayLineStart);
+                    dock.showMatch(i, ranges[foundIdx].start);
                     break;
                 }
             }
