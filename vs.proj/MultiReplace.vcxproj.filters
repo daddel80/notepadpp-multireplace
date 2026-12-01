@@ -308,6 +308,7 @@
     <ClInclude Include="..\src\Version.h" />
     <ClInclude Include="..\src\TextReplaceAnimation.h" />
     <ClInclude Include="..\src\HitNavigation.h" />
+    <ClInclude Include="..\src\ListHitWalk.h" />
     <ClInclude Include="..\src\engine\IFormulaEngine.h">
       <Filter>engine</Filter>
     </ClInclude>

@@ -27,6 +27,7 @@
 #include "ColumnTabs.h"
 #include "CsvDocState.h"
 #include "LanguageManager.h"
+#include "ListHitWalk.h"
 #include "MarkMatches.h"
 #include "MultiReplaceConfigDialog.h"
 #include "NppStyleKit.h"
@@ -1206,6 +1207,8 @@ private:
         bool found() const noexcept { return tab >= 0; }
     };
     SelectionRange m_lastFindResult = { -1, -1 };
+    ListHitWalk::Walk _listWalk;                        // Find Next and Find Previous through the hits of the list
+    inline static unsigned long long _textEdits = 0;    // the text changes Notepad++ reported
     int m_lastTotalReplaceCount = 0;
     // Replace in Files on an open document: verify replacement conversions
     // against the document codepage (convertReplacementW) and remember a miss.
@@ -1557,7 +1560,9 @@ private:
     SearchResult performSearchColumn(const SearchContext& context, LRESULT start, bool isBackward);
     SearchResult performSearchSelection(const SearchContext& context, LRESULT start, bool isBackward);
     SearchResult performListSearchForward(const std::vector<ReplaceItemData>& list, LRESULT cursorPos, size_t& closestMatchIndex, const SearchContext& context);
-    SearchResult performListSearchBackward(const std::vector<ReplaceItemData>& list, LRESULT cursorPos, size_t& closestMatchIndex, const SearchContext& context);
+    SearchResult walkListHits(bool forward, Sci_Position anchor, bool emptyAtAnchorBefore, bool restart, size_t& matchIndex, const SearchContext& context);
+    ListHitWalk::Source listWalkSource(const SearchContext& context);
+    std::uint64_t listWalkState(const SearchContext& context);
     void displayResultCentered(size_t posStart, size_t posEnd, bool isDownwards);
     void selectListItem(size_t matchIndex);
     void focusListRow(size_t rowIndex);

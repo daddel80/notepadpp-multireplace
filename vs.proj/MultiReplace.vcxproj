@@ -75,6 +75,7 @@
     <ClInclude Include="..\src\LanguageManager.h" />
     <ClInclude Include="..\src\language_mapping.h" />
     <ClInclude Include="..\src\ListCodec.h" />
+    <ClInclude Include="..\src\ListHitWalk.h" />
     <ClInclude Include="..\src\LiteralPrefilter.h" />
     <ClInclude Include="..\src\luaEmbedded.h" />
     <ClInclude Include="..\src\lua\lapi.h" />

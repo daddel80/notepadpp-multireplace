@@ -8103,6 +8103,7 @@ void MultiReplace::startReplaceRun()
 {
     _debugSkipForRun = false;
     _runStopReason.clear();
+    _listWalk.clear();   // the run changes the text the walk remembers
     if (auto* engine = getActiveEngine()) {
         engine->beginRun();
     }
@@ -11006,10 +11007,10 @@ void MultiReplace::handleFindNextButton() {
             return;
         }
 
-        // Call performListSearchForward with the complete SearchContext
-        SearchResult result = performListSearchForward(replaceListData, searchPos, matchIndex, context);
+        // The next hit of the list, with the complete SearchContext
+        SearchResult result = walkListHits(true, searchPos, false, false, matchIndex, context);
         if (result.pos < 0 && wrapAroundEnabled) {
-            result = performListSearchForward(replaceListData, 0, matchIndex, context);
+            result = walkListHits(true, 0, false, true, matchIndex, context);
             if (result.pos >= 0) {
                 updateCountColumns(matchIndex, 1);
                 refreshUIListView();
@@ -11127,11 +11128,11 @@ void MultiReplace::handleFindPrevButton() {
             showStatusMessage(LM.get(L"status_no_entries_selected"), MessageStatus::Error);
             return;
         }
-        SearchResult result = performListSearchBackward(replaceListData, searchPos, matchIndex, context);
+        SearchResult result = walkListHits(false, searchPos, context.skipEmptyAt < 0, false, matchIndex, context);
         if (result.pos < 0 && wrapAroundEnabled) {
             searchPos = send(SCI_GETLENGTH, 0, 0);
             context.skipEmptyAt = -1;
-            result = performListSearchBackward(replaceListData, searchPos, matchIndex, context);
+            result = walkListHits(false, searchPos, true, true, matchIndex, context);
             if (result.pos >= 0) {
                 updateCountColumns(matchIndex, 1);
                 refreshUIListView();
@@ -11506,62 +11507,6 @@ SearchResult MultiReplace::performSearchColumn(const SearchContext& context, LRE
     return result; // No match found in column mode
 }
 
-SearchResult MultiReplace::performListSearchBackward(const std::vector<ReplaceItemData>& list, LRESULT cursorPos, size_t& closestMatchIndex, const SearchContext& context) {
-    SearchResult closestMatch;
-    closestMatch.pos = -1;
-    closestMatch.length = 0;
-    closestMatch.foundText = "";
-
-    closestMatchIndex = std::numeric_limits<size_t>::max();
-
-    for (size_t i = 0; i < list.size(); ++i) {
-        if (!list[i].isEnabled) {
-            continue;
-        }
-
-        SearchContext localContext = context;
-        localContext.findText = convertAndExtendW(list[i].findText, list[i].extended);
-        localContext.searchFlags = buildSearchFlags(list[i].wholeWord, list[i].matchCase, list[i].regex,
-            /*dotMatchesNL=*/false, /*isReplaceAll=*/false);
-        localContext.retrieveFoundText = false;
-        localContext.highlightMatch = false;
-
-        send(SCI_SETSEARCHFLAGS, localContext.searchFlags);
-
-        SearchResult result = performSearchBackward(localContext, cursorPos);
-
-        if (result.pos >= 0) {
-            if (closestMatch.pos < 0 || result.pos > closestMatch.pos) {
-                closestMatch.pos = result.pos;
-                closestMatch.length = result.length;
-                closestMatchIndex = i;
-            }
-        }
-    }
-
-    // Retrieve text and highlight only for the final closest match
-    if (closestMatch.pos >= 0) {
-        if (context.retrieveFoundText) {
-            send(SCI_SETTARGETRANGE, closestMatch.pos, closestMatch.pos + closestMatch.length);
-            const int codepage = static_cast<int>(send(SCI_GETCODEPAGE));
-            const size_t bytesPerChar = (codepage == SC_CP_UTF8) ? 4u : 1u;
-            const size_t cap = static_cast<size_t>(closestMatch.length) * bytesPerChar + 1;
-            std::string buf(cap, '\0');
-            LRESULT textLength = send(SCI_GETTARGETTEXT, 0, reinterpret_cast<LPARAM>(buf.data()));
-            if (textLength < 0) textLength = 0;
-            if (static_cast<size_t>(textLength) >= cap) textLength = static_cast<LRESULT>(cap - 1);
-            buf.resize(static_cast<size_t>(textLength));
-            closestMatch.foundText = std::move(buf);
-        }
-
-        if (context.highlightMatch) {
-            displayResultCentered(closestMatch.pos, closestMatch.pos + closestMatch.length, false);
-        }
-    }
-
-    return closestMatch;
-}
-
 SearchResult MultiReplace::performListSearchForward(const std::vector<ReplaceItemData>& list, LRESULT cursorPos, size_t& closestMatchIndex, const SearchContext& context) {
     SearchResult closestMatch;
     closestMatch.pos = -1;
@@ -11618,6 +11563,127 @@ SearchResult MultiReplace::performListSearchForward(const std::vector<ReplaceIte
     }
 
     return closestMatch;
+}
+
+// One step of Find Next or Find Previous through the hits of the list. The walk gets the editor's selection and
+// the state it depends on, and decides whether it goes on or begins anew; the stop it returns is selected.
+SearchResult MultiReplace::walkListHits(bool forward, Sci_Position anchor, bool emptyAtAnchorBefore, bool restart, size_t& matchIndex, const SearchContext& context)
+{
+    matchIndex = std::numeric_limits<size_t>::max();
+
+    std::vector<size_t> entries;
+    for (size_t i = 0; i < replaceListData.size(); ++i) {
+        if (replaceListData[i].isEnabled && !replaceListData[i].findText.empty()) entries.push_back(i);
+    }
+
+    const SelectionInfo selection = getCurrentSelectionInfo();
+    ListHitWalk::Walk::From from;
+    from.anchor = anchor;
+    from.emptyAtAnchorBefore = emptyAtAnchorBefore;
+    from.selStart = selection.startPos;
+    from.selLength = selection.length;
+    from.state = listWalkState(context);
+    from.restart = restart;
+
+    const ListHitWalk::Hit hit = _listWalk.step(listWalkSource(context), forward, from, entries);
+    if (!hit.found()) return {};
+
+    matchIndex = hit.entry;
+    if (context.highlightMatch) {
+        displayResultCentered(static_cast<size_t>(hit.pos), static_cast<size_t>(hit.pos + hit.len), forward);
+    }
+
+    SearchResult result;
+    result.pos = hit.pos;
+    result.length = hit.len;
+    return result;
+}
+
+// The document as the walk sees it: every entry searched with its own options, inside the search scope
+ListHitWalk::Source MultiReplace::listWalkSource(const SearchContext& context)
+{
+    auto prepare = [this](SearchContext& ctx, size_t entry) {
+        const ReplaceItemData& item = replaceListData[entry];
+        ctx.findText = convertAndExtendW(item.findText, item.extended);
+        ctx.searchFlags = buildSearchFlags(item.wholeWord, item.matchCase, item.regex,
+            /*dotMatchesNL=*/false, /*isReplaceAll=*/false);
+        // The walk steps on its own, so an empty hit counts where a search starts
+        if (item.regex) ctx.searchFlags |= static_cast<int>(SCFIND_REGEXP_EMPTYMATCH_ALLOWATSTART);
+        ctx.retrieveFoundText = false;
+        ctx.highlightMatch = false;
+        send(SCI_SETSEARCHFLAGS, ctx.searchFlags);
+    };
+
+    ListHitWalk::Source doc;
+    doc.forward = [this, prepare, ctx = context](size_t entry, Sci_Position from) mutable {
+        prepare(ctx, entry);
+        ctx.skipEmptyAt = -1;
+        const SearchResult r = performSearchForward(ctx, from);
+        return ListHitWalk::Hit{ static_cast<Sci_Position>(r.pos), static_cast<Sci_Position>(r.length), entry };
+    };
+    doc.backward = [this, prepare, ctx = context](size_t entry, Sci_Position before, bool emptyAtBound) mutable {
+        prepare(ctx, entry);
+        ctx.skipEmptyAt = emptyAtBound ? -1 : before;
+        const SearchResult r = performSearchBackward(ctx, before);
+        return ListHitWalk::Hit{ static_cast<Sci_Position>(r.pos), static_cast<Sci_Position>(r.length), entry };
+    };
+    doc.behind = [this](const ListHitWalk::Hit& hit) {
+        SearchResult r;
+        r.pos = hit.pos;
+        r.length = hit.len;
+        return advanceAfterMatch(r);
+    };
+    return doc;
+}
+
+// All a walk through the list's hits depends on, as one value: the view, the document and its text, the active
+// entries with their options, the search scope. While the value stays the same, the walk may go on.
+std::uint64_t MultiReplace::listWalkState(const SearchContext& context)
+{
+    // FNV-1a
+    std::uint64_t state = 14695981039346656037ULL;
+    auto mix = [&state](const void* data, size_t size) {
+        const unsigned char* bytes = static_cast<const unsigned char*>(data);
+        for (size_t i = 0; i < size; ++i) {
+            state ^= bytes[i];
+            state *= 1099511628211ULL;
+        }
+    };
+    auto mixValue = [&mix](long long value) { mix(&value, sizeof(value)); };
+
+    mixValue(static_cast<long long>(reinterpret_cast<std::intptr_t>(_hScintilla)));
+    mixValue(::SendMessage(nppData._nppHandle, NPPM_GETCURRENTBUFFERID, 0, 0));
+    mixValue(send(SCI_GETLENGTH));
+    mixValue(static_cast<long long>(_textEdits));
+    // Notepad++'s own Replace All reports no changes, the undo history shows them
+    mixValue(send(SCI_GETUNDOACTIONS));
+    mixValue(send(SCI_GETUNDOCURRENT));
+
+    for (size_t i = 0; i < replaceListData.size(); ++i) {
+        const ReplaceItemData& item = replaceListData[i];
+        if (!item.isEnabled || item.findText.empty()) continue;
+        mixValue(static_cast<long long>(i));
+        mixValue((item.wholeWord ? 1 : 0) | (item.matchCase ? 2 : 0) | (item.regex ? 4 : 0) | (item.extended ? 8 : 0));
+        mix(item.findText.data(), item.findText.size() * sizeof(wchar_t));
+        mixValue(-1);
+    }
+
+    const bool columnScope = context.isColumnMode && columnDelimiterData.isValid();
+    mixValue(columnScope ? -4 : (context.isSelectionMode ? -3 : -2));
+    if (columnScope) {
+        for (int column : columnDelimiterData.columns) mixValue(column);
+        mixValue(-1);
+        mix(columnDelimiterData.extendedDelimiter.data(), columnDelimiterData.extendedDelimiter.size());
+        mixValue(-1);
+        mix(columnDelimiterData.quoteChar.data(), columnDelimiterData.quoteChar.size());
+    }
+    else if (context.isSelectionMode) {
+        for (const SelectionRange& range : m_selectionScope) {
+            mixValue(range.start);
+            mixValue(range.end);
+        }
+    }
+    return state;
 }
 
 void MultiReplace::displayResultCentered(size_t posStart, size_t posEnd, bool isDownwards)
@@ -20797,6 +20863,7 @@ void MultiReplace::onSelectionChanged()
 
 void MultiReplace::onTextChanged() {
     textModified = true;
+    ++_textEdits;
 }
 
 // The text a document with a CSV view shows, as MultiReplace last saw it
