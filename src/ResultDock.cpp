@@ -54,10 +54,18 @@ namespace {
         bool active = false;
         std::wstring path;          // document the jump belongs to
         ResultDock::Hit hit;
+        bool focusEditor = true;
     };
 
     static PendingJump s_pending;
     static const UINT s_timerId = 1001;
+
+    // F4 or Shift+F4 typed in the dock, retargeted by keyHookProc; wParam 1 steps forward. 0 when unavailable
+    static UINT stepMessage()
+    {
+        static const UINT msg = ::RegisterWindowMessageW(L"MultiReplace.ResultDock.Step");
+        return msg;
+    }
 
     // Editor view Notepad++ currently works in
     static HWND activeEditor()
@@ -609,6 +617,8 @@ void ResultDock::create(const NppData& npp)
     // 2) Subclass Scintilla so we receive double-clicks and other messages
     s_prevSciProc = reinterpret_cast<WNDPROC>(
         ::SetWindowLongPtrW(_hSci, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(sciSubclassProc)));
+    if (!s_keyHook)
+        s_keyHook = ::SetWindowsHookExW(WH_GETMESSAGE, keyHookProc, nullptr, ::GetCurrentThreadId());
 
     // 3) Fast buffer config for huge search results
     ::SendMessageW(_hSci, SCI_SETCODEPAGE, SC_CP_UTF8, 0);
@@ -1655,15 +1665,17 @@ bool ResultDock::EnsureFileOpenOrOfferCreate(const std::wstring& desiredPath, st
     return false;
 }
 
-void ResultDock::JumpSelectCenterActiveEditor(Sci_Position pos, Sci_Position len)
+void ResultDock::JumpSelectCenterActiveEditor(Sci_Position pos, Sci_Position len, bool focusEditor)
 {
     // Always use the currently active Scintilla to avoid focusing the wrong view.
     HWND hEd = activeEditor();
     if (!hEd)
         return;
 
-    ::SetFocus(hEd);
-    ::SendMessage(hEd, SCI_SETFOCUS, TRUE, 0);
+    if (focusEditor) {
+        ::SetFocus(hEd);
+        ::SendMessage(hEd, SCI_SETFOCUS, TRUE, 0);
+    }
 
     // Normalize match range
     Sci_Position startPos = pos;
@@ -1710,7 +1722,7 @@ void ResultDock::JumpSelectCenterActiveEditor(Sci_Position pos, Sci_Position len
     ::SendMessage(hEd, SCI_CHOOSECARETX, 0, 0);
 }
 
-void ResultDock::NavigateToHit(const Hit& hit)
+void ResultDock::NavigateToHit(const Hit& hit, bool focusEditor)
 {
     HWND hEd = activeEditor();
     if (!hEd)
@@ -1718,13 +1730,13 @@ void ResultDock::NavigateToHit(const Hit& hit)
 
     // ---- Line-based re-search: find the match closest to stored position ----
     if (hit.docLine < 0) {
-        JumpSelectCenterActiveEditor(hit.pos, hit.length);
+        JumpSelectCenterActiveEditor(hit.pos, hit.length, focusEditor);
         return;
     }
 
     const int lineCount = static_cast<int>(::SendMessage(hEd, SCI_GETLINECOUNT, 0, 0));
     if (hit.docLine >= lineCount) {
-        JumpSelectCenterActiveEditor(hit.pos, hit.length);
+        JumpSelectCenterActiveEditor(hit.pos, hit.length, focusEditor);
         return;
     }
 
@@ -1732,14 +1744,14 @@ void ResultDock::NavigateToHit(const Hit& hit)
     const Sci_Position lineEnd = ::SendMessage(hEd, SCI_GETLINEENDPOSITION, hit.docLine, 0);
 
     if (hit.findTextW.empty()) {
-        JumpSelectCenterActiveEditor(hit.pos, hit.length);
+        JumpSelectCenterActiveEditor(hit.pos, hit.length, focusEditor);
         return;
     }
 
     const int docCp = static_cast<int>(::SendMessage(hEd, SCI_GETCODEPAGE, 0, 0));
     const std::string findBytes = Encoding::wstringToBytes(hit.findTextW, docCp);
     if (findBytes.empty()) {
-        JumpSelectCenterActiveEditor(hit.pos, hit.length);
+        JumpSelectCenterActiveEditor(hit.pos, hit.length, focusEditor);
         return;
     }
 
@@ -1778,10 +1790,10 @@ void ResultDock::NavigateToHit(const Hit& hit)
     }
 
     if (bestPos >= 0) {
-        JumpSelectCenterActiveEditor(bestPos, bestLen);
+        JumpSelectCenterActiveEditor(bestPos, bestLen, focusEditor);
     }
     else {
-        JumpSelectCenterActiveEditor(hit.pos, hit.length);
+        JumpSelectCenterActiveEditor(hit.pos, hit.length, focusEditor);
     }
 }
 
@@ -1859,7 +1871,7 @@ void ResultDock::adjustHitPositionsForFlowTab(
 }
 
 // Opens or activates the hit's document, then selects the hit there
-bool ResultDock::SwitchAndJump(Hit hit)
+bool ResultDock::SwitchAndJump(Hit hit, bool focusEditor)
 {
     if (hit.fullPathUtf8.empty()) return false;
 
@@ -1876,17 +1888,17 @@ bool ResultDock::SwitchAndJump(Hit hit)
     // and would undo the jump; WM_TIMER is delivered only after pending WM_PAINT.
     HWND hEd = activeEditor();
     if (hDock && hEd && ::SendMessage(hEd, SCI_GETWRAPMODE, 0, 0) != SC_WRAP_NONE) {
-        s_pending = { true, openedPath, std::move(hit) };
+        s_pending = { true, openedPath, std::move(hit), focusEditor };
         ::SetTimer(hDock, s_timerId, 1, nullptr);
         return true;
     }
 
-    NavigateToHit(hit);
+    NavigateToHit(hit, focusEditor);
     return true;
 }
 
 // Opens the dock line's file and selects one of the line's matches there
-bool ResultDock::jumpToMatch(size_t hitIndex, size_t matchIndex) const
+bool ResultDock::jumpToMatch(size_t hitIndex, size_t matchIndex, bool focusEditor) const
 {
     if (hitIndex >= _hits.size()) return false;
     const Hit& row = _hits[hitIndex];
@@ -1909,7 +1921,7 @@ bool ResultDock::jumpToMatch(size_t hitIndex, size_t matchIndex) const
         if (m.findTextW) target.findTextW = *m.findTextW;
     }
 
-    if (SwitchAndJump(std::move(target))) return true;
+    if (SwitchAndJump(std::move(target), focusEditor)) return true;
     if (_statusCallback)
         _statusCallback(LM.get(L"status_tab_not_found", { wPath }), true);
     return false;
@@ -2018,7 +2030,7 @@ void ResultDock::gotoPrevHit()
     gotoAdjacentHit(-1);
 }
 
-void ResultDock::gotoAdjacentHit(int direction)
+void ResultDock::gotoAdjacentHit(int direction, bool focusEditor)
 {
     if (!_hSci || _hits.empty()) return;
 
@@ -2102,8 +2114,9 @@ void ResultDock::gotoAdjacentHit(int direction)
     }
 
     const size_t hitIdx = blockHits[target.line];
-    jumpToMatch(hitIdx, target.match);
+    jumpToMatch(hitIdx, target.match, focusEditor);
     showStop(hitIdx, target.match, true);
+    if (!focusEditor) ::SetFocus(_hSci);   // a tab switch may have taken it
 }
 
 ResultDock::CursorHitInfo ResultDock::getCurrentCursorHitInfo() const {
@@ -2618,7 +2631,7 @@ bool ResultDock::navigateFromDockPos(HWND hwnd, Sci_Position pos)
 
     // Preserve dock scroll position across navigation
     const int firstVisible = static_cast<int>(::SendMessage(hwnd, SCI_GETFIRSTVISIBLELINE, 0, 0));
-    const bool jumped = dock.jumpToMatch(hitIndex, matchIndex);
+    const bool jumped = dock.jumpToMatch(hitIndex, matchIndex, true);
     ::SendMessage(hwnd, SCI_SETFIRSTVISIBLELINE, firstVisible, 0);
     dock.showStop(hitIndex, matchIndex, false);
     return jumped;
@@ -2627,6 +2640,12 @@ bool ResultDock::navigateFromDockPos(HWND hwnd, Sci_Position pos)
 LRESULT CALLBACK ResultDock::sciSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
     extern NppData nppData;
+
+    // F4 or Shift+F4: the next or previous hit, the focus stays here
+    if (const UINT step = stepMessage(); step != 0 && msg == step) {
+        instance().gotoAdjacentHit(wp ? 1 : -1, false);
+        return 0;
+    }
 
     switch (msg) {
     case WM_LBUTTONDOWN: {
@@ -2694,7 +2713,7 @@ LRESULT CALLBACK ResultDock::sciSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPA
             // Deferred jump from SwitchAndJump; dropped if another tab became active meanwhile
             const PendingJump jump = std::exchange(s_pending, PendingJump{});
             if (jump.active && IsCurrentDocByFullPath(jump.path))
-                NavigateToHit(jump.hit);
+                NavigateToHit(jump.hit, jump.focusEditor);
             return 0;
         }
         break;
@@ -2735,6 +2754,10 @@ LRESULT CALLBACK ResultDock::sciSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPA
     }
 
     case WM_NCDESTROY:
+        if (s_keyHook) {
+            ::UnhookWindowsHookEx(s_keyHook);
+            s_keyHook = nullptr;
+        }
         s_prevSciProc = nullptr;
         break;
 
@@ -2893,6 +2916,20 @@ LRESULT CALLBACK ResultDock::sciSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPA
     return s_prevSciProc
         ? ::CallWindowProc(s_prevSciProc, hwnd, msg, wp, lp)
         : ::DefWindowProc(hwnd, msg, wp, lp);
+}
+
+// F4 and Shift+F4 typed in the dock would run Notepad++'s own shortcut: they become a step message for
+// the dock before Notepad++ translates them
+LRESULT CALLBACK ResultDock::keyHookProc(int code, WPARAM wParam, LPARAM lParam)
+{
+    MSG* msg = reinterpret_cast<MSG*>(lParam);
+    if (code == HC_ACTION && wParam == PM_REMOVE && msg && msg->message == WM_KEYDOWN && msg->wParam == VK_F4
+        && msg->hwnd && msg->hwnd == instance()._hSci && stepMessage() != 0 && !(::GetKeyState(VK_CONTROL) & 0x8000)) {
+        msg->message = stepMessage();
+        msg->wParam = (::GetKeyState(VK_SHIFT) & 0x8000) ? 0 : 1;
+        msg->lParam = 0;
+    }
+    return ::CallNextHookEx(s_keyHook, code, wParam, lParam);
 }
 
 // ------------------- Color Utilities ----------------------

@@ -152,7 +152,7 @@ public:
     using StatusCallback = std::function<void(const std::wstring& msg, bool isError)>;
     static void setStatusCallback(StatusCallback cb) { _statusCallback = std::move(cb); }
 
-    static bool SwitchAndJump(Hit hit);  // Opens or activates the hit's file, then selects the hit
+    static bool SwitchAndJump(Hit hit, bool focusEditor = true);  // Opens or activates the hit's file, then selects the hit
     void showMatch(size_t hitIndex, Sci_Position pos);  // Selects a line's match in the dock, F4 goes on from it
 
     // ------------------- Global Shortcut Actions -----------------
@@ -275,8 +275,8 @@ private:
     static bool EnsureFileOpenOrOfferCreate(const std::wstring& desiredPath, std::wstring& outOpenedPath);
 
     // ------------------------- Jumping ------------------------
-    static void NavigateToHit(const Hit& hit);  // Robust line-based navigation with re-search
-    static void JumpSelectCenterActiveEditor(Sci_Position pos, Sci_Position len);
+    static void NavigateToHit(const Hit& hit, bool focusEditor = true);  // Robust line-based navigation with re-search
+    static void JumpSelectCenterActiveEditor(Sci_Position pos, Sci_Position len, bool focusEditor = true);
 
     // --------------- Context Menu Command Handlers ------------
     static void copySelectedLines(HWND hSci);
@@ -289,12 +289,14 @@ private:
     static void toggleFoldAtLine(HWND hSci, int line);
     static void foldFromMarginClick(HWND hSci, int line, bool ctrl, bool shift);
     static bool navigateFromDockPos(HWND hSci, Sci_Position pos);
-    void gotoAdjacentHit(int direction);  // shared impl for gotoNextHit/gotoPrevHit
-    bool jumpToMatch(size_t hitIndex, size_t matchIndex) const;
+    void gotoAdjacentHit(int direction, bool focusEditor = true);  // shared impl for gotoNextHit/gotoPrevHit
+    bool jumpToMatch(size_t hitIndex, size_t matchIndex, bool focusEditor) const;
     void showStop(size_t hitIndex, size_t matchIndex, bool center);
     bool shownStopValid() const;
     static LRESULT CALLBACK sciSubclassProc(HWND, UINT, WPARAM, LPARAM);
     static inline WNDPROC s_prevSciProc = nullptr;
+    static LRESULT CALLBACK keyHookProc(int code, WPARAM wParam, LPARAM lParam);  // F4 and Shift+F4 in the dock
+    static inline HHOOK s_keyHook = nullptr;
 
     // ----------------------- Theme Colors ---------------------
     struct DockThemeColors {

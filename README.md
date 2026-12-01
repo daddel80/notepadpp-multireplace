@@ -218,6 +218,8 @@ The following keyboard shortcuts are available when the Search Results Window ha
 | Key       | Action                                                                 |
 |-----------|------------------------------------------------------------------------|
 | Enter     | Navigate to the selected match in the editor, or toggle fold on a header line. |
+| F4        | Jump to the next match in the editor; the focus stays in the Search Results Window. |
+| Shift+F4  | Jump to the previous match in the editor; the focus stays in the Search Results Window. |
 | Space     | Toggle fold on a header line.                                          |
 | Escape    | Close the Search Results Window.                                       |
 | Delete    | Remove the selected result line(s).                                    |
