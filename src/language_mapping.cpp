@@ -193,7 +193,7 @@ const LangKV kEnglishPairs[] = {
 { L"status_invalid_column_count", L"File not loaded! Invalid number of columns in CSV file." },
 { L"status_invalid_data_in_columns", L"File not loaded! Invalid data found in CSV columns." },
 { L"status_found_in_list", L"Entry found in the list." },
-{ L"status_not_found_in_list", L"No entry found in the list based on input fields." },
+{ L"status_not_found_in_list", L"No list entry contains this text." },
 { L"status_enable_list", L"List mode enabled. Actions will use list entries." },
 { L"status_enable_list_count", L"List mode: $REPLACE_STRING1 of $REPLACE_STRING2 entries enabled." },
 { L"status_enable_list_empty", L"List mode: list is empty." },

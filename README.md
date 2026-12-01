@@ -331,7 +331,7 @@ Right-click on any entry in the list or use the corresponding keyboard shortcuts
 | Redo                     | Ctrl+Y        | Reapplies the last action that was undone, restoring previous changes. |
 | Transfer to Input Fields | Alt+Up        | Transfers the selected entry to the input fields for editing. |
 | Update from Input Fields | Alt+Down      | Updates the selected entries with the current content of the input fields. |
-| Search in List           | Ctrl+F        | Initiates a search within the list entries. Inputs are entered in the "Find what" and "Replace with" fields. |
+| Search in List           | Ctrl+F        | Opens a search bar below the list that finds entries whose Find, Replace or Comments text contains the search text. Enter finds the next entry, Shift+Enter the previous one, Esc closes the bar. |
 | Cut                      | Ctrl+X        | Cuts the selected entries to the clipboard.                 |
 | Copy                     | Ctrl+C        | Copies the selected entries to the clipboard.               |
 | Paste                    | Ctrl+V        | Pastes content from the clipboard into the list.            |
@@ -359,6 +359,7 @@ Right-click on any entry in the list or use the corresponding keyboard shortcuts
 | Toggle list visibility     | Ctrl+L               | Collapses or expands the list.                              |
 | List visibility options    | Right-Click on "Use List" | Opens a menu holding **Keep list always visible**, which keeps the list on screen (dimmed) instead of collapsing it. |
 | Fill Find field with selection | Ctrl+Shift+H     | Copies the current editor selection into the **Find what** field and puts the focus there, from anywhere in Notepad++ while the MultiReplace panel is open. Requires **Fill Find field with selected text on activation**. |
+| Find Next / Previous       | F3 / Shift+F3        | Finds the next or previous match from anywhere in the panel, also when only **Find All** is shown. In the list search bar they step through the list entries. |
 | List/input mode bypass     | Ctrl+Shift + Button Click | Momentarily flips the list-vs-input mode for the clicked action. With an active list, the action uses the input fields (list dims); with a dimmed list (when **Keep list always visible** is enabled), the action uses the list. Release the keys to return. |
 
 ### List Columns

@@ -312,6 +312,15 @@ LRESULT CALLBACK MultiReplace::MsgFilterHookProc(int nCode, WPARAM wParam, LPARA
             }
         }
 
+        // Enter and Esc in the list search bar, F3 in the panel; Shift turns the direction
+        if (pMsg->message == WM_KEYDOWN
+            && (pMsg->wParam == VK_RETURN || pMsg->wParam == VK_ESCAPE || pMsg->wParam == VK_F3)
+            && !(GetKeyState(VK_CONTROL) & 0x8000)
+            && instance->handlePanelSearchKey(pMsg->wParam, (GetKeyState(VK_SHIFT) & 0x8000) != 0)) {
+            pMsg->message = WM_NULL;
+            return 1;
+        }
+
         // History keys in a Find/Replace/Filter/Dir combo edit. Arrows remember unsaved
         // typed text (never inserted into the list) so arrow-up past the top entry
         // restores it; only the top edge is special.
@@ -5441,6 +5450,48 @@ void MultiReplace::findInList(bool forward) {
     else {
         showStatusMessage(LM.get(L"status_not_found_in_list"), MessageStatus::Error);
     }
+}
+
+// Enter searches the list from its search bar and Esc closes the bar; F3 runs Find Next from anywhere in the
+// panel, in the search bar it searches the list. False leaves the key to the dialog, so does an open combo list
+bool MultiReplace::handlePanelSearchKey(WPARAM key, bool shift)
+{
+    HWND hFocus = GetFocus();
+    if (!hFocus || (hFocus != _hSelf && !IsChild(_hSelf, hFocus)))
+        return false;
+
+    // The combo the focus is in: the combo itself or its edit field
+    COMBOBOXINFO cbi = { sizeof(COMBOBOXINFO) };
+    HWND hCombo = GetComboBoxInfo(hFocus, &cbi) ? hFocus : nullptr;
+    if (!hCombo) {
+        cbi = { sizeof(COMBOBOXINFO) };
+        HWND hParent = GetParent(hFocus);
+        if (hParent && GetComboBoxInfo(hParent, &cbi) && cbi.hwndItem == hFocus)
+            hCombo = hParent;
+    }
+    if (hCombo && SendMessage(hCombo, CB_GETDROPPEDSTATE, 0, 0))
+        return false;
+
+    const bool inSearchField = hCombo && hCombo == GetDlgItem(_hSelf, IDC_LIST_SEARCH_COMBO);
+    if (inSearchField || hFocus == GetDlgItem(_hSelf, IDC_LIST_SEARCH_BUTTON) || hFocus == GetDlgItem(_hSelf, IDC_LIST_SEARCH_CLOSE)) {
+        if (key == VK_ESCAPE) {
+            hideListSearchBar();
+            return true;
+        }
+        if (key == VK_F3 || (key == VK_RETURN && inSearchField)) {
+            findInList(!shift);
+            return true;
+        }
+        return false;
+    }
+
+    if (key != VK_F3)
+        return false;
+    const int button = shift ? IDC_FIND_PREV_BUTTON : IDC_FIND_NEXT_BUTTON;
+    if (!IsWindowEnabled(GetDlgItem(_hSelf, button)))   // frozen while a run is going
+        return false;
+    SendMessage(_hSelf, WM_COMMAND, MAKEWPARAM(button, BN_CLICKED), 0);
+    return true;
 }
 
 void MultiReplace::jumpToNextMatchInEditor(size_t listIndex) {

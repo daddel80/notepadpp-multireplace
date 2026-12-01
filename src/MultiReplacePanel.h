@@ -1432,6 +1432,7 @@ private:
     void showListSearchBar();
     void hideListSearchBar();
     void findInList(bool forward);
+    bool handlePanelSearchKey(WPARAM key, bool shift);
     void jumpToNextMatchInEditor(size_t listIndex);
     void handleEditOnDoubleClick(int itemIndex, ColumnID columnID);
 
