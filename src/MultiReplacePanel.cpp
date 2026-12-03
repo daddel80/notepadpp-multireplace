@@ -5303,42 +5303,6 @@ void MultiReplace::pasteItemsIntoList() {
     updateHeaderSelection();
 }
 
-int MultiReplace::searchInListData(int startIdx, const std::wstring& searchText, bool forward) {
-    if (searchText.empty()) return -1;
-
-    int listSize = static_cast<int>(replaceListData.size());
-    if (listSize == 0) return -1;
-
-    // Case-insensitive search text
-    std::wstring searchLower = searchText;
-    std::transform(searchLower.begin(), searchLower.end(), searchLower.begin(), ::towlower);
-
-    int step = forward ? 1 : -1;
-    int i = (startIdx < 0) ? (forward ? 0 : listSize - 1) : startIdx + step;
-
-    for (int count = 0; count < listSize; ++count) {
-        // Wrap around
-        if (i >= listSize) i = 0;
-        if (i < 0) i = listSize - 1;
-
-        const auto& item = replaceListData[i];
-
-        // Search in Find, Replace, and Comments columns (case-insensitive)
-        auto containsSearch = [&searchLower](const std::wstring& text) {
-            std::wstring textLower = text;
-            std::transform(textLower.begin(), textLower.end(), textLower.begin(), ::towlower);
-            return textLower.find(searchLower) != std::wstring::npos;
-            };
-
-        if (containsSearch(item.findText) || containsSearch(item.replaceText) || containsSearch(item.comments)) {
-            return i;
-        }
-
-        i += step;
-    }
-    return -1;
-}
-
 void MultiReplace::toggleListSearchBar() {
     if (!useListEnabled && !keepListVisible) {
         return;
@@ -5436,16 +5400,30 @@ void MultiReplace::findInList(bool forward) {
     SendMessage(hCombo, CB_INSERTSTRING, 0, reinterpret_cast<LPARAM>(searchText.c_str()));
     SetWindowText(hCombo, searchText.c_str());
 
-    // Get current selection as start index
-    int startIdx = ListView_GetNextItem(_replaceListView, -1, LVNI_SELECTED);
+    // Entries whose Find, Replace or Comments text contains the search text, case ignored in every script
+    const std::wstring needle = ListSearch::fold(searchText);
+    auto matches = [this, &needle](int i) {
+        const ReplaceItemData& item = replaceListData[static_cast<size_t>(i)];
+        return ListSearch::fold(item.findText).find(needle) != std::wstring::npos
+            || ListSearch::fold(item.replaceText).find(needle) != std::wstring::npos
+            || ListSearch::fold(item.comments).find(needle) != std::wstring::npos;
+    };
 
-    int matchIdx = searchInListData(startIdx, searchText, forward);
+    // From the selected entry on
+    const int startIdx = ListView_GetNextItem(_replaceListView, -1, LVNI_SELECTED);
+    const ListSearch::Found hit = ListSearch::find(static_cast<int>(replaceListData.size()), startIdx, forward, matches);
 
-    if (matchIdx != -1) {
+    if (hit.found()) {
         ListView_SetItemState(_replaceListView, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);
-        ListView_SetItemState(_replaceListView, matchIdx, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
-        ListView_EnsureVisible(_replaceListView, matchIdx, FALSE);
-        showStatusMessage(LM.get(L"status_found_in_list"), MessageStatus::Success);
+        ListView_SetItemState(_replaceListView, hit.index, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+        ListView_EnsureVisible(_replaceListView, hit.index, FALSE);
+        const std::vector<std::wstring> place = { std::to_wstring(hit.position), std::to_wstring(hit.total) };
+        if (hit.wrapped) {
+            showStatusMessage(LM.get(forward ? L"status_wrapped_to_first_of" : L"status_wrapped_to_last_of", place), MessageStatus::Info);
+        }
+        else {
+            showStatusMessage(LM.get(L"status_match_position", place), MessageStatus::Success);
+        }
     }
     else {
         showStatusMessage(LM.get(L"status_not_found_in_list"), MessageStatus::Error);

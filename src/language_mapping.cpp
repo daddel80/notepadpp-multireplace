@@ -192,7 +192,6 @@ const LangKV kEnglishPairs[] = {
 { L"status_no_valid_items_in_csv", L"No valid items found in the CSV file." },
 { L"status_invalid_column_count", L"File not loaded! Invalid number of columns in CSV file." },
 { L"status_invalid_data_in_columns", L"File not loaded! Invalid data found in CSV columns." },
-{ L"status_found_in_list", L"Entry found in the list." },
 { L"status_not_found_in_list", L"No list entry contains this text." },
 { L"status_enable_list", L"List mode enabled. Actions will use list entries." },
 { L"status_enable_list_count", L"List mode: $REPLACE_STRING1 of $REPLACE_STRING2 entries enabled." },
@@ -238,6 +237,7 @@ const LangKV kEnglishPairs[] = {
 { L"status_wrapped_to_first", L"Wrapped to first match" },
 { L"status_wrapped_to_last", L"Wrapped to last match" },
 { L"status_wrapped_to_first_of", L"Wrapped to match $REPLACE_STRING1/$REPLACE_STRING2" },
+{ L"status_wrapped_to_last_of", L"Wrapped to match $REPLACE_STRING1/$REPLACE_STRING2" },
 { L"status_scope_in_selection", L" (in Selection)" },
 
 // Dynamic Status Messages

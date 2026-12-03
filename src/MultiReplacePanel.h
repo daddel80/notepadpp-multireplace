@@ -28,6 +28,7 @@
 #include "CsvDocState.h"
 #include "LanguageManager.h"
 #include "ListHitWalk.h"
+#include "ListSearch.h"
 #include "MarkMatches.h"
 #include "MultiReplaceConfigDialog.h"
 #include "NppStyleKit.h"
@@ -1430,7 +1431,6 @@ private:
     static std::wstring clipboardText();
     bool canPasteFromClipboard();
     void pasteItemsIntoList();
-    int searchInListData(int startIdx, const std::wstring& searchText, bool forward);
     void toggleListSearchBar();
     void showListSearchBar();
     void hideListSearchBar();
