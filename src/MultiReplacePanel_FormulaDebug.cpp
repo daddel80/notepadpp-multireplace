@@ -19,16 +19,12 @@
 // MultiReplacePanel.cpp; these remain MultiReplace members.
 
 #define NOMINMAX
-#include "MultiReplacePanel.h"
+#include "MultiReplacePanelShared.h"
 #include "menuCmdID.h"
 #include <windows.h>
 #include <commctrl.h>
 #include <cmath>
 #include <string>
-
-// Local singleton alias, matching MultiReplacePanel.cpp, so the
-// moved function bodies stay byte-for-byte identical.
-static LanguageManager& LM = LanguageManager::instance();
 
 // The panel takes no input while the debug window is open, so the run's list, tab and engine
 // stay as they are. It gets the input back before the window goes, so Windows can activate it.

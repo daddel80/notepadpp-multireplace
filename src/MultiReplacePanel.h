@@ -57,6 +57,8 @@
 
 // List row data model
 #include "ReplaceItemData.h"
+// Columns of the replace list
+#include "ListColumns.h"
 // Content hash of a list and its baseline
 #include "ListHash.h"
 // Number lists typed in the panel: CSV columns, matches to replace
@@ -229,23 +231,6 @@ enum class SortDirection {
     Unsorted,
     Ascending,
     Descending
-};
-
-enum ColumnID {
-    INVALID = -1,
-    FIND_COUNT,         // 0
-    REPLACE_COUNT,      // 1
-    SELECTION,          // 2
-    FIND_TEXT,          // 3
-    REPLACE_TEXT,       // 4
-    WHOLE_WORD,         // 5
-    MATCH_CASE,         // 6
-    FORMULA_SUPPORT,      // 7
-    EXTENDED,           // 8
-    REGEX,              // 9
-    COMMENTS,           // 10
-    LAST_MODIFIED,      // 11
-    DELETE_BUTTON       // 12
 };
 
 // Per-tab snapshot of all state that must survive a tab switch.

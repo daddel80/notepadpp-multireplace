@@ -15,7 +15,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 #include "language_mapping.h"
-#include "MultiReplacePanel.h"
+#include "ListColumns.h"
 #include "StaticDialog/resource.h"
 
 const LangKV kEnglishPairs[] = {

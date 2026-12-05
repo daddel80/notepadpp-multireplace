@@ -1,0 +1,54 @@
+﻿// This file is part of the MultiReplace plugin for Notepad++.
+// Copyright (C) 2023 Thomas Knoefel
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+#pragma once
+
+// What the MultiReplacePanel*.cpp files have in common. They are the parts of one class,
+// no other file includes this.
+
+#include "MultiReplacePanel.h"
+#include "ConfigManager.h"
+#include "CsvListFormat.h"
+#include "LanguageManager.h"
+#include "UndoRedoManager.h"
+
+#include <string>
+#include <windows.h>
+
+inline LanguageManager& LM = LanguageManager::instance();
+inline ConfigManager& CFG = ConfigManager::instance();
+inline UndoRedoManager& URM = UndoRedoManager::instance();
+
+// Messages of the panel window; WM_APP + 1 to 3 are in StaticDialog/resource.h
+
+// A Flow Tabs undo marker reached by undo or redo: replayed once Scintilla has finished the step
+inline constexpr UINT WM_FLOWTAB_UNDO = WM_APP + 4;
+inline constexpr UINT WM_TANDEM_SNAP = WM_APP + 5;    // LL hook -> snap the pair
+inline constexpr UINT WM_REPLACE_MARKS_STROKE = WM_APP + 6;   // the views have their new DPI: the marks follow it
+
+// The concrete on-disk format a save should produce.
+// Format derived from a path's extension by resolveFormat().
+struct FileFormat {
+    CsvListFormat::Dialect dialect = CsvListFormat::Dialect::Mr;
+    bool    hasSettingsBlock = true;
+    bool    isInternalSnapshot = false;
+    wchar_t delimiter = L',';
+};
+
+// Defined in MultiReplacePanel.cpp
+std::wstring lowerExtension(const std::wstring& path);
+std::wstring applyExtensionForFilter(const std::wstring& path, int filterIndex);
+FileFormat resolveFormat(const std::wstring& path);

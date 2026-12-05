@@ -168,6 +168,9 @@
     <ClCompile Include="..\src\EditorIndicators.cpp" />
     <ClCompile Include="..\src\MarkMatches.cpp" />
     <ClCompile Include="..\src\MultiReplacePanel_FormulaDebug.cpp" />
+    <ClCompile Include="..\src\MultiReplacePanel_Settings.cpp" />
+    <ClCompile Include="..\src\MultiReplacePanel_TabState.cpp" />
+    <ClCompile Include="..\src\MultiReplacePanel_Tandem.cpp" />
     <ClCompile Include="..\src\FileDialogUtil.cpp" />
     <ClCompile Include="..\src\FileLoad.cpp" />
     <ClCompile Include="..\src\FileLoadPool.cpp" />
@@ -175,6 +178,7 @@
   <ItemGroup>
     <ClInclude Include="..\src\AboutDialog.h" />
     <ClInclude Include="..\src\MultiReplacePanel.h" />
+    <ClInclude Include="..\src\MultiReplacePanelShared.h" />
     <ClInclude Include="..\src\Notepad_plus_msgs.h" />
     <ClInclude Include="..\src\PluginDefinition.h" />
     <ClInclude Include="..\src\lua\lapi.h">
@@ -309,6 +313,7 @@
     <ClInclude Include="..\src\TextReplaceAnimation.h" />
     <ClInclude Include="..\src\HitNavigation.h" />
     <ClInclude Include="..\src\ListHitWalk.h" />
+    <ClInclude Include="..\src\ListColumns.h" />
     <ClInclude Include="..\src\ListSearch.h" />
     <ClInclude Include="..\src\engine\IFormulaEngine.h">
       <Filter>engine</Filter>
