@@ -1370,7 +1370,7 @@ private:
     void updateHeaderSortDirection();
     void showColumnVisibilityMenu(HWND hWnd, POINT pt);
     // Header column right-clicked for Lock/Unlock; set by showColumnVisibilityMenu.
-    ColumnID _tagetedLockColumn = ColumnID::INVALID;
+    ColumnID _targetedLockColumn = ColumnID::INVALID;
 
     // ----- Engine selector UI -----------------------------------------
     // The (L)/(E) marker (IDC_FORMULA_SUPPORT_ENGINE) lets the user switch
@@ -1395,6 +1395,8 @@ private:
     void handleColumnVisibilityToggle(UINT menuId);
     ColumnID getColumnIDFromIndex(int columnIndex) const;
     int getColumnIndexFromID(ColumnID columnID) const;
+    INT_PTR onListNotify(LPARAM lParam);
+    INT_PTR onListCustomDraw(LPARAM lParam);
 
 #pragma endregion
 
@@ -1426,6 +1428,16 @@ private:
     bool handlePanelSearchKey(WPARAM key, bool shift);
     void jumpToNextMatchInEditor(size_t listIndex);
     void handleEditOnDoubleClick(int itemIndex, ColumnID columnID);
+
+#pragma endregion
+
+#pragma region Dialog
+    INT_PTR onInitDialog();
+    INT_PTR onDestroy();
+    INT_PTR onSize(LPARAM lParam);
+    INT_PTR onNotify(LPARAM lParam);
+    INT_PTR onDrawItem(LPARAM lParam);
+    INT_PTR onCommand(WPARAM wParam);
 
 #pragma endregion
 

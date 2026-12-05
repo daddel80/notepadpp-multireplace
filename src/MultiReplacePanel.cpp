@@ -2314,58 +2314,7 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
     switch (message)
     {
     case WM_INITDIALOG:
-    {
-        ResultDock::setStatusCallback([this](const std::wstring& msg, bool isError) {
-            showStatusMessage(msg, isError ? MessageStatus::Error : MessageStatus::Info);
-            });
-
-        dpiMgr = new DPIManager(_hSelf);
-        initializeWindowSize();
-
-        pointerToScintilla();
-        if (_hScintilla) {
-            g_prevBufId = static_cast<BufferId>(::SendMessage(nppData._nppHandle, NPPM_GETCURRENTBUFFERID, 0, 0));
-        }
-
-        initFlowTabsProgress();
-        createFonts();
-        initializeCtrlMap();
-        applyFonts();
-        applyThemePalette();
-        loadSettings();
-        updateTwoButtonsVisibility();
-        initializeListView();
-        initializeDragAndDrop();
-        adjustWindowSize();
-        rebuildTabControl();
-
-        // Activate Dark Mode
-        applyNppDarkModeTheme(NppDarkMode::dmfInit);
-
-        // Post-init tasks, deferred until after the dialog is shown
-        PostMessage(_hSelf, WM_POST_INIT, 0, 0);
-
-        // Install thread-local message filter hook so Alt+Up/Down reach the
-        // plugin even when IsDialogMessage would normally consume them.
-        if (!_hMsgFilterHook) {
-            _hMsgFilterHook = SetWindowsHookEx(WH_MSGFILTER, msgFilterHookProc, nullptr, GetCurrentThreadId());
-        }
-
-        // Install thread-local WH_GETMESSAGE hook to serialize FlowTab undo:
-        // it flushes a pending toggle before a rapid second Ctrl+Z/Y reaches
-        // Scintilla. Enable SC_MOD_CONTAINER so our undo markers notify back.
-        if (!_hGetMsgHook) {
-            _hGetMsgHook = SetWindowsHookEx(WH_GETMESSAGE, getMsgHookProc, nullptr, GetCurrentThreadId());
-        }
-
-        // Flow Tabs: text copied or cut from an aligned document and saved copies leave without the padding
-        ::AddClipboardFormatListener(_hSelf);
-        ::SetWindowSubclass(nppData._nppHandle, nppSubclassProc, NPP_SUBCLASS_ID, 0);
-
-        ensureModEventMask();
-
-        return TRUE;
-    }
+        return onInitDialog();
 
     case WM_POST_INIT:
     {
@@ -2601,103 +2550,7 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
     }
 
     case WM_DESTROY:
-    {
-        // Remove Alt+Up/Down message filter hook
-        if (_hMsgFilterHook) {
-            UnhookWindowsHookEx(_hMsgFilterHook);
-            if (_hTandemSnapKeyHook) { UnhookWindowsHookEx(_hTandemSnapKeyHook); _hTandemSnapKeyHook = nullptr; }
-            _hMsgFilterHook = nullptr;
-        }
-
-        // Remove FlowTab undo serialization hook
-        if (_hGetMsgHook) {
-            UnhookWindowsHookEx(_hGetMsgHook);
-            _hGetMsgHook = nullptr;
-        }
-        ::RemoveClipboardFormatListener(_hSelf);
-        ::RemoveWindowSubclass(nppData._nppHandle, nppSubclassProc, NPP_SUBCLASS_ID);
-
-        // Shut down the tandem ticker. INI flags decide auto-restore
-        // on the next panel open; we only clear runtime state here.
-        if (_tandemTimerId) {
-            KillTimer(_hSelf, _tandemTimerId);
-            _tandemTimerId = 0;
-        }
-        _tandemEnabled = false;
-        _tandemDocked = false;
-        _tandemSuspendedByHide = false;
-        _tandemMagnetEngaged = false;
-
-        // Commit any pending edits so the user's last change is not
-        // lost when the panel closes. Tab rename edit first (so it
-        // cannot outlive the panel), then the list cell edit (so the
-        // current value lands in the active tab's data before save).
-        if (_hTabRenameEdit) {
-            commitInlineTabRename();
-        }
-        if (_hTabRenameMouseHook) {
-            UnhookWindowsHookEx(_hTabRenameMouseHook);
-            _hTabRenameMouseHook = nullptr;
-            _tabRenameHookOwner = nullptr;
-        }
-        if (hwndEdit) {
-            closeEditField(true);
-        }
-
-        saveSettings(); // Save any settings before destroying
-
-        // Unregister Drag-and-Drop (COM-correct cleanup)
-        if (dropTarget) {
-            RevokeDragDrop(_replaceListView);  // Calls Release(): refCount 2->1
-            dropTarget->Release();              // Calls Release(): refCount 1->0, deletes itself
-            dropTarget = nullptr;
-        }
-        if (tabBarDropTarget) {
-            HWND hTab = GetDlgItem(_hSelf, IDC_LIST_TABS);
-            if (hTab) RevokeDragDrop(hTab);
-            tabBarDropTarget->Release();
-            tabBarDropTarget = nullptr;
-        }
-
-        if (_hTabTooltip) {
-            DestroyWindow(_hTabTooltip);
-            _hTabTooltip = nullptr;
-        }
-
-        if (hwndEdit) {
-            DestroyWindow(hwndEdit);
-        }
-
-        cleanupFonts();
-
-        // Close the debug window if open
-        if (hDebugWnd != nullptr) {
-            RECT rect;
-            if (GetWindowRect(hDebugWnd, &rect)) {
-                debugWindowPosition.x = rect.left;
-                debugWindowPosition.y = rect.top;
-                debugWindowPositionSet = true;
-                debugWindowSize.cx = rect.right - rect.left;
-                debugWindowSize.cy = rect.bottom - rect.top;
-                debugWindowSizeSet = true;
-            }
-            PostMessage(hDebugWnd, WM_CLOSE, 0, 0);
-            hDebugWnd = nullptr; // Reset the handle after closing
-        }
-
-        // Clean up DPIManager
-        if (dpiMgr) {
-            delete dpiMgr;
-            dpiMgr = nullptr;
-        }
-
-        DestroyWindow(_hSelf); // Destroy the main window
-
-        // Post a quit message to ensure the application terminates cleanly
-        PostQuitMessage(0);
-
-        return 0;
-    }
+        return onDestroy();
 
     case WM_DPICHANGED:
     {
@@ -2708,460 +2561,10 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
     }
 
     case WM_SIZE:
-    {
-        if (isWindowOpen) {
-            // Commit any inline tab rename before the tab control
-            // geometry changes -- otherwise the edit keeps its old
-            // absolute position over stale tab coordinates.
-            if (_hTabRenameEdit) {
-                commitInlineTabRename();
-            }
-
-            // Drop focus from the right-clicked edit control back to the main window
-            if (isWindowOpen && hwndEdit && GetFocus() == hwndEdit) {
-                HWND hwndListView = GetDlgItem(_hSelf, IDC_REPLACE_LIST);
-                SetFocus(hwndListView);
-            }
-
-            int newWidth = LOWORD(lParam);
-            int newHeight = HIWORD(lParam);
-
-            // Skip column work on height-only resizes so manual column
-            // widths survive Library Mode / Use-List / sidebar toggles.
-            const bool widthChanged = (_lastSizedWidth != -1)
-                && (newWidth != _lastSizedWidth);
-            _lastSizedWidth = newWidth;
-
-            // Calculate Position for all Elements
-            positionAndResizeControls(newWidth, newHeight);
-
-            if ((useListEnabled || keepListVisible) && widthChanged) {
-                updateListViewAndColumns();
-            }
-
-            if (widthChanged) {
-                markAllTabsNeedRelayout();
-            }
-
-            // Move all Elements (also lays out the tab row via
-            // layoutTabStrip at the end of the move pass).
-            moveAndResizeControls(false);
-
-            // Targeted refresh: invalidate without erase for controls,
-            // but erase the gripper corner to prevent artifacts
-            InvalidateRect(_hSelf, nullptr, FALSE);
-            {
-                RECT rc;
-                GetClientRect(_hSelf, &rc);
-                int gripperSize = sx(11) + sx(4); // gripper + margin
-                RECT gripperRect = { rc.right - gripperSize, rc.bottom - gripperSize, rc.right, rc.bottom };
-                InvalidateRect(_hSelf, &gripperRect, TRUE);
-            }
-
-            if (useListEnabled || keepListVisible) {
-                // Update useListOnHeight with the new height
-                RECT currentRect;
-                GetWindowRect(_hSelf, &currentRect);
-                int currentHeight = currentRect.bottom - currentRect.top;
-
-                // Get the minimum allowed window height
-                RECT minSize = calculateMinWindowFrame(_hSelf);
-                int minHeight = minSize.bottom;
-
-                // Ensure useListOnHeight is at least the minimum height
-                useListOnHeight = std::max(currentHeight, minHeight);
-            }
-        }
-        return 0;
-    }
+        return onSize(lParam);
 
     case WM_NOTIFY:
-    {
-        NMHDR* pnmh = reinterpret_cast<NMHDR*>(lParam);
-
-        // Provide tooltip text on demand for the tab bar. Tools are
-        // registered per tab, so idFrom is the tab index.
-        if (pnmh->code == TTN_GETDISPINFOW && pnmh->hwndFrom == _hTabTooltip) {
-            NMTTDISPINFOW* ttd = reinterpret_cast<NMTTDISPINFOW*>(lParam);
-            size_t idx = static_cast<size_t>(pnmh->idFrom);
-            if (idx < _tabs.size()) {
-                const TabState& t = *_tabs[idx];
-                _tabTooltipText = t.filePath.empty() ? t.name : t.filePath;
-            }
-            else {
-                _tabTooltipText.clear();
-            }
-            ttd->lpszText = const_cast<LPWSTR>(_tabTooltipText.c_str());
-            return TRUE;
-        }
-
-        // Tab switching.
-        if (pnmh->hwndFrom == GetDlgItem(_hSelf, IDC_LIST_TABS)) {
-            if (pnmh->code == TCN_SELCHANGE) {
-                int newIndex = TabCtrl_GetCurSel(pnmh->hwndFrom);
-                switchToTab(newIndex);
-                return TRUE;
-            }
-            if (pnmh->code == NM_RCLICK) {
-                HWND hTab = pnmh->hwndFrom;
-                POINT pt;
-                GetCursorPos(&pt);
-
-                // Translate screen coords into tab client area to find
-                // which tab (if any) is under the cursor.
-                POINT client = pt;
-                ScreenToClient(hTab, &client);
-
-                TCHITTESTINFO hti = {};
-                hti.pt = client;
-                int idx = TabCtrl_HitTest(hTab, &hti);
-                if (idx < 0) return TRUE;  // click on empty area
-
-                showTabContextMenu(idx, pt.x, pt.y);
-                return TRUE;
-            }
-        }
-
-        // --- List rows: selection band, dimmed list, disabled entries, stripe at the left edge of modified rows ---
-        if (pnmh->hwndFrom == _replaceListView && pnmh->code == NM_CUSTOMDRAW) {
-            LPNMLVCUSTOMDRAW lvcd = reinterpret_cast<LPNMLVCUSTOMDRAW>(lParam);
-            switch (lvcd->nmcd.dwDrawStage) {
-            case CDDS_PREPAINT:
-                SetWindowLongPtr(_hSelf, DWLP_MSGRESULT, CDRF_NOTIFYITEMDRAW);
-                return TRUE;
-            case CDDS_ITEMPREPAINT:
-            {
-                int idx = static_cast<int>(lvcd->nmcd.dwItemSpec);
-                const bool validIdx = idx >= 0 && idx < static_cast<int>(replaceListData.size());
-                const COLORREF listText = ListView_GetTextColor(_replaceListView);
-                COLORREF rowBack = ListView_GetBkColor(_replaceListView);
-                LRESULT result = CDRF_DODEFAULT;
-
-                // Without the focus, Notepad++'s dark mode fills selected rows nearly in the list's color: lay a band over it
-                if (validIdx && GetFocus() != _replaceListView
-                    && ListView_GetItemState(_replaceListView, idx, LVIS_SELECTED) == LVIS_SELECTED
-                    && NppStyleKit::ThemeUtils::isDarkMode(nppData._nppHandle)) {
-                    rowBack = EditorPalette::band(rowBack, listText);
-                    HBRUSH hBand = CreateSolidBrush(rowBack);
-                    FillRect(lvcd->nmcd.hdc, &lvcd->nmcd.rc, hBand);
-                    DeleteObject(hBand);
-                    DrawFocusRect(lvcd->nmcd.hdc, &lvcd->nmcd.rc);
-                    lvcd->clrText = listText;
-                    lvcd->clrTextBk = rowBack;
-                    result = CDRF_NEWFONT;
-                }
-
-                // Visual dimming: Library Mode inactive permanently dims;
-                // Ctrl+Shift bypass flips the dim state (active list dims,
-                // inactive list un-dims). A disabled list always dims.
-                bool dimList = !useListEnabled && keepListVisible;
-                if (_altBypassActive && (useListEnabled || keepListVisible)) {
-                    dimList = !dimList;
-                }
-                if (!IsWindowEnabled(_replaceListView)) {
-                    dimList = true;
-                }
-                if (dimList) {
-                    lvcd->clrText = dimmedListTextColor(listDimIntensity);
-                    lvcd->clrTextBk = rowBack;
-                    SetWindowLongPtr(_hSelf, DWLP_MSGRESULT, CDRF_NEWFONT | CDRF_NOTIFYPOSTPAINT);
-                    return TRUE;
-                }
-
-                if (validIdx && replaceListData[idx].isDirty) {
-                    result |= CDRF_NOTIFYPOSTPAINT;
-                }
-                // Disabled entries are dimmed cell by cell, selected or not; the delete button keeps the row's color
-                if (validIdx && !replaceListData[idx].isEnabled) {
-                    _disabledRow = { lvcd->clrText, lvcd->clrTextBk, EditorPalette::dimmed(listText, rowBack) };
-                    result |= CDRF_NOTIFYSUBITEMDRAW;
-                }
-                SetWindowLongPtr(_hSelf, DWLP_MSGRESULT, result);
-                return TRUE;
-            }
-            case CDDS_ITEMPREPAINT | CDDS_SUBITEM:
-            {
-                const bool deleteButton = lvcd->iSubItem == columnIndices[ColumnID::DELETE_BUTTON];
-                lvcd->clrText = deleteButton ? _disabledRow.text : _disabledRow.dimmed;
-                lvcd->clrTextBk = _disabledRow.back;
-                SetWindowLongPtr(_hSelf, DWLP_MSGRESULT, CDRF_NEWFONT);
-                return TRUE;
-            }
-            case CDDS_ITEMPOSTPAINT:
-            {
-                int idx = static_cast<int>(lvcd->nmcd.dwItemSpec);
-                if (idx >= 0 && idx < static_cast<int>(replaceListData.size()) && replaceListData[idx].isDirty) {
-                    RECT rcItem;
-                    ListView_GetItemRect(_replaceListView, idx, &rcItem, LVIR_BOUNDS);
-                    RECT rcStripe = { rcItem.left, rcItem.top, rcItem.left + sx(2), rcItem.bottom };
-                    HBRUSH hBrush = CreateSolidBrush(dimmedListTextColor(60));
-                    FillRect(lvcd->nmcd.hdc, &rcStripe, hBrush);
-                    DeleteObject(hBrush);
-                }
-                SetWindowLongPtr(_hSelf, DWLP_MSGRESULT, CDRF_DODEFAULT);
-                return TRUE;
-            }
-            }
-        }
-
-        if (pnmh->code == BCN_DROPDOWN && pnmh->hwndFrom == GetDlgItem(_hSelf, IDC_REPLACE_ALL_BUTTON))
-        {
-            // split-button menu for Replace All
-            RECT rc; ::GetWindowRect(pnmh->hwndFrom, &rc);
-            HMENU hMenu = CreatePopupMenu();
-            AppendMenu(hMenu, MF_STRING, ID_REPLACE_ALL_OPTION, LM.getW(L"split_menu_replace_all"));
-            AppendMenu(hMenu, MF_STRING, ID_REPLACE_IN_DOCS_OPTION, LM.getW(L"split_menu_replace_in_docs"));
-            AppendMenu(hMenu, MF_STRING, ID_REPLACE_IN_FILES_OPTION, LM.getW(L"split_menu_replace_all_in_files"));
-            AppendMenu(hMenu, MF_SEPARATOR, 0, NULL);
-            AppendMenu(hMenu, MF_STRING | (_debugModeEnabled ? MF_CHECKED : MF_UNCHECKED), ID_DEBUG_MODE_OPTION, LM.getW(L"split_menu_debug_mode"));
-            TrackPopupMenu(hMenu, TPM_RIGHTBUTTON, rc.left, rc.bottom, 0, _hSelf, NULL);
-            DestroyMenu(hMenu);
-            return TRUE;
-        }
-
-        if (pnmh->code == BCN_DROPDOWN && pnmh->hwndFrom == GetDlgItem(_hSelf, IDC_FIND_ALL_BUTTON))
-        {
-            // split-button menu for Find All
-            RECT rc; ::GetWindowRect(pnmh->hwndFrom, &rc);
-            HMENU hMenu = CreatePopupMenu();
-            AppendMenu(hMenu, MF_STRING, ID_FIND_ALL_OPTION, LM.getW(L"split_menu_find_all"));
-            AppendMenu(hMenu, MF_STRING, ID_FIND_IN_DOCS_OPTION, LM.getW(L"split_menu_find_in_docs"));
-            AppendMenu(hMenu, MF_STRING, ID_FIND_ALL_IN_FILES_OPTION, LM.getW(L"split_menu_find_all_in_files"));
-            TrackPopupMenu(hMenu, TPM_RIGHTBUTTON, rc.left, rc.bottom, 0, _hSelf, nullptr);
-            DestroyMenu(hMenu);
-            return TRUE;
-        }
-
-        if (pnmh->code == BCN_DROPDOWN && pnmh->hwndFrom == GetDlgItem(_hSelf, IDC_SAVE_TO_CSV_BUTTON))
-        {
-            // split-button menu for Save
-            RECT rc; ::GetWindowRect(pnmh->hwndFrom, &rc);
-            HMENU hMenu = CreatePopupMenu();
-            AppendMenu(hMenu, MF_STRING, ID_SAVE_AS_OPTION, LM.getW(L"panel_save_as"));
-            AppendMenu(hMenu, MF_STRING, ID_SAVE_A_COPY_OPTION, LM.getW(L"panel_save_a_copy"));
-            AppendMenu(hMenu, MF_STRING, ID_SAVE_ALL_OPTION, LM.getW(L"panel_save_all"));
-            TrackPopupMenu(hMenu, TPM_RIGHTBUTTON, rc.left, rc.bottom, 0, _hSelf, nullptr);
-            DestroyMenu(hMenu);
-            return TRUE;
-        }
-
-        if (pnmh->idFrom == IDC_REPLACE_LIST) {
-            switch (pnmh->code) {
-            case NM_CLICK:
-            {
-                NMITEMACTIVATE* pnmia = reinterpret_cast<NMITEMACTIVATE*>(lParam);
-                int subItem = pnmia->iSubItem;
-                int itemIndex = pnmia->iItem;
-
-                // Guard against subItem 0 ambiguity (first column vs. invalid click area).
-                if (itemIndex >= 0 && itemIndex < static_cast<int>(replaceListData.size())) {
-                    ColumnID columnID = getColumnIDFromIndex(subItem);
-
-                    switch (columnID) {
-                    case ColumnID::DELETE_BUTTON:
-                        handleDeletion(pnmia);
-                        break;
-
-                    case ColumnID::SELECTION:
-                    {
-                        bool currentSelectionStatus = replaceListData[itemIndex].isEnabled;
-                        setSelections(!currentSelectionStatus, true);
-                    }
-                    break;
-
-                    default:
-                        break;
-                    }
-
-                }
-                return TRUE;
-            }
-
-            case NM_DBLCLK:
-            {
-                NMITEMACTIVATE* pnmia = reinterpret_cast<NMITEMACTIVATE*>(lParam);
-                int itemIndex = pnmia->iItem;
-                int clickedColumn = pnmia->iSubItem;
-
-                if (itemIndex != -1 && clickedColumn != -1) {
-                    if (doubleClickEditsEnabled) {
-                        ColumnID columnID = getColumnIDFromIndex(clickedColumn);
-                        handleEditOnDoubleClick(itemIndex, columnID);
-                    }
-                    else {
-                        handleCopyBack(pnmia);
-                    }
-                }
-                return TRUE;
-            }
-
-            case LVN_GETDISPINFO:
-            {
-                NMLVDISPINFO* plvdi = reinterpret_cast<NMLVDISPINFO*>(lParam);
-                const int itemIndex = plvdi->item.iItem;
-                const int subItem = plvdi->item.iSubItem;
-
-                // Provide text only when requested
-                if ((plvdi->item.mask & LVIF_TEXT) == 0)
-                    return TRUE;
-
-                if (itemIndex < 0 || itemIndex >= static_cast<int>(replaceListData.size()))
-                {
-                    if (plvdi->item.pszText && plvdi->item.cchTextMax > 0)
-                        plvdi->item.pszText[0] = L'\0';
-                    return TRUE;
-                }
-
-                const ReplaceItemData& d = replaceListData[itemIndex];
-
-                // Fill text depending on which column is asking
-                if (columnIndices[ColumnID::FIND_COUNT] != -1 && subItem == columnIndices[ColumnID::FIND_COUNT]) {
-                    if (d.findCount >= 0)
-                        (void)lstrcpynW(plvdi->item.pszText, std::to_wstring(d.findCount).c_str(), plvdi->item.cchTextMax);
-                    else
-                        plvdi->item.pszText[0] = L'\0';
-                }
-                else if (columnIndices[ColumnID::REPLACE_COUNT] != -1 && subItem == columnIndices[ColumnID::REPLACE_COUNT]) {
-                    if (d.replaceCount >= 0)
-                        (void)lstrcpynW(plvdi->item.pszText, std::to_wstring(d.replaceCount).c_str(), plvdi->item.cchTextMax);
-                    else
-                        plvdi->item.pszText[0] = L'\0';
-                }
-                else if (columnIndices[ColumnID::SELECTION] != -1 && subItem == columnIndices[ColumnID::SELECTION]) {
-                    (void)lstrcpynW(plvdi->item.pszText, d.isEnabled ? L"\u25A0" : L"\u2610", plvdi->item.cchTextMax);
-                }
-                else if (columnIndices[ColumnID::FIND_TEXT] != -1 && subItem == columnIndices[ColumnID::FIND_TEXT]) {
-                    (void)lstrcpynW(plvdi->item.pszText, d.findText.c_str(), plvdi->item.cchTextMax);
-                }
-                else if (columnIndices[ColumnID::REPLACE_TEXT] != -1 && subItem == columnIndices[ColumnID::REPLACE_TEXT]) {
-                    (void)lstrcpynW(plvdi->item.pszText, d.replaceText.c_str(), plvdi->item.cchTextMax);
-                }
-                else if (columnIndices[ColumnID::WHOLE_WORD] != -1 && subItem == columnIndices[ColumnID::WHOLE_WORD]) {
-                    (void)lstrcpynW(plvdi->item.pszText, d.wholeWord ? L"\u2714" : L"", plvdi->item.cchTextMax);
-                }
-                else if (columnIndices[ColumnID::MATCH_CASE] != -1 && subItem == columnIndices[ColumnID::MATCH_CASE]) {
-                    (void)lstrcpynW(plvdi->item.pszText, d.matchCase ? L"\u2714" : L"", plvdi->item.cchTextMax);
-                }
-                else if (columnIndices[ColumnID::FORMULA_SUPPORT] != -1 && subItem == columnIndices[ColumnID::FORMULA_SUPPORT]) {
-                    (void)lstrcpynW(plvdi->item.pszText, d.formulaSupport ? L"\u2714" : L"", plvdi->item.cchTextMax);
-                }
-                else if (columnIndices[ColumnID::EXTENDED] != -1 && subItem == columnIndices[ColumnID::EXTENDED]) {
-                    (void)lstrcpynW(plvdi->item.pszText, d.extended ? L"\u2714" : L"", plvdi->item.cchTextMax);
-                }
-                else if (columnIndices[ColumnID::REGEX] != -1 && subItem == columnIndices[ColumnID::REGEX]) {
-                    (void)lstrcpynW(plvdi->item.pszText, d.regex ? L"\u2714" : L"", plvdi->item.cchTextMax);
-                }
-                else if (columnIndices[ColumnID::COMMENTS] != -1 && subItem == columnIndices[ColumnID::COMMENTS]) {
-                    (void)lstrcpynW(plvdi->item.pszText, d.comments.c_str(), plvdi->item.cchTextMax);
-                }
-                else if (columnIndices[ColumnID::LAST_MODIFIED] != -1 && subItem == columnIndices[ColumnID::LAST_MODIFIED]) {
-                    (void)lstrcpynW(plvdi->item.pszText, d.lastModified.c_str(), plvdi->item.cchTextMax);
-                }
-                else if (columnIndices[ColumnID::DELETE_BUTTON] != -1 && subItem == columnIndices[ColumnID::DELETE_BUTTON]) {
-                    (void)lstrcpynW(plvdi->item.pszText, L"\u2716", plvdi->item.cchTextMax);
-                }
-                else {
-                    if (plvdi->item.pszText && plvdi->item.cchTextMax > 0)
-                        plvdi->item.pszText[0] = L'\0';
-                }
-                return TRUE;
-            }
-
-            case LVN_COLUMNCLICK:
-            {
-                NMLISTVIEW* pnmv = reinterpret_cast<NMLISTVIEW*>(lParam);
-
-                int clickedColumn = pnmv->iSubItem;
-
-                // Map the clicked column index to ColumnID
-                int columnID = getColumnIDFromIndex(clickedColumn);
-
-                if (columnID == ColumnID::INVALID) {
-                    // If no valid column is found, ignore the click
-                    return TRUE;
-                }
-
-                if (columnID == ColumnID::SELECTION) {
-                    setSelections(!allSelected);
-                }
-                else {
-                    sortReplaceListData(columnID);
-                }
-                return TRUE;
-            }
-
-            case LVN_KEYDOWN:
-            {
-                LPNMLVKEYDOWN pnkd = reinterpret_cast<LPNMLVKEYDOWN>(pnmh);
-                int iItem = -1;
-
-                // For arrow keys and Page Up/Page Down, nothing extra
-                // is needed here now that the path display is gone.
-                if (pnkd->wVKey == VK_UP || pnkd->wVKey == VK_DOWN ||
-                    pnkd->wVKey == VK_PRIOR || pnkd->wVKey == VK_NEXT)
-                {
-                    return TRUE;
-                }
-
-                // For non-arrow keys, proceed with existing focus update.
-                PostMessage(_replaceListView, WM_SETFOCUS, 0, 0);
-
-                // Handling keyboard shortcuts for menu actions
-                if (GetKeyState(VK_CONTROL) & 0x8000) { // If Ctrl is pressed
-                    switch (pnkd->wVKey) {
-                    case 'Z': // Ctrl+Z for Undo
-                        URM.undo();
-                        break;
-                    case 'Y': // Ctrl+Y for Redo
-                        URM.redo();
-                        break;
-                    case 'F': // Ctrl+F for Search in List
-                        performItemAction(_contextMenuClickPoint, ItemAction::Search);
-                        break;
-                    case 'X': // Ctrl+X for Cut
-                        performItemAction(_contextMenuClickPoint, ItemAction::Cut);
-                        break;
-                    case 'C': // Ctrl+C for Copy
-                        performItemAction(_contextMenuClickPoint, ItemAction::Copy);
-                        break;
-                    case 'V': // Ctrl+V for Paste
-                        performItemAction(_contextMenuClickPoint, ItemAction::Paste);
-                        break;
-                    case 'A': // Ctrl+A for Select All
-                        ListView_SetItemState(_replaceListView, -1, LVIS_SELECTED, LVIS_SELECTED);
-                        break;
-                    case 'I': // Ctrl+I for Adding new Line
-                        performItemAction(_contextMenuClickPoint, ItemAction::Add);
-                        break;
-                    }
-                }
-                else {
-                    switch (pnkd->wVKey) {
-                    case VK_DELETE: // Delete key for deleting selected rows
-                        performItemAction(_contextMenuClickPoint, ItemAction::Delete);
-                        break;
-                    case VK_F12: // F12 key
-                    {
-                        showDPIAndFontInfo();  // Show the DPI and font information
-                        break;
-                    }
-                    case VK_SPACE: // Spacebar key
-                        iItem = ListView_GetNextItem(_replaceListView, -1, LVNI_SELECTED);
-                        if (iItem >= 0) {
-                            // Get current selection status of the item
-                            bool currentSelectionStatus = replaceListData[iItem].isEnabled;
-                            // Set the selection status to its opposite
-                            setSelections(!currentSelectionStatus, true);
-                        }
-                        break;
-                    }
-                }
-                return TRUE;
-            }
-            }
-        }
-        return FALSE;
-    }
+        return onNotify(lParam);
 
     case WM_CONTEXTMENU:
     {
@@ -3284,605 +2687,964 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
     }
 
     case WM_DRAWITEM:
+        return onDrawItem(lParam);
+
+    case WM_COMMAND:
+        return onCommand(wParam);
+
+    default:
+        return FALSE;
+    }
+}
+
+INT_PTR MultiReplace::onInitDialog()
+{
+    ResultDock::setStatusCallback([this](const std::wstring& msg, bool isError) {
+        showStatusMessage(msg, isError ? MessageStatus::Error : MessageStatus::Info);
+        });
+
+    dpiMgr = new DPIManager(_hSelf);
+    initializeWindowSize();
+
+    pointerToScintilla();
+    if (_hScintilla) {
+        g_prevBufId = static_cast<BufferId>(::SendMessage(nppData._nppHandle, NPPM_GETCURRENTBUFFERID, 0, 0));
+    }
+
+    initFlowTabsProgress();
+    createFonts();
+    initializeCtrlMap();
+    applyFonts();
+    applyThemePalette();
+    loadSettings();
+    updateTwoButtonsVisibility();
+    initializeListView();
+    initializeDragAndDrop();
+    adjustWindowSize();
+    rebuildTabControl();
+
+    // Activate Dark Mode
+    applyNppDarkModeTheme(NppDarkMode::dmfInit);
+
+    // Post-init tasks, deferred until after the dialog is shown
+    PostMessage(_hSelf, WM_POST_INIT, 0, 0);
+
+    // Install thread-local message filter hook so Alt+Up/Down reach the
+    // plugin even when IsDialogMessage would normally consume them.
+    if (!_hMsgFilterHook) {
+        _hMsgFilterHook = SetWindowsHookEx(WH_MSGFILTER, msgFilterHookProc, nullptr, GetCurrentThreadId());
+    }
+
+    // Install thread-local WH_GETMESSAGE hook to serialize FlowTab undo:
+    // it flushes a pending toggle before a rapid second Ctrl+Z/Y reaches
+    // Scintilla. Enable SC_MOD_CONTAINER so our undo markers notify back.
+    if (!_hGetMsgHook) {
+        _hGetMsgHook = SetWindowsHookEx(WH_GETMESSAGE, getMsgHookProc, nullptr, GetCurrentThreadId());
+    }
+
+    // Flow Tabs: text copied or cut from an aligned document and saved copies leave without the padding
+    ::AddClipboardFormatListener(_hSelf);
+    ::SetWindowSubclass(nppData._nppHandle, nppSubclassProc, NPP_SUBCLASS_ID, 0);
+
+    ensureModEventMask();
+
+    return TRUE;
+}
+
+INT_PTR MultiReplace::onDestroy()
+{
+    // Remove Alt+Up/Down message filter hook
+    if (_hMsgFilterHook) {
+        UnhookWindowsHookEx(_hMsgFilterHook);
+        if (_hTandemSnapKeyHook) { UnhookWindowsHookEx(_hTandemSnapKeyHook); _hTandemSnapKeyHook = nullptr; }
+        _hMsgFilterHook = nullptr;
+    }
+
+    // Remove FlowTab undo serialization hook
+    if (_hGetMsgHook) {
+        UnhookWindowsHookEx(_hGetMsgHook);
+        _hGetMsgHook = nullptr;
+    }
+    ::RemoveClipboardFormatListener(_hSelf);
+    ::RemoveWindowSubclass(nppData._nppHandle, nppSubclassProc, NPP_SUBCLASS_ID);
+
+    // Shut down the tandem ticker. INI flags decide auto-restore
+    // on the next panel open; we only clear runtime state here.
+    if (_tandemTimerId) {
+        KillTimer(_hSelf, _tandemTimerId);
+        _tandemTimerId = 0;
+    }
+    _tandemEnabled = false;
+    _tandemDocked = false;
+    _tandemSuspendedByHide = false;
+    _tandemMagnetEngaged = false;
+
+    // Commit any pending edits so the user's last change is not
+    // lost when the panel closes. Tab rename edit first (so it
+    // cannot outlive the panel), then the list cell edit (so the
+    // current value lands in the active tab's data before save).
+    if (_hTabRenameEdit) {
+        commitInlineTabRename();
+    }
+    if (_hTabRenameMouseHook) {
+        UnhookWindowsHookEx(_hTabRenameMouseHook);
+        _hTabRenameMouseHook = nullptr;
+        _tabRenameHookOwner = nullptr;
+    }
+    if (hwndEdit) {
+        closeEditField(true);
+    }
+
+    saveSettings(); // Save any settings before destroying
+
+    // Unregister Drag-and-Drop (COM-correct cleanup)
+    if (dropTarget) {
+        RevokeDragDrop(_replaceListView);  // Calls Release(): refCount 2->1
+        dropTarget->Release();              // Calls Release(): refCount 1->0, deletes itself
+        dropTarget = nullptr;
+    }
+    if (tabBarDropTarget) {
+        HWND hTab = GetDlgItem(_hSelf, IDC_LIST_TABS);
+        if (hTab) RevokeDragDrop(hTab);
+        tabBarDropTarget->Release();
+        tabBarDropTarget = nullptr;
+    }
+
+    if (_hTabTooltip) {
+        DestroyWindow(_hTabTooltip);
+        _hTabTooltip = nullptr;
+    }
+
+    if (hwndEdit) {
+        DestroyWindow(hwndEdit);
+    }
+
+    cleanupFonts();
+
+    // Close the debug window if open
+    if (hDebugWnd != nullptr) {
+        RECT rect;
+        if (GetWindowRect(hDebugWnd, &rect)) {
+            debugWindowPosition.x = rect.left;
+            debugWindowPosition.y = rect.top;
+            debugWindowPositionSet = true;
+            debugWindowSize.cx = rect.right - rect.left;
+            debugWindowSize.cy = rect.bottom - rect.top;
+            debugWindowSizeSet = true;
+        }
+        PostMessage(hDebugWnd, WM_CLOSE, 0, 0);
+        hDebugWnd = nullptr; // Reset the handle after closing
+    }
+
+    // Clean up DPIManager
+    if (dpiMgr) {
+        delete dpiMgr;
+        dpiMgr = nullptr;
+    }
+
+    DestroyWindow(_hSelf); // Destroy the main window
+
+    // Post a quit message to ensure the application terminates cleanly
+    PostQuitMessage(0);
+
+    return 0;
+}
+
+INT_PTR MultiReplace::onSize(LPARAM lParam)
+{
+    if (isWindowOpen) {
+        // Commit any inline tab rename before the tab control
+        // geometry changes -- otherwise the edit keeps its old
+        // absolute position over stale tab coordinates.
+        if (_hTabRenameEdit) {
+            commitInlineTabRename();
+        }
+
+        // Drop focus from the right-clicked edit control back to the main window
+        if (isWindowOpen && hwndEdit && GetFocus() == hwndEdit) {
+            HWND hwndListView = GetDlgItem(_hSelf, IDC_REPLACE_LIST);
+            SetFocus(hwndListView);
+        }
+
+        int newWidth = LOWORD(lParam);
+        int newHeight = HIWORD(lParam);
+
+        // Skip column work on height-only resizes so manual column
+        // widths survive Library Mode / Use-List / sidebar toggles.
+        const bool widthChanged = (_lastSizedWidth != -1)
+            && (newWidth != _lastSizedWidth);
+        _lastSizedWidth = newWidth;
+
+        // Calculate Position for all Elements
+        positionAndResizeControls(newWidth, newHeight);
+
+        if ((useListEnabled || keepListVisible) && widthChanged) {
+            updateListViewAndColumns();
+        }
+
+        if (widthChanged) {
+            markAllTabsNeedRelayout();
+        }
+
+        // Move all Elements (also lays out the tab row via
+        // layoutTabStrip at the end of the move pass).
+        moveAndResizeControls(false);
+
+        // Targeted refresh: invalidate without erase for controls,
+        // but erase the gripper corner to prevent artifacts
+        InvalidateRect(_hSelf, nullptr, FALSE);
+        {
+            RECT rc;
+            GetClientRect(_hSelf, &rc);
+            int gripperSize = sx(11) + sx(4); // gripper + margin
+            RECT gripperRect = { rc.right - gripperSize, rc.bottom - gripperSize, rc.right, rc.bottom };
+            InvalidateRect(_hSelf, &gripperRect, TRUE);
+        }
+
+        if (useListEnabled || keepListVisible) {
+            // Update useListOnHeight with the new height
+            RECT currentRect;
+            GetWindowRect(_hSelf, &currentRect);
+            int currentHeight = currentRect.bottom - currentRect.top;
+
+            // Get the minimum allowed window height
+            RECT minSize = calculateMinWindowFrame(_hSelf);
+            int minHeight = minSize.bottom;
+
+            // Ensure useListOnHeight is at least the minimum height
+            useListOnHeight = std::max(currentHeight, minHeight);
+        }
+    }
+    return 0;
+}
+
+INT_PTR MultiReplace::onNotify(LPARAM lParam)
+{
+    NMHDR* pnmh = reinterpret_cast<NMHDR*>(lParam);
+
+    // Provide tooltip text on demand for the tab bar. Tools are
+    // registered per tab, so idFrom is the tab index.
+    if (pnmh->code == TTN_GETDISPINFOW && pnmh->hwndFrom == _hTabTooltip) {
+        NMTTDISPINFOW* ttd = reinterpret_cast<NMTTDISPINFOW*>(lParam);
+        size_t idx = static_cast<size_t>(pnmh->idFrom);
+        if (idx < _tabs.size()) {
+            const TabState& t = *_tabs[idx];
+            _tabTooltipText = t.filePath.empty() ? t.name : t.filePath;
+        }
+        else {
+            _tabTooltipText.clear();
+        }
+        ttd->lpszText = const_cast<LPWSTR>(_tabTooltipText.c_str());
+        return TRUE;
+    }
+
+    // Tab switching.
+    if (pnmh->hwndFrom == GetDlgItem(_hSelf, IDC_LIST_TABS)) {
+        if (pnmh->code == TCN_SELCHANGE) {
+            int newIndex = TabCtrl_GetCurSel(pnmh->hwndFrom);
+            switchToTab(newIndex);
+            return TRUE;
+        }
+        if (pnmh->code == NM_RCLICK) {
+            HWND hTab = pnmh->hwndFrom;
+            POINT pt;
+            GetCursorPos(&pt);
+
+            // Translate screen coords into tab client area to find
+            // which tab (if any) is under the cursor.
+            POINT client = pt;
+            ScreenToClient(hTab, &client);
+
+            TCHITTESTINFO hti = {};
+            hti.pt = client;
+            int idx = TabCtrl_HitTest(hTab, &hti);
+            if (idx < 0) return TRUE;  // click on empty area
+
+            showTabContextMenu(idx, pt.x, pt.y);
+            return TRUE;
+        }
+    }
+
+    if (pnmh->hwndFrom == _replaceListView && pnmh->code == NM_CUSTOMDRAW) {
+        return onListCustomDraw(lParam);
+    }
+
+    if (pnmh->code == BCN_DROPDOWN && pnmh->hwndFrom == GetDlgItem(_hSelf, IDC_REPLACE_ALL_BUTTON))
     {
-        DRAWITEMSTRUCT* pdis = (DRAWITEMSTRUCT*)lParam;
-        // comctl32 6 flags owner-drawn statics ODS_DISABLED even while enabled
-        const bool disabled = !IsWindowEnabled(pdis->hwndItem);
+        // split-button menu for Replace All
+        RECT rc; ::GetWindowRect(pnmh->hwndFrom, &rc);
+        HMENU hMenu = CreatePopupMenu();
+        AppendMenu(hMenu, MF_STRING, ID_REPLACE_ALL_OPTION, LM.getW(L"split_menu_replace_all"));
+        AppendMenu(hMenu, MF_STRING, ID_REPLACE_IN_DOCS_OPTION, LM.getW(L"split_menu_replace_in_docs"));
+        AppendMenu(hMenu, MF_STRING, ID_REPLACE_IN_FILES_OPTION, LM.getW(L"split_menu_replace_all_in_files"));
+        AppendMenu(hMenu, MF_SEPARATOR, 0, NULL);
+        AppendMenu(hMenu, MF_STRING | (_debugModeEnabled ? MF_CHECKED : MF_UNCHECKED), ID_DEBUG_MODE_OPTION, LM.getW(L"split_menu_debug_mode"));
+        TrackPopupMenu(hMenu, TPM_RIGHTBUTTON, rc.left, rc.bottom, 0, _hSelf, NULL);
+        DestroyMenu(hMenu);
+        return TRUE;
+    }
 
-        if (pdis->CtlID == IDC_STATUS_MESSAGE) {
-            // Read the full text. A fixed buffer would cut mid-word, without an
-            // ellipsis, before DT_END_ELLIPSIS ever gets to fit the text to the
-            // control's current width.
-            const int len = GetWindowTextLengthW(pdis->hwndItem);
-            std::vector<wchar_t> text(static_cast<size_t>((std::max)(len, 0)) + 1, L'\0');
-            if (len > 0) {
-                GetWindowTextW(pdis->hwndItem, text.data(), len + 1);
+    if (pnmh->code == BCN_DROPDOWN && pnmh->hwndFrom == GetDlgItem(_hSelf, IDC_FIND_ALL_BUTTON))
+    {
+        // split-button menu for Find All
+        RECT rc; ::GetWindowRect(pnmh->hwndFrom, &rc);
+        HMENU hMenu = CreatePopupMenu();
+        AppendMenu(hMenu, MF_STRING, ID_FIND_ALL_OPTION, LM.getW(L"split_menu_find_all"));
+        AppendMenu(hMenu, MF_STRING, ID_FIND_IN_DOCS_OPTION, LM.getW(L"split_menu_find_in_docs"));
+        AppendMenu(hMenu, MF_STRING, ID_FIND_ALL_IN_FILES_OPTION, LM.getW(L"split_menu_find_all_in_files"));
+        TrackPopupMenu(hMenu, TPM_RIGHTBUTTON, rc.left, rc.bottom, 0, _hSelf, nullptr);
+        DestroyMenu(hMenu);
+        return TRUE;
+    }
+
+    if (pnmh->code == BCN_DROPDOWN && pnmh->hwndFrom == GetDlgItem(_hSelf, IDC_SAVE_TO_CSV_BUTTON))
+    {
+        // split-button menu for Save
+        RECT rc; ::GetWindowRect(pnmh->hwndFrom, &rc);
+        HMENU hMenu = CreatePopupMenu();
+        AppendMenu(hMenu, MF_STRING, ID_SAVE_AS_OPTION, LM.getW(L"panel_save_as"));
+        AppendMenu(hMenu, MF_STRING, ID_SAVE_A_COPY_OPTION, LM.getW(L"panel_save_a_copy"));
+        AppendMenu(hMenu, MF_STRING, ID_SAVE_ALL_OPTION, LM.getW(L"panel_save_all"));
+        TrackPopupMenu(hMenu, TPM_RIGHTBUTTON, rc.left, rc.bottom, 0, _hSelf, nullptr);
+        DestroyMenu(hMenu);
+        return TRUE;
+    }
+
+    if (pnmh->idFrom == IDC_REPLACE_LIST) {
+        return onListNotify(lParam);
+    }
+    return FALSE;
+}
+
+INT_PTR MultiReplace::onDrawItem(LPARAM lParam)
+{
+    DRAWITEMSTRUCT* pdis = (DRAWITEMSTRUCT*)lParam;
+    // comctl32 6 flags owner-drawn statics ODS_DISABLED even while enabled
+    const bool disabled = !IsWindowEnabled(pdis->hwndItem);
+
+    if (pdis->CtlID == IDC_STATUS_MESSAGE) {
+        // Read the full text. A fixed buffer would cut mid-word, without an
+        // ellipsis, before DT_END_ELLIPSIS ever gets to fit the text to the
+        // control's current width.
+        const int len = GetWindowTextLengthW(pdis->hwndItem);
+        std::vector<wchar_t> text(static_cast<size_t>((std::max)(len, 0)) + 1, L'\0');
+        if (len > 0) {
+            GetWindowTextW(pdis->hwndItem, text.data(), len + 1);
+        }
+
+        SetTextColor(pdis->hDC, _statusMessageColor);
+        SetBkMode(pdis->hDC, TRANSPARENT);
+
+        RECT textRect = pdis->rcItem;
+        DrawTextW(pdis->hDC, text.data(), -1, &textRect,
+            DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+
+        return TRUE;
+    }
+    else if (pdis->CtlID == IDC_FILTER_HELP || pdis->CtlID == IDC_FORMULA_SUPPORT_ENGINE) {
+        // Help and engine markers, colored like Notepad++'s (?) markers
+        wchar_t buffer[16];
+        GetWindowTextW(pdis->hwndItem, buffer, 16);
+
+        SetTextColor(pdis->hDC, disabled ? _disabledColor : _linkColor);
+        SetBkMode(pdis->hDC, TRANSPARENT);
+
+        DrawTextW(pdis->hDC, buffer, -1, &pdis->rcItem, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+
+        return TRUE;
+    }
+    else if (pdis->CtlID == IDC_TAB_COLOR_COMBO) {
+        drawTabColorItem(*pdis);
+        return TRUE;
+    }
+    else if (pdis->CtlID == IDC_TAB_COLOR_SWATCH) {
+        drawTabColorSwatch(*pdis, disabled);
+        return TRUE;
+    }
+    else if (pdis->CtlID == IDC_TAB_LIST_DROPDOWN) {
+        // Custom-drawn dropdown affordance: a horizontal bar
+        // sitting above a thick down chevron. The triangle is
+        // built from stacked horizontal scanlines so its edges
+        // line up exactly on pixel boundaries - sharper than a
+        // GDI Polygon, which leaves jaggy diagonals.
+        const bool isDark = NppStyleKit::ThemeUtils::isDarkMode(nppData._nppHandle);
+        const COLORREF fg = disabled ? _disabledColor : (isDark ? RGB(220, 220, 220) : RGB(60, 60, 60));
+
+        const int rcW = pdis->rcItem.right - pdis->rcItem.left;
+        const int rcH = pdis->rcItem.bottom - pdis->rcItem.top;
+        const int cx = pdis->rcItem.left + rcW / 2;
+        const int cy = pdis->rcItem.top + rcH / 2;
+
+        // Bar same width as triangle base, 2 px tall.
+        const int triHalfW = sx(4);
+        const int barHalfW = triHalfW;
+        const int barH = sy(2);
+        const int triH = sy(5);             // 5 rows: 9,7,5,3,1
+        const int gapTB = sy(2);
+
+        const int compH = barH + gapTB + triH;
+        const int barTop = cy - compH / 2;
+        const int triTop = barTop + barH + gapTB;
+
+        HBRUSH hFill = CreateSolidBrush(fg);
+
+        // Bar above. Right edge gets +1 because FillRect treats
+        // .right as exclusive - without it the bar would end one
+        // pixel before the triangle's right corner.
+        RECT bar = { cx - barHalfW, barTop,
+                     cx + barHalfW + 1, barTop + barH };
+        FillRect(pdis->hDC, &bar, hFill);
+
+        // Triangle below: 5 stacked horizontal scanlines, each 1 px
+        // shorter per side than the row above (9 px base down to a
+        // 1 px apex) - a symmetric 45-degree taper with pixel-exact
+        // edges.
+        for (int r = 0; r < triH; ++r) {
+            const int rowHalfW = triHalfW - r;
+            if (rowHalfW < 0) break;
+            RECT row = { cx - rowHalfW, triTop + r,
+                         cx + rowHalfW + 1, triTop + r + 1 };
+            FillRect(pdis->hDC, &row, hFill);
+        }
+
+        DeleteObject(hFill);
+        return TRUE;
+    }
+    else if (pdis->CtlID == IDC_TAB_SCROLL_LEFT ||
+        pdis->CtlID == IDC_TAB_SCROLL_RIGHT) {
+        // Custom-drawn three-dot indicator: three filled squares,
+        // crisp pixels, full foreground contrast - matches the
+        // weight of "+" and the dropdown glyph rather than the
+        // thin grey ellipsis a font draws.
+        // No fill: the panel background shows through, as behind "+".
+        const bool isDark = NppStyleKit::ThemeUtils::isDarkMode(nppData._nppHandle);
+
+        // Same contrast as "+" so they read with equal weight.
+        const COLORREF fg = disabled ? _disabledColor : (isDark ? RGB(220, 220, 220) : RGB(60, 60, 60));
+        HBRUSH hFill = CreateSolidBrush(fg);
+
+        const int rcW = pdis->rcItem.right - pdis->rcItem.left;
+        const int rcH = pdis->rcItem.bottom - pdis->rcItem.top;
+        const int cx = pdis->rcItem.left + rcW / 2;
+        const int cy = pdis->rcItem.top + rcH / 2;
+
+        const int dotSize = sx(2);                   // 2x2 px each
+        const int dotSpacing = dotSize + sx(2);      // gap of dotSize between dot centers
+        const int firstCx = cx - dotSpacing;         // leftmost dot center
+
+        for (int i = 0; i < 3; ++i) {
+            const int dx = firstCx + i * dotSpacing;
+            RECT dot = { dx - dotSize / 2,        cy - dotSize / 2,
+                         dx - dotSize / 2 + dotSize,
+                         cy - dotSize / 2 + dotSize };
+            FillRect(pdis->hDC, &dot, hFill);
+        }
+
+        DeleteObject(hFill);
+        return TRUE;
+    }
+    else if (pdis->CtlID == IDC_NEW_LIST_BUTTON) {
+        // Flat, borderless render against the tab-bar background.
+        // STATIC with SS_OWNERDRAW is transparent by default, so no
+        // background fill is needed in the idle state - the tab bar
+        // shows through naturally.
+        wchar_t buffer[8];
+        GetWindowTextW(pdis->hwndItem, buffer, 8);
+
+        const bool isDark = NppStyleKit::ThemeUtils::isDarkMode(nppData._nppHandle);
+        const COLORREF fg = disabled ? _disabledColor : (isDark ? RGB(220, 220, 220) : RGB(60, 60, 60));
+        SetTextColor(pdis->hDC, fg);
+        SetBkMode(pdis->hDC, TRANSPARENT);
+
+        // The "+" reads small at the control's default font
+        // size, so render it 1.4x to match the visual weight of
+        // a proper "new tab" affordance.
+        HFONT hCtrlFont = reinterpret_cast<HFONT>(SendMessage(pdis->hwndItem, WM_GETFONT, 0, 0));
+        HFONT hBigFont = nullptr;
+        HGDIOBJ hOld = nullptr;
+        if (hCtrlFont) {
+            LOGFONT lf{};
+            if (GetObject(hCtrlFont, sizeof(lf), &lf)) {
+                lf.lfHeight = MulDiv(lf.lfHeight, 14, 10);
+                hBigFont = CreateFontIndirect(&lf);
             }
-
-            SetTextColor(pdis->hDC, _statusMessageColor);
-            SetBkMode(pdis->hDC, TRANSPARENT);
-
-            RECT textRect = pdis->rcItem;
-            DrawTextW(pdis->hDC, text.data(), -1, &textRect,
-                DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
-
-            return TRUE;
+            hOld = SelectObject(pdis->hDC, hBigFont ? hBigFont : hCtrlFont);
         }
-        else if (pdis->CtlID == IDC_FILTER_HELP || pdis->CtlID == IDC_FORMULA_SUPPORT_ENGINE) {
-            // Help and engine markers, colored like Notepad++'s (?) markers
-            wchar_t buffer[16];
-            GetWindowTextW(pdis->hwndItem, buffer, 16);
 
-            SetTextColor(pdis->hDC, disabled ? _disabledColor : _linkColor);
-            SetBkMode(pdis->hDC, TRANSPARENT);
+        DrawTextW(pdis->hDC, buffer, -1, &pdis->rcItem,
+            DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 
-            DrawTextW(pdis->hDC, buffer, -1, &pdis->rcItem, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        if (hOld) SelectObject(pdis->hDC, hOld);
+        if (hBigFont) DeleteObject(hBigFont);
+        return TRUE;
+    }
+    return FALSE;
+}
 
-            return TRUE;
+INT_PTR MultiReplace::onCommand(WPARAM wParam)
+{
+    // RAII: flips list-vs-input mode while Ctrl+Shift is held. On restore,
+    // repaints synchronously (RDW_UPDATENOW) so the dim overlay matches again -
+    // the replace pass pumps its own loop, so a deferred paint can be lost.
+    struct InputFieldsBypass {
+        bool& listFlag; bool saved; HWND listView; const bool& bypassActive;
+        InputFieldsBypass(bool& flag, bool bypass, bool listVisible,
+            HWND list, const bool& stillActive)
+            : listFlag(flag), saved(flag), listView(list), bypassActive(stillActive) {
+            if (bypass && listVisible) listFlag = !saved;
         }
-        else if (pdis->CtlID == IDC_TAB_COLOR_COMBO) {
-            drawTabColorItem(*pdis);
-            return TRUE;
-        }
-        else if (pdis->CtlID == IDC_TAB_COLOR_SWATCH) {
-            drawTabColorSwatch(*pdis, disabled);
-            return TRUE;
-        }
-        else if (pdis->CtlID == IDC_TAB_LIST_DROPDOWN) {
-            // Custom-drawn dropdown affordance: a horizontal bar
-            // sitting above a thick down chevron. The triangle is
-            // built from stacked horizontal scanlines so its edges
-            // line up exactly on pixel boundaries - sharper than a
-            // GDI Polygon, which leaves jaggy diagonals.
-            const bool isDark = NppStyleKit::ThemeUtils::isDarkMode(nppData._nppHandle);
-            const COLORREF fg = disabled ? _disabledColor : (isDark ? RGB(220, 220, 220) : RGB(60, 60, 60));
-
-            const int rcW = pdis->rcItem.right - pdis->rcItem.left;
-            const int rcH = pdis->rcItem.bottom - pdis->rcItem.top;
-            const int cx = pdis->rcItem.left + rcW / 2;
-            const int cy = pdis->rcItem.top + rcH / 2;
-
-            // Bar same width as triangle base, 2 px tall.
-            const int triHalfW = sx(4);
-            const int barHalfW = triHalfW;
-            const int barH = sy(2);
-            const int triH = sy(5);             // 5 rows: 9,7,5,3,1
-            const int gapTB = sy(2);
-
-            const int compH = barH + gapTB + triH;
-            const int barTop = cy - compH / 2;
-            const int triTop = barTop + barH + gapTB;
-
-            HBRUSH hFill = CreateSolidBrush(fg);
-
-            // Bar above. Right edge gets +1 because FillRect treats
-            // .right as exclusive - without it the bar would end one
-            // pixel before the triangle's right corner.
-            RECT bar = { cx - barHalfW, barTop,
-                         cx + barHalfW + 1, barTop + barH };
-            FillRect(pdis->hDC, &bar, hFill);
-
-            // Triangle below: 5 stacked horizontal scanlines, each 1 px
-            // shorter per side than the row above (9 px base down to a
-            // 1 px apex) - a symmetric 45-degree taper with pixel-exact
-            // edges.
-            for (int r = 0; r < triH; ++r) {
-                const int rowHalfW = triHalfW - r;
-                if (rowHalfW < 0) break;
-                RECT row = { cx - rowHalfW, triTop + r,
-                             cx + rowHalfW + 1, triTop + r + 1 };
-                FillRect(pdis->hDC, &row, hFill);
+        ~InputFieldsBypass() {
+            listFlag = saved;
+            if (bypassActive && listView) {
+                RedrawWindow(listView, nullptr, nullptr,
+                    RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
             }
-
-            DeleteObject(hFill);
-            return TRUE;
         }
-        else if (pdis->CtlID == IDC_TAB_SCROLL_LEFT ||
-            pdis->CtlID == IDC_TAB_SCROLL_RIGHT) {
-            // Custom-drawn three-dot indicator: three filled squares,
-            // crisp pixels, full foreground contrast - matches the
-            // weight of "+" and the dropdown glyph rather than the
-            // thin grey ellipsis a font draws.
-            // No fill: the panel background shows through, as behind "+".
-            const bool isDark = NppStyleKit::ThemeUtils::isDarkMode(nppData._nppHandle);
+    };
 
-            // Same contrast as "+" so they read with equal weight.
-            const COLORREF fg = disabled ? _disabledColor : (isDark ? RGB(220, 220, 220) : RGB(60, 60, 60));
-            HBRUSH hFill = CreateSolidBrush(fg);
+    switch (LOWORD(wParam))
+    {
 
-            const int rcW = pdis->rcItem.right - pdis->rcItem.left;
-            const int rcH = pdis->rcItem.bottom - pdis->rcItem.top;
-            const int cx = pdis->rcItem.left + rcW / 2;
-            const int cy = pdis->rcItem.top + rcH / 2;
-
-            const int dotSize = sx(2);                   // 2x2 px each
-            const int dotSpacing = dotSize + sx(2);      // gap of dotSize between dot centers
-            const int firstCx = cx - dotSpacing;         // leftmost dot center
-
-            for (int i = 0; i < 3; ++i) {
-                const int dx = firstCx + i * dotSpacing;
-                RECT dot = { dx - dotSize / 2,        cy - dotSize / 2,
-                             dx - dotSize / 2 + dotSize,
-                             cy - dotSize / 2 + dotSize };
-                FillRect(pdis->hDC, &dot, hFill);
-            }
-
-            DeleteObject(hFill);
-            return TRUE;
+    case IDC_FORMULA_SUPPORT_ENGINE:
+    {
+        // Static control with SS_NOTIFY fires STN_CLICKED on
+        // press. The selector is always active so the user can
+        // pre-set the engine even before turning on "Formula Support".
+        if (HIWORD(wParam) == STN_CLICKED) {
+            showEngineSelectorMenu();
         }
-        else if (pdis->CtlID == IDC_NEW_LIST_BUTTON) {
-            // Flat, borderless render against the tab-bar background.
-            // STATIC with SS_OWNERDRAW is transparent by default, so no
-            // background fill is needed in the idle state - the tab bar
-            // shows through naturally.
-            wchar_t buffer[8];
-            GetWindowTextW(pdis->hwndItem, buffer, 8);
+        return TRUE;
+    }
 
-            const bool isDark = NppStyleKit::ThemeUtils::isDarkMode(nppData._nppHandle);
-            const COLORREF fg = disabled ? _disabledColor : (isDark ? RGB(220, 220, 220) : RGB(60, 60, 60));
-            SetTextColor(pdis->hDC, fg);
-            SetBkMode(pdis->hDC, TRANSPARENT);
+    case IDM_ENGINE_LUA:
+    {
+        applyEngineSelection(MultiReplaceEngine::EngineType::Lua);
+        return TRUE;
+    }
 
-            // The "+" reads small at the control's default font
-            // size, so render it 1.4x to match the visual weight of
-            // a proper "new tab" affordance.
-            HFONT hCtrlFont = reinterpret_cast<HFONT>(SendMessage(pdis->hwndItem, WM_GETFONT, 0, 0));
-            HFONT hBigFont = nullptr;
-            HGDIOBJ hOld = nullptr;
-            if (hCtrlFont) {
-                LOGFONT lf{};
-                if (GetObject(hCtrlFont, sizeof(lf), &lf)) {
-                    lf.lfHeight = MulDiv(lf.lfHeight, 14, 10);
-                    hBigFont = CreateFontIndirect(&lf);
-                }
-                hOld = SelectObject(pdis->hDC, hBigFont ? hBigFont : hCtrlFont);
-            }
+    case IDM_ENGINE_EXPRTK:
+    {
+        applyEngineSelection(MultiReplaceEngine::EngineType::ExprTk);
+        return TRUE;
+    }
 
-            DrawTextW(pdis->hDC, buffer, -1, &pdis->rcItem,
-                DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    case IDC_FORMULA_SUPPORT_HELP:
+    {
+        auto n = SendMessage(nppData._nppHandle, NPPM_GETPLUGINHOMEPATH, 0, 0);
+        std::wstring path(n, 0);
+        SendMessage(nppData._nppHandle, NPPM_GETPLUGINHOMEPATH, n + 1, reinterpret_cast<LPARAM>(path.data()));
+        path += L"\\MultiReplace";
+        const bool isDark = NppStyleKit::ThemeUtils::isDarkMode(nppData._nppHandle);
 
-            if (hOld) SelectObject(pdis->hDC, hOld);
-            if (hBigFont) DeleteObject(hBigFont);
+        // Prefer engine-specific help; fall back to the legacy
+        // "use variables" help for engines that don't ship a
+        // dedicated file yet. The legacy help covers Lua content
+        // and is a reasonable starting point until per-engine
+        // pages exist.
+        MultiReplaceEngine::EngineType active =
+            MultiReplaceEngine::EngineType::Lua;
+        if (_activeTabIndex >= 0 &&
+            _activeTabIndex < static_cast<int>(_tabs.size())) {
+            active = _tabs[_activeTabIndex]->engine;
+        }
+
+        const wchar_t* engineSlug =
+            (active == MultiReplaceEngine::EngineType::ExprTk)
+            ? L"exprtk" : L"lua";
+        std::wstring engineFile = std::wstring(L"\\help_formula_support_")
+            + engineSlug + (isDark ? L"_dark.html" : L"_light.html");
+        std::wstring engineFull = path + engineFile;
+
+        std::wstring legacyFile = isDark
+            ? L"\\help_formula_support_dark.html"
+            : L"\\help_formula_support_light.html";
+        std::wstring legacyFull = path + legacyFile;
+
+        // GetFileAttributes returns INVALID_FILE_ATTRIBUTES when
+        // the engine-specific file is missing.
+        const DWORD attrs = GetFileAttributesW(engineFull.c_str());
+        const std::wstring& target =
+            (attrs != INVALID_FILE_ATTRIBUTES) ? engineFull : legacyFull;
+
+        ShellExecute(nullptr, L"open", target.c_str(),
+            nullptr, nullptr, SW_SHOWNORMAL);
+        return TRUE;
+    }
+
+    case IDCANCEL:
+    {
+        closeDebugWindow(); // Close the formula debug window if it is open
+
+        // Hand the docked strip back before hiding. EndDialog()
+        // already hides the dialog, so the later ShowWindow(SW_HIDE)
+        // is a no-op and WM_SHOWWINDOW never fires. Park the dock
+        // state so a re-open re-engages, same as the hide path.
+        if (_tandemDocked && !_isShuttingDown) {
+            _tandemSuspendedByHide = true;
+            tandemReleaseHostStrip(_tandemDockEdge);
+            _tandemDocked = false;
+        }
+
+        // The remembered areas end with the panel, as on the hide path; so do Flow Tabs and column highlighting
+        releaseAllSelectionScopes();
+        if (!_isShuttingDown) handleClearDelimiterState();
+        parkCsvView();
+
+        EndDialog(_hSelf, 0);
+        _MultiReplace.display(false);
+        return TRUE;
+    }
+
+    case IDC_ALL_DOCS_CHECKBOX:
+    {
+        if (HIWORD(wParam) == BN_CLICKED)
+            updateFilterControlsState();
+        return TRUE;
+    }
+
+    case IDC_TAB_COLOR_COMBO:
+    {
+        if (HIWORD(wParam) == CBN_SELCHANGE) {
+            HWND hCombo = GetDlgItem(_hSelf, IDC_TAB_COLOR_COMBO);
+            const LRESULT choice = SendMessage(hCombo, CB_GETCURSEL, 0, 0);
+            _docsTabColorMask = DocScope::maskFromChoice(static_cast<int>(choice), tabColorsInCombo(hCombo));
+            redrawTabColorSwatch();
+        }
+        return TRUE;
+    }
+
+    case IDC_2_BUTTONS_MODE:
+    {
+        // Check if the Find checkbox has been clicked
+        if (HIWORD(wParam) == BN_CLICKED)
+        {
+            updateTwoButtonsVisibility();
             return TRUE;
         }
         return FALSE;
     }
 
-    case WM_COMMAND:
+    case IDC_REGEX_RADIO:
     {
-        // RAII: flips list-vs-input mode while Ctrl+Shift is held. On restore,
-        // repaints synchronously (RDW_UPDATENOW) so the dim overlay matches again -
-        // the replace pass pumps its own loop, so a deferred paint can be lost.
-        struct InputFieldsBypass {
-            bool& listFlag; bool saved; HWND listView; const bool& bypassActive;
-            InputFieldsBypass(bool& flag, bool bypass, bool listVisible,
-                HWND list, const bool& stillActive)
-                : listFlag(flag), saved(flag), listView(list), bypassActive(stillActive) {
-                if (bypass && listVisible) listFlag = !saved;
+        setUIElementVisibility();
+        return TRUE;
+    }
+
+    case IDC_NORMAL_RADIO:
+    case IDC_EXTENDED_RADIO:
+    {
+        EnableWindow(GetDlgItem(_hSelf, IDC_WHOLE_WORD_CHECKBOX), TRUE);
+        setUIElementVisibility();
+        return TRUE;
+    }
+
+    case IDC_ALL_TEXT_RADIO:
+    {
+        releaseAllSelectionScopes();
+        setUIElementVisibility();
+        handleClearDelimiterState();
+        return TRUE;
+    }
+
+    case IDC_SELECTION_RADIO:
+    {
+        releaseAllSelectionScopes();
+        setUIElementVisibility();
+        handleClearDelimiterState();
+        return TRUE;
+    }
+
+    case IDC_COLUMN_NUM_EDIT:
+    case IDC_DELIMITER_EDIT:
+    case IDC_QUOTECHAR_EDIT:
+    case IDC_COLUMN_MODE_RADIO:
+    {
+        // Programmatic restore (e.g. tab switch) sets these edits
+        // without expecting the side effect. Skip the auto-select
+        // so the restored scope radio stays untouched.
+        if (_suppressScopeAutoSelect && LOWORD(wParam) != IDC_COLUMN_MODE_RADIO) {
+            return TRUE;
+        }
+        releaseAllSelectionScopes();
+        CheckRadioButton(_hSelf, IDC_ALL_TEXT_RADIO, IDC_COLUMN_MODE_RADIO, IDC_COLUMN_MODE_RADIO);
+        setUIElementVisibility();
+        return TRUE;
+    }
+
+    case IDC_COLUMN_SORT_ASC_BUTTON:
+    {
+        handleDelimiterPositions(DelimiterOperation::LoadAll);
+        if (columnDelimiterData.isValid()) {
+            handleSortStateAndSort(SortDirection::Ascending);
+            updateSortButtonSymbols();
+        }
+        drainMessageQueue();
+        return TRUE;
+    }
+
+    case IDC_COLUMN_SORT_DESC_BUTTON:
+    {
+        handleDelimiterPositions(DelimiterOperation::LoadAll);
+        if (columnDelimiterData.isValid()) {
+            handleSortStateAndSort(SortDirection::Descending);
+            updateSortButtonSymbols();
+        }
+        drainMessageQueue();
+        return TRUE;
+    }
+
+    case IDC_COLUMN_DROP_BUTTON:
+    {
+        if (confirmColumnDeletion()) {
+            handleDelimiterPositions(DelimiterOperation::LoadAll);
+            if (columnDelimiterData.isValid()) {
+                handleDeleteColumns();
             }
-            ~InputFieldsBypass() {
-                listFlag = saved;
-                if (bypassActive && listView) {
-                    RedrawWindow(listView, nullptr, nullptr,
-                        RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
+        }
+        drainMessageQueue();
+        return TRUE;
+    }
+
+    case IDC_COLUMN_COPY_BUTTON:
+    {
+        handleDelimiterPositions(DelimiterOperation::LoadAll);
+        if (columnDelimiterData.isValid()) {
+            handleCopyColumnsToClipboard();
+        }
+        drainMessageQueue();
+        return TRUE;
+    }
+
+    case IDC_COLUMN_HIGHLIGHT_BUTTON:
+    {
+        const auto currentBufferID = static_cast<UINT_PTR>(::SendMessage(nppData._nppHandle, NPPM_GETCURRENTBUFFERID, 0, 0));
+
+        if (!m_csvDocs.highlighted(currentBufferID)) {
+            handleDelimiterPositions(DelimiterOperation::LoadAll);
+            if (columnDelimiterData.isValid()) {
+                handleHighlightColumnsInDocument();
+            }
+        }
+        else {
+            handleClearColumnMarks();
+            showStatusMessage(LanguageManager::instance().get(L"status_column_marks_cleared"), MessageStatus::Success);
+        }
+        drainMessageQueue();
+        return TRUE;
+    }
+
+    case IDC_COLUMN_GRIDTABS_BUTTON:
+    {
+        handleDelimiterPositions(DelimiterOperation::LoadAll);
+        if (columnDelimiterData.isValid()) {
+            handleColumnGridTabsButton();
+        }
+        drainMessageQueue();
+        return TRUE;
+    }
+
+    case IDC_COLUMN_DUPLICATES_BUTTON:
+    {
+        handleDelimiterPositions(DelimiterOperation::LoadAll);
+        if (columnDelimiterData.isValid()) {
+            handleDuplicatesButton();
+        }
+        drainMessageQueue();
+        return TRUE;
+    }
+
+    case IDC_USE_LIST_BUTTON:
+    {
+        useListEnabled = !useListEnabled;
+
+        if (keepListVisible) {
+            // Library mode: list stays visible, only toggle active state + dim
+            updateUseListState(true);
+            InvalidateRect(_replaceListView, nullptr, TRUE);
+        }
+        else {
+            // Classic mode: collapse/expand the list. The New-List
+            // button visually moved to the tab bar, but its show/
+            // hide logic still mirrors the toolbar buttons because
+            // the tab bar appears and disappears together with them.
+            const std::vector<int> listToolbarButtons = {
+                IDC_LOAD_FROM_CSV_BUTTON, IDC_SAVE_TO_CSV_BUTTON,
+                IDC_UP_BUTTON, IDC_DOWN_BUTTON
+            };
+
+            if (!useListEnabled) {
+                if (_listSearchBarVisible) {
+                    hideListSearchBar();
                 }
-            }
-        };
-
-        switch (LOWORD(wParam))
-        {
-
-        case IDC_FORMULA_SUPPORT_ENGINE:
-        {
-            // Static control with SS_NOTIFY fires STN_CLICKED on
-            // press. The selector is always active so the user can
-            // pre-set the engine even before turning on "Formula Support".
-            if (HIWORD(wParam) == STN_CLICKED) {
-                showEngineSelectorMenu();
-            }
-            return TRUE;
-        }
-
-        case IDM_ENGINE_LUA:
-        {
-            applyEngineSelection(MultiReplaceEngine::EngineType::Lua);
-            return TRUE;
-        }
-
-        case IDM_ENGINE_EXPRTK:
-        {
-            applyEngineSelection(MultiReplaceEngine::EngineType::ExprTk);
-            return TRUE;
-        }
-
-        case IDC_FORMULA_SUPPORT_HELP:
-        {
-            auto n = SendMessage(nppData._nppHandle, NPPM_GETPLUGINHOMEPATH, 0, 0);
-            std::wstring path(n, 0);
-            SendMessage(nppData._nppHandle, NPPM_GETPLUGINHOMEPATH, n + 1, reinterpret_cast<LPARAM>(path.data()));
-            path += L"\\MultiReplace";
-            const bool isDark = NppStyleKit::ThemeUtils::isDarkMode(nppData._nppHandle);
-
-            // Prefer engine-specific help; fall back to the legacy
-            // "use variables" help for engines that don't ship a
-            // dedicated file yet. The legacy help covers Lua content
-            // and is a reasonable starting point until per-engine
-            // pages exist.
-            MultiReplaceEngine::EngineType active =
-                MultiReplaceEngine::EngineType::Lua;
-            if (_activeTabIndex >= 0 &&
-                _activeTabIndex < static_cast<int>(_tabs.size())) {
-                active = _tabs[_activeTabIndex]->engine;
-            }
-
-            const wchar_t* engineSlug =
-                (active == MultiReplaceEngine::EngineType::ExprTk)
-                ? L"exprtk" : L"lua";
-            std::wstring engineFile = std::wstring(L"\\help_formula_support_")
-                + engineSlug + (isDark ? L"_dark.html" : L"_light.html");
-            std::wstring engineFull = path + engineFile;
-
-            std::wstring legacyFile = isDark
-                ? L"\\help_formula_support_dark.html"
-                : L"\\help_formula_support_light.html";
-            std::wstring legacyFull = path + legacyFile;
-
-            // GetFileAttributes returns INVALID_FILE_ATTRIBUTES when
-            // the engine-specific file is missing.
-            const DWORD attrs = GetFileAttributesW(engineFull.c_str());
-            const std::wstring& target =
-                (attrs != INVALID_FILE_ATTRIBUTES) ? engineFull : legacyFull;
-
-            ShellExecute(nullptr, L"open", target.c_str(),
-                nullptr, nullptr, SW_SHOWNORMAL);
-            return TRUE;
-        }
-
-        case IDCANCEL:
-        {
-            closeDebugWindow(); // Close the formula debug window if it is open
-
-            // Hand the docked strip back before hiding. EndDialog()
-            // already hides the dialog, so the later ShowWindow(SW_HIDE)
-            // is a no-op and WM_SHOWWINDOW never fires. Park the dock
-            // state so a re-open re-engages, same as the hide path.
-            if (_tandemDocked && !_isShuttingDown) {
-                _tandemSuspendedByHide = true;
-                tandemReleaseHostStrip(_tandemDockEdge);
-                _tandemDocked = false;
-            }
-
-            // The remembered areas end with the panel, as on the hide path; so do Flow Tabs and column highlighting
-            releaseAllSelectionScopes();
-            if (!_isShuttingDown) handleClearDelimiterState();
-            parkCsvView();
-
-            EndDialog(_hSelf, 0);
-            _MultiReplace.display(false);
-            return TRUE;
-        }
-
-        case IDC_ALL_DOCS_CHECKBOX:
-        {
-            if (HIWORD(wParam) == BN_CLICKED)
-                updateFilterControlsState();
-            return TRUE;
-        }
-
-        case IDC_TAB_COLOR_COMBO:
-        {
-            if (HIWORD(wParam) == CBN_SELCHANGE) {
-                HWND hCombo = GetDlgItem(_hSelf, IDC_TAB_COLOR_COMBO);
-                const LRESULT choice = SendMessage(hCombo, CB_GETCURSEL, 0, 0);
-                _docsTabColorMask = DocScope::maskFromChoice(static_cast<int>(choice), tabColorsInCombo(hCombo));
-                redrawTabColorSwatch();
-            }
-            return TRUE;
-        }
-
-        case IDC_2_BUTTONS_MODE:
-        {
-            // Check if the Find checkbox has been clicked
-            if (HIWORD(wParam) == BN_CLICKED)
-            {
-                updateTwoButtonsVisibility();
-                return TRUE;
-            }
-            return FALSE;
-        }
-
-        case IDC_REGEX_RADIO:
-        {
-            setUIElementVisibility();
-            return TRUE;
-        }
-
-        case IDC_NORMAL_RADIO:
-        case IDC_EXTENDED_RADIO:
-        {
-            EnableWindow(GetDlgItem(_hSelf, IDC_WHOLE_WORD_CHECKBOX), TRUE);
-            setUIElementVisibility();
-            return TRUE;
-        }
-
-        case IDC_ALL_TEXT_RADIO:
-        {
-            releaseAllSelectionScopes();
-            setUIElementVisibility();
-            handleClearDelimiterState();
-            return TRUE;
-        }
-
-        case IDC_SELECTION_RADIO:
-        {
-            releaseAllSelectionScopes();
-            setUIElementVisibility();
-            handleClearDelimiterState();
-            return TRUE;
-        }
-
-        case IDC_COLUMN_NUM_EDIT:
-        case IDC_DELIMITER_EDIT:
-        case IDC_QUOTECHAR_EDIT:
-        case IDC_COLUMN_MODE_RADIO:
-        {
-            // Programmatic restore (e.g. tab switch) sets these edits
-            // without expecting the side effect. Skip the auto-select
-            // so the restored scope radio stays untouched.
-            if (_suppressScopeAutoSelect && LOWORD(wParam) != IDC_COLUMN_MODE_RADIO) {
-                return TRUE;
-            }
-            releaseAllSelectionScopes();
-            CheckRadioButton(_hSelf, IDC_ALL_TEXT_RADIO, IDC_COLUMN_MODE_RADIO, IDC_COLUMN_MODE_RADIO);
-            setUIElementVisibility();
-            return TRUE;
-        }
-
-        case IDC_COLUMN_SORT_ASC_BUTTON:
-        {
-            handleDelimiterPositions(DelimiterOperation::LoadAll);
-            if (columnDelimiterData.isValid()) {
-                handleSortStateAndSort(SortDirection::Ascending);
-                updateSortButtonSymbols();
-            }
-            drainMessageQueue();
-            return TRUE;
-        }
-
-        case IDC_COLUMN_SORT_DESC_BUTTON:
-        {
-            handleDelimiterPositions(DelimiterOperation::LoadAll);
-            if (columnDelimiterData.isValid()) {
-                handleSortStateAndSort(SortDirection::Descending);
-                updateSortButtonSymbols();
-            }
-            drainMessageQueue();
-            return TRUE;
-        }
-
-        case IDC_COLUMN_DROP_BUTTON:
-        {
-            if (confirmColumnDeletion()) {
-                handleDelimiterPositions(DelimiterOperation::LoadAll);
-                if (columnDelimiterData.isValid()) {
-                    handleDeleteColumns();
-                }
-            }
-            drainMessageQueue();
-            return TRUE;
-        }
-
-        case IDC_COLUMN_COPY_BUTTON:
-        {
-            handleDelimiterPositions(DelimiterOperation::LoadAll);
-            if (columnDelimiterData.isValid()) {
-                handleCopyColumnsToClipboard();
-            }
-            drainMessageQueue();
-            return TRUE;
-        }
-
-        case IDC_COLUMN_HIGHLIGHT_BUTTON:
-        {
-            const auto currentBufferID = static_cast<UINT_PTR>(::SendMessage(nppData._nppHandle, NPPM_GETCURRENTBUFFERID, 0, 0));
-
-            if (!m_csvDocs.highlighted(currentBufferID)) {
-                handleDelimiterPositions(DelimiterOperation::LoadAll);
-                if (columnDelimiterData.isValid()) {
-                    handleHighlightColumnsInDocument();
-                }
-            }
-            else {
-                handleClearColumnMarks();
-                showStatusMessage(LanguageManager::instance().get(L"status_column_marks_cleared"), MessageStatus::Success);
-            }
-            drainMessageQueue();
-            return TRUE;
-        }
-
-        case IDC_COLUMN_GRIDTABS_BUTTON:
-        {
-            handleDelimiterPositions(DelimiterOperation::LoadAll);
-            if (columnDelimiterData.isValid()) {
-                handleColumnGridTabsButton();
-            }
-            drainMessageQueue();
-            return TRUE;
-        }
-
-        case IDC_COLUMN_DUPLICATES_BUTTON:
-        {
-            handleDelimiterPositions(DelimiterOperation::LoadAll);
-            if (columnDelimiterData.isValid()) {
-                handleDuplicatesButton();
-            }
-            drainMessageQueue();
-            return TRUE;
-        }
-
-        case IDC_USE_LIST_BUTTON:
-        {
-            useListEnabled = !useListEnabled;
-
-            if (keepListVisible) {
-                // Library mode: list stays visible, only toggle active state + dim
+                ShowWindow(_replaceListView, SW_HIDE);
+                for (int id : listToolbarButtons)
+                    ShowWindow(GetDlgItem(_hSelf, id), SW_HIDE);
+                setBottomRowVisible(false);
                 updateUseListState(true);
-                InvalidateRect(_replaceListView, nullptr, TRUE);
+                adjustWindowSize();
             }
             else {
-                // Classic mode: collapse/expand the list. The New-List
-                // button visually moved to the tab bar, but its show/
-                // hide logic still mirrors the toolbar buttons because
-                // the tab bar appears and disappears together with them.
-                const std::vector<int> listToolbarButtons = {
-                    IDC_LOAD_FROM_CSV_BUTTON, IDC_SAVE_TO_CSV_BUTTON,
-                    IDC_UP_BUTTON, IDC_DOWN_BUTTON
-                };
-
-                if (!useListEnabled) {
-                    if (_listSearchBarVisible) {
-                        hideListSearchBar();
-                    }
-                    ShowWindow(_replaceListView, SW_HIDE);
-                    for (int id : listToolbarButtons)
-                        ShowWindow(GetDlgItem(_hSelf, id), SW_HIDE);
-                    setBottomRowVisible(false);
-                    updateUseListState(true);
-                    adjustWindowSize();
-                }
-                else {
-                    expandReplaceList();
-                }
+                expandReplaceList();
             }
-
-            // User-initiated toggle: announce the new state, as Go to List
-            // Entry does when it turns list mode on; other
-            // updateUseListState callers refresh the UI silently.
-            showStatusMessage(useListEnabled ? buildListEnableStatus()
-                : LM.get(L"status_disable_list"),
-                MessageStatus::Info);
-            return TRUE;
         }
 
-        case IDC_SWAP_BUTTON:
+        // User-initiated toggle: announce the new state, as Go to List
+        // Entry does when it turns list mode on; other
+        // updateUseListState callers refresh the UI silently.
+        showStatusMessage(useListEnabled ? buildListEnableStatus()
+            : LM.get(L"status_disable_list"),
+            MessageStatus::Info);
+        return TRUE;
+    }
+
+    case IDC_SWAP_BUTTON:
+    {
+        std::wstring findText = getTextFromDialogItem(_hSelf, IDC_FIND_EDIT);
+        std::wstring replaceText = getTextFromDialogItem(_hSelf, IDC_REPLACE_EDIT);
+
+        // Swap the content of the two text fields
+        SetDlgItemTextW(_hSelf, IDC_FIND_EDIT, replaceText.c_str());
+        SetDlgItemTextW(_hSelf, IDC_REPLACE_EDIT, findText.c_str());
+        return TRUE;
+    }
+
+    case IDC_COPY_TO_LIST_BUTTON:
+    {
+        handleCopyToListButton();
+        return TRUE;
+    }
+
+    case IDC_FIND_ALL_BUTTON:
+    {
+        InputFieldsBypass bypass(useListEnabled,
+            _altBypassActive && !isFindAllInFiles && !isFindAllInDocs,
+            useListEnabled || keepListVisible,
+            _replaceListView, _altBypassActive);
+
+        closeDebugWindow();
+        resetCountColumns();
+
+        // Files and Docs runs read the delimiters of each document themselves
+        if (isFindAllInFiles)
+            handleFindInFiles();
+        else if (isFindAllInDocs)
+            handleFindAllInDocsButton();
+        else
         {
-            std::wstring findText = getTextFromDialogItem(_hSelf, IDC_FIND_EDIT);
-            std::wstring replaceText = getTextFromDialogItem(_hSelf, IDC_REPLACE_EDIT);
-
-            // Swap the content of the two text fields
-            SetDlgItemTextW(_hSelf, IDC_FIND_EDIT, replaceText.c_str());
-            SetDlgItemTextW(_hSelf, IDC_REPLACE_EDIT, findText.c_str());
-            return TRUE;
-        }
-
-        case IDC_COPY_TO_LIST_BUTTON:
-        {
-            handleCopyToListButton();
-            return TRUE;
-        }
-
-        case IDC_FIND_ALL_BUTTON:
-        {
-            InputFieldsBypass bypass(useListEnabled,
-                _altBypassActive && !isFindAllInFiles && !isFindAllInDocs,
-                useListEnabled || keepListVisible,
-                _replaceListView, _altBypassActive);
-
-            closeDebugWindow();
-            resetCountColumns();
-
-            // Files and Docs runs read the delimiters of each document themselves
-            if (isFindAllInFiles)
-                handleFindInFiles();
-            else if (isFindAllInDocs)
-                handleFindAllInDocsButton();
-            else
-            {
-                handleDelimiterPositions(DelimiterOperation::LoadAll);
-                handleFindAllButton();
-            }
-
-            drainMessageQueue();
-            return TRUE;
-        }
-
-        case ID_FIND_ALL_OPTION:
-        {
-            SetDlgItemText(_hSelf, IDC_FIND_ALL_BUTTON, LM.getW(L"split_button_find_all"));
-            isFindAllInDocs = false;
-            isFindAllInFiles = false;
-            updateFilesPanel();
-            return TRUE;
-        }
-
-        case ID_FIND_IN_DOCS_OPTION:
-        {
-            SetDlgItemText(_hSelf, IDC_FIND_ALL_BUTTON, LM.getW(L"split_button_find_in_docs"));
-            isFindAllInDocs = true;
-            isFindAllInFiles = false;
-            // Sync: if Replace is "in Files", pull it to "in Docs"
-            if (isReplaceInFiles) {
-                isReplaceInFiles = false;
-                isReplaceAllInDocs = true;
-                SetDlgItemText(_hSelf, IDC_REPLACE_ALL_BUTTON, LM.getW(L"split_button_replace_in_docs"));
-            }
-            updateFilesPanel();
-            return TRUE;
-        }
-
-        case ID_FIND_ALL_IN_FILES_OPTION:
-        {
-            SetDlgItemText(_hSelf, IDC_FIND_ALL_BUTTON, LM.getW(L"split_button_find_all_in_files"));
-            isFindAllInDocs = false;
-            isFindAllInFiles = true;
-            // Sync: if Replace is "in Docs", pull it to "in Files"
-            if (isReplaceAllInDocs) {
-                isReplaceAllInDocs = false;
-                isReplaceInFiles = true;
-                SetDlgItemText(_hSelf, IDC_REPLACE_ALL_BUTTON, LM.getW(L"split_button_replace_all_in_files"));
-            }
-            updateFilesPanel();
-            return TRUE;
-        }
-
-        case IDC_FIND_NEXT_BUTTON:
-        {
-            InputFieldsBypass bypass(useListEnabled, _altBypassActive, useListEnabled || keepListVisible, _replaceListView, _altBypassActive);
-
-            closeDebugWindow();
-            resetCountColumns();
             handleDelimiterPositions(DelimiterOperation::LoadAll);
-            handleFindNextButton();
-            return TRUE;
+            handleFindAllButton();
         }
 
-        case IDC_FIND_PREV_BUTTON:
-        {
-            InputFieldsBypass bypass(useListEnabled, _altBypassActive, useListEnabled || keepListVisible, _replaceListView, _altBypassActive);
+        drainMessageQueue();
+        return TRUE;
+    }
 
-            closeDebugWindow();
-            resetCountColumns();
-            handleDelimiterPositions(DelimiterOperation::LoadAll);
-            handleFindPrevButton();
-            return TRUE;
+    case ID_FIND_ALL_OPTION:
+    {
+        SetDlgItemText(_hSelf, IDC_FIND_ALL_BUTTON, LM.getW(L"split_button_find_all"));
+        isFindAllInDocs = false;
+        isFindAllInFiles = false;
+        updateFilesPanel();
+        return TRUE;
+    }
+
+    case ID_FIND_IN_DOCS_OPTION:
+    {
+        SetDlgItemText(_hSelf, IDC_FIND_ALL_BUTTON, LM.getW(L"split_button_find_in_docs"));
+        isFindAllInDocs = true;
+        isFindAllInFiles = false;
+        // Sync: if Replace is "in Files", pull it to "in Docs"
+        if (isReplaceInFiles) {
+            isReplaceInFiles = false;
+            isReplaceAllInDocs = true;
+            SetDlgItemText(_hSelf, IDC_REPLACE_ALL_BUTTON, LM.getW(L"split_button_replace_in_docs"));
         }
+        updateFilesPanel();
+        return TRUE;
+    }
 
-        case IDC_REPLACE_BUTTON:
-        {
-            InputFieldsBypass bypass(useListEnabled, _altBypassActive, useListEnabled || keepListVisible, _replaceListView, _altBypassActive);
-
-            closeDebugWindow();
-            resetCountColumns();
-            handleDelimiterPositions(DelimiterOperation::LoadAll);
-            withFlowTabsLifted([this] { handleReplaceButton(); return true; });
-            return TRUE;
+    case ID_FIND_ALL_IN_FILES_OPTION:
+    {
+        SetDlgItemText(_hSelf, IDC_FIND_ALL_BUTTON, LM.getW(L"split_button_find_all_in_files"));
+        isFindAllInDocs = false;
+        isFindAllInFiles = true;
+        // Sync: if Replace is "in Docs", pull it to "in Files"
+        if (isReplaceAllInDocs) {
+            isReplaceAllInDocs = false;
+            isReplaceInFiles = true;
+            SetDlgItemText(_hSelf, IDC_REPLACE_ALL_BUTTON, LM.getW(L"split_button_replace_all_in_files"));
         }
+        updateFilesPanel();
+        return TRUE;
+    }
 
-        case IDC_REPLACE_ALL_SMALL_BUTTON:
+    case IDC_FIND_NEXT_BUTTON:
+    {
+        InputFieldsBypass bypass(useListEnabled, _altBypassActive, useListEnabled || keepListVisible, _replaceListView, _altBypassActive);
+
+        closeDebugWindow();
+        resetCountColumns();
+        handleDelimiterPositions(DelimiterOperation::LoadAll);
+        handleFindNextButton();
+        return TRUE;
+    }
+
+    case IDC_FIND_PREV_BUTTON:
+    {
+        InputFieldsBypass bypass(useListEnabled, _altBypassActive, useListEnabled || keepListVisible, _replaceListView, _altBypassActive);
+
+        closeDebugWindow();
+        resetCountColumns();
+        handleDelimiterPositions(DelimiterOperation::LoadAll);
+        handleFindPrevButton();
+        return TRUE;
+    }
+
+    case IDC_REPLACE_BUTTON:
+    {
+        InputFieldsBypass bypass(useListEnabled, _altBypassActive, useListEnabled || keepListVisible, _replaceListView, _altBypassActive);
+
+        closeDebugWindow();
+        resetCountColumns();
+        handleDelimiterPositions(DelimiterOperation::LoadAll);
+        withFlowTabsLifted([this] { handleReplaceButton(); return true; });
+        return TRUE;
+    }
+
+    case IDC_REPLACE_ALL_SMALL_BUTTON:
+    {
+        InputFieldsBypass bypass(useListEnabled, _altBypassActive, useListEnabled || keepListVisible, _replaceListView, _altBypassActive);
+
+        closeDebugWindow();
+        resetCountColumns();
+        handleDelimiterPositions(DelimiterOperation::LoadAll);
+        withFlowTabsLifted([this] { return handleReplaceAllButton(); });
+        if (isColumnHighlighted) {
+            findAllDelimitersInDocument();
+            reapplyColumnHighlighting();
+        }
+        drainMessageQueue();
+        return TRUE;
+    }
+
+    case IDC_REPLACE_ALL_BUTTON:
+    {
+        InputFieldsBypass bypass(useListEnabled,
+            _altBypassActive && !isReplaceAllInDocs && !isReplaceInFiles,
+            useListEnabled || keepListVisible,
+            _replaceListView, _altBypassActive);
+
+        closeDebugWindow();
+
+        if (isReplaceAllInDocs)
         {
-            InputFieldsBypass bypass(useListEnabled, _altBypassActive, useListEnabled || keepListVisible, _replaceListView, _altBypassActive);
-
-            closeDebugWindow();
+            withFlowTabsLifted([this] { replaceAllInOpenedDocs(); return true; });
+        }
+        else if (isReplaceInFiles) {
+            withFlowTabsLifted([this] { handleReplaceInFiles(); return true; });
+        }
+        else
+        {
             resetCountColumns();
             handleDelimiterPositions(DelimiterOperation::LoadAll);
             withFlowTabsLifted([this] { return handleReplaceAllButton(); });
@@ -3890,548 +3652,514 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
                 findAllDelimitersInDocument();
                 reapplyColumnHighlighting();
             }
-            drainMessageQueue();
-            return TRUE;
         }
 
-        case IDC_REPLACE_ALL_BUTTON:
-        {
-            InputFieldsBypass bypass(useListEnabled,
-                _altBypassActive && !isReplaceAllInDocs && !isReplaceInFiles,
-                useListEnabled || keepListVisible,
-                _replaceListView, _altBypassActive);
+        drainMessageQueue();
+        return TRUE;
+    }
 
-            closeDebugWindow();
+    case IDC_BROWSE_DIR_BUTTON:
+    {
+        handleBrowseDirectoryButton();
+        return TRUE;
+    }
 
-            if (isReplaceAllInDocs)
-            {
-                withFlowTabsLifted([this] { replaceAllInOpenedDocs(); return true; });
-            }
-            else if (isReplaceInFiles) {
-                withFlowTabsLifted([this] { handleReplaceInFiles(); return true; });
-            }
-            else
-            {
-                resetCountColumns();
-                handleDelimiterPositions(DelimiterOperation::LoadAll);
-                withFlowTabsLifted([this] { return handleReplaceAllButton(); });
-                if (isColumnHighlighted) {
-                    findAllDelimitersInDocument();
-                    reapplyColumnHighlighting();
-                }
-            }
+    case IDC_MARK_MATCHES_BUTTON:
+    case IDC_MARK_BUTTON:
+    {
+        InputFieldsBypass bypass(useListEnabled, _altBypassActive, useListEnabled || keepListVisible, _replaceListView, _altBypassActive);
 
-            drainMessageQueue();
-            return TRUE;
+        resetCountColumns();
+        handleDelimiterPositions(DelimiterOperation::LoadAll);
+        handleClearTextMarksButton();
+        handleMarkMatchesButton();
+        drainMessageQueue();
+        return TRUE;
+    }
+
+    case IDC_CLEAR_MARKS_BUTTON:
+    {
+        handleClearTextMarksButton();
+        clearDuplicateMarks();
+        clearReplaceMarks();
+        showStatusMessage(LM.get(L"status_all_marks_cleared"), MessageStatus::Success);
+        drainMessageQueue();
+        return TRUE;
+    }
+
+    case IDC_COPY_MARKED_TEXT_BUTTON:
+    {
+        handleCopyMarkedTextToClipboardButton();
+        drainMessageQueue();
+        return TRUE;
+    }
+
+    case IDC_SAVE_AS_BUTTON:
+    case ID_SAVE_AS_OPTION:
+    {
+        // Save As: always prompt for file path. The format is decided
+        // by the chosen file's extension (.mrl = internal, else Excel).
+        std::wstring filePath = promptSaveListToFile();
+
+        if (!filePath.empty()) {
+            saveListToFile(filePath, replaceListData);
         }
 
-        case IDC_BROWSE_DIR_BUTTON:
-        {
-            handleBrowseDirectoryButton();
-            return TRUE;
+        return TRUE;
+    }
+
+    case IDC_SAVE_BUTTON:
+    case IDC_SAVE_TO_CSV_BUTTON:
+    {
+        // Quick-Save: use existing path, or prompt if none. The format
+        // always follows the extension: .mrl = internal escaped + block,
+        // .csv (or other) = plain Excel dialect.
+        if (!listFilePath.empty()) {
+            saveListToFile(listFilePath, replaceListData);
         }
-
-        case IDC_MARK_MATCHES_BUTTON:
-        case IDC_MARK_BUTTON:
-        {
-            InputFieldsBypass bypass(useListEnabled, _altBypassActive, useListEnabled || keepListVisible, _replaceListView, _altBypassActive);
-
-            resetCountColumns();
-            handleDelimiterPositions(DelimiterOperation::LoadAll);
-            handleClearTextMarksButton();
-            handleMarkMatchesButton();
-            drainMessageQueue();
-            return TRUE;
-        }
-
-        case IDC_CLEAR_MARKS_BUTTON:
-        {
-            handleClearTextMarksButton();
-            clearDuplicateMarks();
-            clearReplaceMarks();
-            showStatusMessage(LM.get(L"status_all_marks_cleared"), MessageStatus::Success);
-            drainMessageQueue();
-            return TRUE;
-        }
-
-        case IDC_COPY_MARKED_TEXT_BUTTON:
-        {
-            handleCopyMarkedTextToClipboardButton();
-            drainMessageQueue();
-            return TRUE;
-        }
-
-        case IDC_SAVE_AS_BUTTON:
-        case ID_SAVE_AS_OPTION:
-        {
-            // Save As: always prompt for file path. The format is decided
-            // by the chosen file's extension (.mrl = internal, else Excel).
+        else {
+            // If no file path is set, prompt the user to select a file path
             std::wstring filePath = promptSaveListToFile();
 
             if (!filePath.empty()) {
                 saveListToFile(filePath, replaceListData);
             }
-
-            return TRUE;
         }
+        return TRUE;
+    }
 
-        case IDC_SAVE_BUTTON:
-        case IDC_SAVE_TO_CSV_BUTTON:
-        {
-            // Quick-Save: use existing path, or prompt if none. The format
-            // always follows the extension: .mrl = internal escaped + block,
-            // .csv (or other) = plain Excel dialect.
-            if (!listFilePath.empty()) {
-                saveListToFile(listFilePath, replaceListData);
+    case ID_SAVE_ALL_OPTION:
+    {
+        saveAllTabs();
+        return TRUE;
+    }
+
+    case ID_SAVE_A_COPY_OPTION:
+    {
+        // Save a Copy of the active tab: write to a chosen file without
+        // repointing the tab (see onTabSaveACopy).
+        if (_activeTabIndex >= 0 && _activeTabIndex < static_cast<int>(_tabs.size())) {
+            onTabSaveACopy(_activeTabIndex);
+        }
+        return TRUE;
+    }
+
+    case IDC_LOAD_LIST_BUTTON:
+    case IDC_LOAD_FROM_CSV_BUTTON:
+    {
+        std::wstring mrlDescription = LM.get(L"filetype_mrl");        // "MultiReplace List (*.mrl)"
+        std::wstring csvExcelDescription = LM.get(L"filetype_csv_excel");  // "CSV (Excel) (*.csv)"
+        std::wstring allFilesDescription = LM.get(L"filetype_all_files");  // "All Files (*.*)"
+
+        // Picked filter is informational; extension drives the dialect.
+        FileDialogUtil::Params dlg;
+        dlg.owner = _hSelf;
+        dlg.title = LM.get(L"panel_load_list");
+        dlg.filters = {
+            { mrlDescription,      L"*.mrl" },
+            { csvExcelDescription, L"*.csv" },
+            { allFilesDescription, L"*.*"  }
+        };
+        dlg.initialFilterIndex = 0;          // .mrl
+        dlg.defaultExtension = L"mrl";
+        dlg.pathMustExist = true;
+        dlg.fileMustExist = true;
+
+        FileDialogUtil::Result picked = FileDialogUtil::showOpen(dlg);
+        const std::wstring filePath = picked.ok ? picked.path : std::wstring();
+
+        if (!filePath.empty()) {
+            // If the file is already open in another tab, switch to
+            // that tab instead of creating a duplicate. This mirrors
+            // Notepad++'s "open file" behavior and avoids loading the
+            // same list multiple times.
+            int existingIdx = findTabByFilePath(filePath);
+            if (existingIdx >= 0) {
+                if (existingIdx != _activeTabIndex) {
+                    switchToTab(existingIdx);
+                }
+                showStatusMessage(LM.get(L"status_list_already_open"), MessageStatus::Info);
             }
             else {
-                // If no file path is set, prompt the user to select a file path
-                std::wstring filePath = promptSaveListToFile();
-
-                if (!filePath.empty()) {
-                    saveListToFile(filePath, replaceListData);
-                }
+                loadListFromFileIntoNewTab(filePath);
             }
-            return TRUE;
         }
-
-        case ID_SAVE_ALL_OPTION:
-        {
-            saveAllTabs();
-            return TRUE;
-        }
-
-        case ID_SAVE_A_COPY_OPTION:
-        {
-            // Save a Copy of the active tab: write to a chosen file without
-            // repointing the tab (see onTabSaveACopy).
-            if (_activeTabIndex >= 0 && _activeTabIndex < static_cast<int>(_tabs.size())) {
-                onTabSaveACopy(_activeTabIndex);
-            }
-            return TRUE;
-        }
-
-        case IDC_LOAD_LIST_BUTTON:
-        case IDC_LOAD_FROM_CSV_BUTTON:
-        {
-            std::wstring mrlDescription = LM.get(L"filetype_mrl");        // "MultiReplace List (*.mrl)"
-            std::wstring csvExcelDescription = LM.get(L"filetype_csv_excel");  // "CSV (Excel) (*.csv)"
-            std::wstring allFilesDescription = LM.get(L"filetype_all_files");  // "All Files (*.*)"
-
-            // Picked filter is informational; extension drives the dialect.
-            FileDialogUtil::Params dlg;
-            dlg.owner = _hSelf;
-            dlg.title = LM.get(L"panel_load_list");
-            dlg.filters = {
-                { mrlDescription,      L"*.mrl" },
-                { csvExcelDescription, L"*.csv" },
-                { allFilesDescription, L"*.*"  }
-            };
-            dlg.initialFilterIndex = 0;          // .mrl
-            dlg.defaultExtension = L"mrl";
-            dlg.pathMustExist = true;
-            dlg.fileMustExist = true;
-
-            FileDialogUtil::Result picked = FileDialogUtil::showOpen(dlg);
-            const std::wstring filePath = picked.ok ? picked.path : std::wstring();
-
-            if (!filePath.empty()) {
-                // If the file is already open in another tab, switch to
-                // that tab instead of creating a duplicate. This mirrors
-                // Notepad++'s "open file" behavior and avoids loading the
-                // same list multiple times.
-                int existingIdx = findTabByFilePath(filePath);
-                if (existingIdx >= 0) {
-                    if (existingIdx != _activeTabIndex) {
-                        switchToTab(existingIdx);
-                    }
-                    showStatusMessage(LM.get(L"status_list_already_open"), MessageStatus::Info);
-                }
-                else {
-                    loadListFromFileIntoNewTab(filePath);
-                }
-            }
-            return TRUE;
-        }
-
-        case IDC_NEW_LIST_BUTTON:
-        {
-            // STATIC with SS_NOTIFY emits several STN_* notifications;
-            // only treat single click and double-click as "open a new
-            // tab" - anything else (focus, enable, ...) is a no-op.
-            const WORD code = HIWORD(wParam);
-            if (code == STN_CLICKED || code == STN_DBLCLK) {
-                addNewTab();
-            }
-            return TRUE;
-        }
-
-        case IDC_TAB_LIST_DROPDOWN:
-        {
-            const WORD code = HIWORD(wParam);
-            if (code == STN_CLICKED || code == STN_DBLCLK) {
-                showTabListPopup();
-            }
-            return TRUE;
-        }
-
-        case IDC_TAB_SCROLL_LEFT:
-        {
-            const WORD code = HIWORD(wParam);
-            if (code == STN_CLICKED || code == STN_DBLCLK) {
-                scrollTabStrip(-1);
-            }
-            return TRUE;
-        }
-
-        case IDC_TAB_SCROLL_RIGHT:
-        {
-            const WORD code = HIWORD(wParam);
-            if (code == STN_CLICKED || code == STN_DBLCLK) {
-                scrollTabStrip(+1);
-            }
-            return TRUE;
-        }
-
-        case IDC_UP_BUTTON:
-        {
-            shiftListItem(Direction::Up);
-            return TRUE;
-        }
-
-        case IDC_DOWN_BUTTON:
-        {
-            shiftListItem(Direction::Down);
-            return TRUE;
-        }
-
-
-        case ID_REPLACE_ALL_OPTION:
-        {
-            SetDlgItemText(_hSelf, IDC_REPLACE_ALL_BUTTON, LM.getW(L"split_button_replace_all"));
-            isReplaceAllInDocs = false;
-            isReplaceInFiles = false;
-            updateFilesPanel();
-            return TRUE;
-        }
-
-        case ID_REPLACE_IN_DOCS_OPTION:
-        {
-            SetDlgItemText(_hSelf, IDC_REPLACE_ALL_BUTTON, LM.getW(L"split_button_replace_in_docs"));
-            isReplaceAllInDocs = true;
-            isReplaceInFiles = false;
-            // Sync: if Find is "in Files", pull it to "in Docs"
-            if (isFindAllInFiles) {
-                isFindAllInFiles = false;
-                isFindAllInDocs = true;
-                SetDlgItemText(_hSelf, IDC_FIND_ALL_BUTTON, LM.getW(L"split_button_find_in_docs"));
-            }
-            updateFilesPanel();
-            return TRUE;
-        }
-
-        case ID_REPLACE_IN_FILES_OPTION:
-        {
-            SetDlgItemText(_hSelf, IDC_REPLACE_ALL_BUTTON, LM.getW(L"split_button_replace_all_in_files"));
-            isReplaceAllInDocs = false;
-            isReplaceInFiles = true;
-            // Sync: if Find is "in Docs", pull it to "in Files"
-            if (isFindAllInDocs) {
-                isFindAllInDocs = false;
-                isFindAllInFiles = true;
-                SetDlgItemText(_hSelf, IDC_FIND_ALL_BUTTON, LM.getW(L"split_button_find_all_in_files"));
-            }
-            updateFilesPanel();
-            return TRUE;
-        }
-
-        case ID_DEBUG_MODE_OPTION:
-        {
-            _debugModeEnabled = !_debugModeEnabled;
-            return TRUE;
-        }
-
-        case IDC_CANCEL_REPLACE_BUTTON:
-        {
-            _isCancelRequested = true;
-            return TRUE;
-        }
-
-        case IDM_SEARCH_IN_LIST:
-        {
-            performItemAction(_contextMenuClickPoint, ItemAction::Search);
-            return TRUE;
-        }
-
-        case IDM_CLEAR_LIST:
-        {
-            // Defensive: menu entry is grayed when list is empty, but
-            // a stray accelerator or programmatic invocation could still
-            // land here. Bail silently rather than show a confirm for
-            // nothing.
-            if (replaceListData.empty()) return TRUE;
-
-            // Confirm with item count so the user sees how much they're
-            // about to drop. The action is undoable, but a one-tap
-            // "Yes" with no idea of scope is still bad UX.
-            std::wstring confirmMsg = LM.get(L"msgbox_confirm_clear_list",
-                { std::to_wstring(replaceListData.size()) });
-            if (MessageBox(_hSelf, confirmMsg.c_str(),
-                LM.getW(L"msgbox_title_clear_list"),
-                MB_OKCANCEL | MB_ICONQUESTION | MB_SETFOREGROUND) != IDOK)
-            {
-                return TRUE;
-            }
-
-            // Reuse removeItemsFromReplaceList: it already handles
-            // ListView refresh, tab-dirty marking, and full undo/redo
-            // via the shared UndoRedoManager. Build [0, 1, ..., N-1]
-            // and let the existing path do the work - one source of
-            // truth for "items removed from the list".
-            std::vector<size_t> allIndices(replaceListData.size());
-            std::iota(allIndices.begin(), allIndices.end(), 0);
-            removeItemsFromReplaceList(allIndices);
-            return TRUE;
-        }
-
-        case IDM_UNDO: {
-            performItemAction(_contextMenuClickPoint, ItemAction::Undo);
-            return TRUE;
-        }
-
-        case IDM_REDO: {
-            performItemAction(_contextMenuClickPoint, ItemAction::Redo);
-            return TRUE;
-        }
-
-        case IDM_COPY_DATA_TO_FIELDS:
-        {
-            NMITEMACTIVATE nmia = {};
-            nmia.iItem = ListView_HitTest(_replaceListView, &_contextMenuClickPoint);
-            handleCopyBack(&nmia);
-            return TRUE;
-        }
-
-        case IDM_UPDATE_FROM_FIELDS:
-        {
-            handleUpdateFromFields();
-            return TRUE;
-        }
-
-        case IDM_COPY_REPORT:
-        {
-            copyReportToClipboard();
-            return TRUE;
-        }
-
-        case IDM_CUT_ROWS_TO_CLIPBOARD:
-        {
-            performItemAction(_contextMenuClickPoint, ItemAction::Cut);
-            return TRUE;
-        }
-
-        case IDM_COPY_ROWS_TO_CLIPBOARD:
-        {
-            performItemAction(_contextMenuClickPoint, ItemAction::Copy);
-            return TRUE;
-        }
-
-        case IDM_PASTE_ROWS_FROM_CLIPBOARD:
-        {
-            performItemAction(_contextMenuClickPoint, ItemAction::Paste);
-            return TRUE;
-        }
-
-        case IDM_EDIT_VALUE:
-        {
-            performItemAction(_contextMenuClickPoint, ItemAction::Edit);
-            return TRUE;
-        }
-
-        case IDM_DELETE_ROWS:
-        {
-            performItemAction(_contextMenuClickPoint, ItemAction::Delete);
-            return TRUE;
-        }
-
-        case IDM_SELECT_ALL:
-        {
-            ListView_SetItemState(_replaceListView, -1, LVIS_SELECTED, LVIS_SELECTED);
-            return TRUE;
-        }
-
-        case IDM_ENABLE_ROWS:
-        {
-            setSelections(true, ListView_GetSelectedCount(_replaceListView) > 0);
-            return TRUE;
-        }
-
-        case IDM_DISABLE_ROWS:
-        {
-            setSelections(false, ListView_GetSelectedCount(_replaceListView) > 0);
-            return TRUE;
-        }
-
-        // Set Options
-        case IDM_SET_WHOLEWORD:
-        {
-            setOptionForSelection(SearchOption::WholeWord, true);
-            return TRUE;
-        }
-        case IDM_SET_MATCHCASE:
-        {
-            setOptionForSelection(SearchOption::MatchCase, true);
-            return TRUE;
-        }
-        case IDM_SET_FORMULA_SUPPORT:
-        {
-            setOptionForSelection(SearchOption::FormulaSupport, true);
-            return TRUE;
-        }
-        case IDM_SET_EXTENDED:
-        {
-            setOptionForSelection(SearchOption::Extended, true);
-            return TRUE;
-        }
-        case IDM_SET_REGEX:
-        {
-            setOptionForSelection(SearchOption::Regex, true);
-            return TRUE;
-        }
-
-        // Clear Options
-        case IDM_CLEAR_WHOLEWORD:
-        {
-            setOptionForSelection(SearchOption::WholeWord, false);
-            return TRUE;
-        }
-        case IDM_CLEAR_MATCHCASE:
-        {
-            setOptionForSelection(SearchOption::MatchCase, false);
-            return TRUE;
-        }
-        case IDM_CLEAR_FORMULA_SUPPORT:
-        {
-            setOptionForSelection(SearchOption::FormulaSupport, false);
-            return TRUE;
-        }
-        case IDM_CLEAR_EXTENDED:
-        {
-            setOptionForSelection(SearchOption::Extended, false);
-            return TRUE;
-        }
-        case IDM_CLEAR_REGEX:
-        {
-            setOptionForSelection(SearchOption::Regex, false);
-            return TRUE;
-        }
-
-        case IDC_LIST_SEARCH_BUTTON:
-            findInList(true);
-            return TRUE;
-
-        case IDC_LIST_SEARCH_CLOSE:
-            hideListSearchBar();
-            return TRUE;
-
-        case IDM_TOGGLE_FIND_COUNT:
-        case IDM_TOGGLE_REPLACE_COUNT:
-        case IDM_TOGGLE_COMMENTS:
-        case IDM_TOGGLE_TIMESTAMP:
-        case IDM_TOGGLE_DELETE:
-        {
-            // Toggle the visibility based on the menu selection
-            handleColumnVisibilityToggle(LOWORD(wParam));
-            return TRUE;
-        }
-
-        case IDM_RESET_COLUMN_ORDER:
-        {
-            columnOrder = defaultColumnOrder;
-            // Order change only - preserve the user's stored widths.
-            createListViewColumns(WidthMode::UseStored);
-            ListView_SetItemCountEx(_replaceListView,
-                static_cast<int>(replaceListData.size()), LVSICF_NOINVALIDATEALL);
-            InvalidateRect(_replaceListView, nullptr, TRUE);
-            return TRUE;
-        }
-
-        case IDM_TOGGLE_LOCK_COLUMN:
-        {
-            // Same toggle path as the divider double-click gesture:
-            // flip the flag and repaint the header so the lock icon
-            // appears or disappears. Column widths adjust on the
-            // next layout pass.
-            switch (_tagetedLockColumn) {
-            case ColumnID::FIND_TEXT:
-                findColumnLockedEnabled = !findColumnLockedEnabled;
-                break;
-            case ColumnID::REPLACE_TEXT:
-                replaceColumnLockedEnabled = !replaceColumnLockedEnabled;
-                break;
-            case ColumnID::COMMENTS:
-                commentsColumnLockedEnabled = !commentsColumnLockedEnabled;
-                break;
-            default:
-                return TRUE;
-            }
-            updateHeaderSortDirection();
-            return TRUE;
-        }
-
-        case IDM_KEEP_LIST_VISIBLE:
-        {
-            setKeepListVisible(!keepListVisible);
-            return TRUE;
-        }
-
-        case IDM_ADD_NEW_ROW:
-        {
-            performItemAction(_contextMenuClickPoint, ItemAction::Add);
-            return TRUE;
-        }
-
-        case IDM_TAB_RENAME:
-            onTabRename(_tabMenuTargetIndex);
-            return TRUE;
-        case IDM_TAB_DUPLICATE:
-            onTabDuplicate(_tabMenuTargetIndex);
-            return TRUE;
-        case IDM_TAB_SAVE:
-            onTabSave(_tabMenuTargetIndex);
-            return TRUE;
-        case IDM_TAB_SAVE_AS:
-            onTabSaveAs(_tabMenuTargetIndex);
-            return TRUE;
-        case IDM_TAB_SAVE_A_COPY:
-            onTabSaveACopy(_tabMenuTargetIndex);
-            return TRUE;
-        case IDM_TAB_RELOAD:
-            onTabReload(_tabMenuTargetIndex);
-            return TRUE;
-        case IDM_TAB_OPEN_FILE_LOCATION:
-            onTabOpenFileLocation(_tabMenuTargetIndex);
-            return TRUE;
-        case IDM_TAB_APPLY_LAYOUT_TO_ALL:
-            onTabApplyLayoutToAll(_tabMenuTargetIndex);
-            return TRUE;
-        case IDM_TAB_ONE_PASS:
-            onTabToggleOnePass(_tabMenuTargetIndex);
-            return TRUE;
-        case IDM_TAB_CLOSE:
-            onTabClose(_tabMenuTargetIndex);
-            return TRUE;
-        case IDM_TAB_CLOSE_OTHERS:
-            onTabCloseOthers(_tabMenuTargetIndex);
-            return TRUE;
-        case IDM_TAB_CLOSE_ALL:
-            onTabCloseAll();
-            return TRUE;
-
-        default:
-            return FALSE;
-        }
+        return TRUE;
     }
+
+    case IDC_NEW_LIST_BUTTON:
+    {
+        // STATIC with SS_NOTIFY emits several STN_* notifications;
+        // only treat single click and double-click as "open a new
+        // tab" - anything else (focus, enable, ...) is a no-op.
+        const WORD code = HIWORD(wParam);
+        if (code == STN_CLICKED || code == STN_DBLCLK) {
+            addNewTab();
+        }
+        return TRUE;
+    }
+
+    case IDC_TAB_LIST_DROPDOWN:
+    {
+        const WORD code = HIWORD(wParam);
+        if (code == STN_CLICKED || code == STN_DBLCLK) {
+            showTabListPopup();
+        }
+        return TRUE;
+    }
+
+    case IDC_TAB_SCROLL_LEFT:
+    {
+        const WORD code = HIWORD(wParam);
+        if (code == STN_CLICKED || code == STN_DBLCLK) {
+            scrollTabStrip(-1);
+        }
+        return TRUE;
+    }
+
+    case IDC_TAB_SCROLL_RIGHT:
+    {
+        const WORD code = HIWORD(wParam);
+        if (code == STN_CLICKED || code == STN_DBLCLK) {
+            scrollTabStrip(+1);
+        }
+        return TRUE;
+    }
+
+    case IDC_UP_BUTTON:
+    {
+        shiftListItem(Direction::Up);
+        return TRUE;
+    }
+
+    case IDC_DOWN_BUTTON:
+    {
+        shiftListItem(Direction::Down);
+        return TRUE;
+    }
+
+
+    case ID_REPLACE_ALL_OPTION:
+    {
+        SetDlgItemText(_hSelf, IDC_REPLACE_ALL_BUTTON, LM.getW(L"split_button_replace_all"));
+        isReplaceAllInDocs = false;
+        isReplaceInFiles = false;
+        updateFilesPanel();
+        return TRUE;
+    }
+
+    case ID_REPLACE_IN_DOCS_OPTION:
+    {
+        SetDlgItemText(_hSelf, IDC_REPLACE_ALL_BUTTON, LM.getW(L"split_button_replace_in_docs"));
+        isReplaceAllInDocs = true;
+        isReplaceInFiles = false;
+        // Sync: if Find is "in Files", pull it to "in Docs"
+        if (isFindAllInFiles) {
+            isFindAllInFiles = false;
+            isFindAllInDocs = true;
+            SetDlgItemText(_hSelf, IDC_FIND_ALL_BUTTON, LM.getW(L"split_button_find_in_docs"));
+        }
+        updateFilesPanel();
+        return TRUE;
+    }
+
+    case ID_REPLACE_IN_FILES_OPTION:
+    {
+        SetDlgItemText(_hSelf, IDC_REPLACE_ALL_BUTTON, LM.getW(L"split_button_replace_all_in_files"));
+        isReplaceAllInDocs = false;
+        isReplaceInFiles = true;
+        // Sync: if Find is "in Docs", pull it to "in Files"
+        if (isFindAllInDocs) {
+            isFindAllInDocs = false;
+            isFindAllInFiles = true;
+            SetDlgItemText(_hSelf, IDC_FIND_ALL_BUTTON, LM.getW(L"split_button_find_all_in_files"));
+        }
+        updateFilesPanel();
+        return TRUE;
+    }
+
+    case ID_DEBUG_MODE_OPTION:
+    {
+        _debugModeEnabled = !_debugModeEnabled;
+        return TRUE;
+    }
+
+    case IDC_CANCEL_REPLACE_BUTTON:
+    {
+        _isCancelRequested = true;
+        return TRUE;
+    }
+
+    case IDM_SEARCH_IN_LIST:
+    {
+        performItemAction(_contextMenuClickPoint, ItemAction::Search);
+        return TRUE;
+    }
+
+    case IDM_CLEAR_LIST:
+    {
+        // Defensive: menu entry is grayed when list is empty, but
+        // a stray accelerator or programmatic invocation could still
+        // land here. Bail silently rather than show a confirm for
+        // nothing.
+        if (replaceListData.empty()) return TRUE;
+
+        // Confirm with item count so the user sees how much they're
+        // about to drop. The action is undoable, but a one-tap
+        // "Yes" with no idea of scope is still bad UX.
+        std::wstring confirmMsg = LM.get(L"msgbox_confirm_clear_list",
+            { std::to_wstring(replaceListData.size()) });
+        if (MessageBox(_hSelf, confirmMsg.c_str(),
+            LM.getW(L"msgbox_title_clear_list"),
+            MB_OKCANCEL | MB_ICONQUESTION | MB_SETFOREGROUND) != IDOK)
+        {
+            return TRUE;
+        }
+
+        // Reuse removeItemsFromReplaceList: it already handles
+        // ListView refresh, tab-dirty marking, and full undo/redo
+        // via the shared UndoRedoManager. Build [0, 1, ..., N-1]
+        // and let the existing path do the work - one source of
+        // truth for "items removed from the list".
+        std::vector<size_t> allIndices(replaceListData.size());
+        std::iota(allIndices.begin(), allIndices.end(), 0);
+        removeItemsFromReplaceList(allIndices);
+        return TRUE;
+    }
+
+    case IDM_UNDO: {
+        performItemAction(_contextMenuClickPoint, ItemAction::Undo);
+        return TRUE;
+    }
+
+    case IDM_REDO: {
+        performItemAction(_contextMenuClickPoint, ItemAction::Redo);
+        return TRUE;
+    }
+
+    case IDM_COPY_DATA_TO_FIELDS:
+    {
+        NMITEMACTIVATE nmia = {};
+        nmia.iItem = ListView_HitTest(_replaceListView, &_contextMenuClickPoint);
+        handleCopyBack(&nmia);
+        return TRUE;
+    }
+
+    case IDM_UPDATE_FROM_FIELDS:
+    {
+        handleUpdateFromFields();
+        return TRUE;
+    }
+
+    case IDM_COPY_REPORT:
+    {
+        copyReportToClipboard();
+        return TRUE;
+    }
+
+    case IDM_CUT_ROWS_TO_CLIPBOARD:
+    {
+        performItemAction(_contextMenuClickPoint, ItemAction::Cut);
+        return TRUE;
+    }
+
+    case IDM_COPY_ROWS_TO_CLIPBOARD:
+    {
+        performItemAction(_contextMenuClickPoint, ItemAction::Copy);
+        return TRUE;
+    }
+
+    case IDM_PASTE_ROWS_FROM_CLIPBOARD:
+    {
+        performItemAction(_contextMenuClickPoint, ItemAction::Paste);
+        return TRUE;
+    }
+
+    case IDM_EDIT_VALUE:
+    {
+        performItemAction(_contextMenuClickPoint, ItemAction::Edit);
+        return TRUE;
+    }
+
+    case IDM_DELETE_ROWS:
+    {
+        performItemAction(_contextMenuClickPoint, ItemAction::Delete);
+        return TRUE;
+    }
+
+    case IDM_SELECT_ALL:
+    {
+        ListView_SetItemState(_replaceListView, -1, LVIS_SELECTED, LVIS_SELECTED);
+        return TRUE;
+    }
+
+    case IDM_ENABLE_ROWS:
+    {
+        setSelections(true, ListView_GetSelectedCount(_replaceListView) > 0);
+        return TRUE;
+    }
+
+    case IDM_DISABLE_ROWS:
+    {
+        setSelections(false, ListView_GetSelectedCount(_replaceListView) > 0);
+        return TRUE;
+    }
+
+    // Set Options
+    case IDM_SET_WHOLEWORD:
+    {
+        setOptionForSelection(SearchOption::WholeWord, true);
+        return TRUE;
+    }
+    case IDM_SET_MATCHCASE:
+    {
+        setOptionForSelection(SearchOption::MatchCase, true);
+        return TRUE;
+    }
+    case IDM_SET_FORMULA_SUPPORT:
+    {
+        setOptionForSelection(SearchOption::FormulaSupport, true);
+        return TRUE;
+    }
+    case IDM_SET_EXTENDED:
+    {
+        setOptionForSelection(SearchOption::Extended, true);
+        return TRUE;
+    }
+    case IDM_SET_REGEX:
+    {
+        setOptionForSelection(SearchOption::Regex, true);
+        return TRUE;
+    }
+
+    // Clear Options
+    case IDM_CLEAR_WHOLEWORD:
+    {
+        setOptionForSelection(SearchOption::WholeWord, false);
+        return TRUE;
+    }
+    case IDM_CLEAR_MATCHCASE:
+    {
+        setOptionForSelection(SearchOption::MatchCase, false);
+        return TRUE;
+    }
+    case IDM_CLEAR_FORMULA_SUPPORT:
+    {
+        setOptionForSelection(SearchOption::FormulaSupport, false);
+        return TRUE;
+    }
+    case IDM_CLEAR_EXTENDED:
+    {
+        setOptionForSelection(SearchOption::Extended, false);
+        return TRUE;
+    }
+    case IDM_CLEAR_REGEX:
+    {
+        setOptionForSelection(SearchOption::Regex, false);
+        return TRUE;
+    }
+
+    case IDC_LIST_SEARCH_BUTTON:
+        findInList(true);
+        return TRUE;
+
+    case IDC_LIST_SEARCH_CLOSE:
+        hideListSearchBar();
+        return TRUE;
+
+    case IDM_TOGGLE_FIND_COUNT:
+    case IDM_TOGGLE_REPLACE_COUNT:
+    case IDM_TOGGLE_COMMENTS:
+    case IDM_TOGGLE_TIMESTAMP:
+    case IDM_TOGGLE_DELETE:
+    {
+        // Toggle the visibility based on the menu selection
+        handleColumnVisibilityToggle(LOWORD(wParam));
+        return TRUE;
+    }
+
+    case IDM_RESET_COLUMN_ORDER:
+    {
+        columnOrder = defaultColumnOrder;
+        // Order change only - preserve the user's stored widths.
+        createListViewColumns(WidthMode::UseStored);
+        ListView_SetItemCountEx(_replaceListView,
+            static_cast<int>(replaceListData.size()), LVSICF_NOINVALIDATEALL);
+        InvalidateRect(_replaceListView, nullptr, TRUE);
+        return TRUE;
+    }
+
+    case IDM_TOGGLE_LOCK_COLUMN:
+    {
+        // Same toggle path as the divider double-click gesture:
+        // flip the flag and repaint the header so the lock icon
+        // appears or disappears. Column widths adjust on the
+        // next layout pass.
+        switch (_targetedLockColumn) {
+        case ColumnID::FIND_TEXT:
+            findColumnLockedEnabled = !findColumnLockedEnabled;
+            break;
+        case ColumnID::REPLACE_TEXT:
+            replaceColumnLockedEnabled = !replaceColumnLockedEnabled;
+            break;
+        case ColumnID::COMMENTS:
+            commentsColumnLockedEnabled = !commentsColumnLockedEnabled;
+            break;
+        default:
+            return TRUE;
+        }
+        updateHeaderSortDirection();
+        return TRUE;
+    }
+
+    case IDM_KEEP_LIST_VISIBLE:
+    {
+        setKeepListVisible(!keepListVisible);
+        return TRUE;
+    }
+
+    case IDM_ADD_NEW_ROW:
+    {
+        performItemAction(_contextMenuClickPoint, ItemAction::Add);
+        return TRUE;
+    }
+
+    case IDM_TAB_RENAME:
+        onTabRename(_tabMenuTargetIndex);
+        return TRUE;
+    case IDM_TAB_DUPLICATE:
+        onTabDuplicate(_tabMenuTargetIndex);
+        return TRUE;
+    case IDM_TAB_SAVE:
+        onTabSave(_tabMenuTargetIndex);
+        return TRUE;
+    case IDM_TAB_SAVE_AS:
+        onTabSaveAs(_tabMenuTargetIndex);
+        return TRUE;
+    case IDM_TAB_SAVE_A_COPY:
+        onTabSaveACopy(_tabMenuTargetIndex);
+        return TRUE;
+    case IDM_TAB_RELOAD:
+        onTabReload(_tabMenuTargetIndex);
+        return TRUE;
+    case IDM_TAB_OPEN_FILE_LOCATION:
+        onTabOpenFileLocation(_tabMenuTargetIndex);
+        return TRUE;
+    case IDM_TAB_APPLY_LAYOUT_TO_ALL:
+        onTabApplyLayoutToAll(_tabMenuTargetIndex);
+        return TRUE;
+    case IDM_TAB_ONE_PASS:
+        onTabToggleOnePass(_tabMenuTargetIndex);
+        return TRUE;
+    case IDM_TAB_CLOSE:
+        onTabClose(_tabMenuTargetIndex);
+        return TRUE;
+    case IDM_TAB_CLOSE_OTHERS:
+        onTabCloseOthers(_tabMenuTargetIndex);
+        return TRUE;
+    case IDM_TAB_CLOSE_ALL:
+        onTabCloseAll();
+        return TRUE;
 
     default:
         return FALSE;

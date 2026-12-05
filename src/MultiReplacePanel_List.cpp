@@ -32,7 +32,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <cwchar>
-#include <limits>
 #include <set>
 #include <string>
 #include <utility>
@@ -45,7 +44,7 @@ static inline bool pathsEqualUtf8(const std::string& a, const std::string& b) {
 
 #pragma region List Data Operations
 
-void MultiReplace::addItemsToReplaceList(const std::vector<ReplaceItemData>& items, size_t insertPosition = std::numeric_limits<size_t>::max()) {
+void MultiReplace::addItemsToReplaceList(const std::vector<ReplaceItemData>& items, size_t insertPosition) {
     // Determine the insert position
     if (insertPosition > replaceListData.size()) {
         insertPosition = replaceListData.size();
@@ -1855,15 +1854,318 @@ void MultiReplace::updateHeaderSortDirection() {
     }
 }
 
+INT_PTR MultiReplace::onListNotify(LPARAM lParam)
+{
+    NMHDR* pnmh = reinterpret_cast<NMHDR*>(lParam);
+    switch (pnmh->code) {
+    case NM_CLICK:
+    {
+        NMITEMACTIVATE* pnmia = reinterpret_cast<NMITEMACTIVATE*>(lParam);
+        int subItem = pnmia->iSubItem;
+        int itemIndex = pnmia->iItem;
+
+        // Guard against subItem 0 ambiguity (first column vs. invalid click area).
+        if (itemIndex >= 0 && itemIndex < static_cast<int>(replaceListData.size())) {
+            ColumnID columnID = getColumnIDFromIndex(subItem);
+
+            switch (columnID) {
+            case ColumnID::DELETE_BUTTON:
+                handleDeletion(pnmia);
+                break;
+
+            case ColumnID::SELECTION:
+            {
+                bool currentSelectionStatus = replaceListData[itemIndex].isEnabled;
+                setSelections(!currentSelectionStatus, true);
+            }
+            break;
+
+            default:
+                break;
+            }
+
+        }
+        return TRUE;
+    }
+
+    case NM_DBLCLK:
+    {
+        NMITEMACTIVATE* pnmia = reinterpret_cast<NMITEMACTIVATE*>(lParam);
+        int itemIndex = pnmia->iItem;
+        int clickedColumn = pnmia->iSubItem;
+
+        if (itemIndex != -1 && clickedColumn != -1) {
+            if (doubleClickEditsEnabled) {
+                ColumnID columnID = getColumnIDFromIndex(clickedColumn);
+                handleEditOnDoubleClick(itemIndex, columnID);
+            }
+            else {
+                handleCopyBack(pnmia);
+            }
+        }
+        return TRUE;
+    }
+
+    case LVN_GETDISPINFO:
+    {
+        NMLVDISPINFO* plvdi = reinterpret_cast<NMLVDISPINFO*>(lParam);
+        const int itemIndex = plvdi->item.iItem;
+        const int subItem = plvdi->item.iSubItem;
+
+        // Provide text only when requested
+        if ((plvdi->item.mask & LVIF_TEXT) == 0)
+            return TRUE;
+
+        if (itemIndex < 0 || itemIndex >= static_cast<int>(replaceListData.size()))
+        {
+            if (plvdi->item.pszText && plvdi->item.cchTextMax > 0)
+                plvdi->item.pszText[0] = L'\0';
+            return TRUE;
+        }
+
+        const ReplaceItemData& d = replaceListData[itemIndex];
+
+        // Fill text depending on which column is asking
+        if (columnIndices[ColumnID::FIND_COUNT] != -1 && subItem == columnIndices[ColumnID::FIND_COUNT]) {
+            if (d.findCount >= 0)
+                (void)lstrcpynW(plvdi->item.pszText, std::to_wstring(d.findCount).c_str(), plvdi->item.cchTextMax);
+            else
+                plvdi->item.pszText[0] = L'\0';
+        }
+        else if (columnIndices[ColumnID::REPLACE_COUNT] != -1 && subItem == columnIndices[ColumnID::REPLACE_COUNT]) {
+            if (d.replaceCount >= 0)
+                (void)lstrcpynW(plvdi->item.pszText, std::to_wstring(d.replaceCount).c_str(), plvdi->item.cchTextMax);
+            else
+                plvdi->item.pszText[0] = L'\0';
+        }
+        else if (columnIndices[ColumnID::SELECTION] != -1 && subItem == columnIndices[ColumnID::SELECTION]) {
+            (void)lstrcpynW(plvdi->item.pszText, d.isEnabled ? L"\u25A0" : L"\u2610", plvdi->item.cchTextMax);
+        }
+        else if (columnIndices[ColumnID::FIND_TEXT] != -1 && subItem == columnIndices[ColumnID::FIND_TEXT]) {
+            (void)lstrcpynW(plvdi->item.pszText, d.findText.c_str(), plvdi->item.cchTextMax);
+        }
+        else if (columnIndices[ColumnID::REPLACE_TEXT] != -1 && subItem == columnIndices[ColumnID::REPLACE_TEXT]) {
+            (void)lstrcpynW(plvdi->item.pszText, d.replaceText.c_str(), plvdi->item.cchTextMax);
+        }
+        else if (columnIndices[ColumnID::WHOLE_WORD] != -1 && subItem == columnIndices[ColumnID::WHOLE_WORD]) {
+            (void)lstrcpynW(plvdi->item.pszText, d.wholeWord ? L"\u2714" : L"", plvdi->item.cchTextMax);
+        }
+        else if (columnIndices[ColumnID::MATCH_CASE] != -1 && subItem == columnIndices[ColumnID::MATCH_CASE]) {
+            (void)lstrcpynW(plvdi->item.pszText, d.matchCase ? L"\u2714" : L"", plvdi->item.cchTextMax);
+        }
+        else if (columnIndices[ColumnID::FORMULA_SUPPORT] != -1 && subItem == columnIndices[ColumnID::FORMULA_SUPPORT]) {
+            (void)lstrcpynW(plvdi->item.pszText, d.formulaSupport ? L"\u2714" : L"", plvdi->item.cchTextMax);
+        }
+        else if (columnIndices[ColumnID::EXTENDED] != -1 && subItem == columnIndices[ColumnID::EXTENDED]) {
+            (void)lstrcpynW(plvdi->item.pszText, d.extended ? L"\u2714" : L"", plvdi->item.cchTextMax);
+        }
+        else if (columnIndices[ColumnID::REGEX] != -1 && subItem == columnIndices[ColumnID::REGEX]) {
+            (void)lstrcpynW(plvdi->item.pszText, d.regex ? L"\u2714" : L"", plvdi->item.cchTextMax);
+        }
+        else if (columnIndices[ColumnID::COMMENTS] != -1 && subItem == columnIndices[ColumnID::COMMENTS]) {
+            (void)lstrcpynW(plvdi->item.pszText, d.comments.c_str(), plvdi->item.cchTextMax);
+        }
+        else if (columnIndices[ColumnID::LAST_MODIFIED] != -1 && subItem == columnIndices[ColumnID::LAST_MODIFIED]) {
+            (void)lstrcpynW(plvdi->item.pszText, d.lastModified.c_str(), plvdi->item.cchTextMax);
+        }
+        else if (columnIndices[ColumnID::DELETE_BUTTON] != -1 && subItem == columnIndices[ColumnID::DELETE_BUTTON]) {
+            (void)lstrcpynW(plvdi->item.pszText, L"\u2716", plvdi->item.cchTextMax);
+        }
+        else {
+            if (plvdi->item.pszText && plvdi->item.cchTextMax > 0)
+                plvdi->item.pszText[0] = L'\0';
+        }
+        return TRUE;
+    }
+
+    case LVN_COLUMNCLICK:
+    {
+        NMLISTVIEW* pnmv = reinterpret_cast<NMLISTVIEW*>(lParam);
+
+        int clickedColumn = pnmv->iSubItem;
+
+        // Map the clicked column index to ColumnID
+        int columnID = getColumnIDFromIndex(clickedColumn);
+
+        if (columnID == ColumnID::INVALID) {
+            // If no valid column is found, ignore the click
+            return TRUE;
+        }
+
+        if (columnID == ColumnID::SELECTION) {
+            setSelections(!allSelected);
+        }
+        else {
+            sortReplaceListData(columnID);
+        }
+        return TRUE;
+    }
+
+    case LVN_KEYDOWN:
+    {
+        LPNMLVKEYDOWN pnkd = reinterpret_cast<LPNMLVKEYDOWN>(pnmh);
+        int iItem = -1;
+
+        // For arrow keys and Page Up/Page Down, nothing extra
+        // is needed here now that the path display is gone.
+        if (pnkd->wVKey == VK_UP || pnkd->wVKey == VK_DOWN ||
+            pnkd->wVKey == VK_PRIOR || pnkd->wVKey == VK_NEXT)
+        {
+            return TRUE;
+        }
+
+        // For non-arrow keys, proceed with existing focus update.
+        PostMessage(_replaceListView, WM_SETFOCUS, 0, 0);
+
+        // Handling keyboard shortcuts for menu actions
+        if (GetKeyState(VK_CONTROL) & 0x8000) { // If Ctrl is pressed
+            switch (pnkd->wVKey) {
+            case 'Z': // Ctrl+Z for Undo
+                URM.undo();
+                break;
+            case 'Y': // Ctrl+Y for Redo
+                URM.redo();
+                break;
+            case 'F': // Ctrl+F for Search in List
+                performItemAction(_contextMenuClickPoint, ItemAction::Search);
+                break;
+            case 'X': // Ctrl+X for Cut
+                performItemAction(_contextMenuClickPoint, ItemAction::Cut);
+                break;
+            case 'C': // Ctrl+C for Copy
+                performItemAction(_contextMenuClickPoint, ItemAction::Copy);
+                break;
+            case 'V': // Ctrl+V for Paste
+                performItemAction(_contextMenuClickPoint, ItemAction::Paste);
+                break;
+            case 'A': // Ctrl+A for Select All
+                ListView_SetItemState(_replaceListView, -1, LVIS_SELECTED, LVIS_SELECTED);
+                break;
+            case 'I': // Ctrl+I for Adding new Line
+                performItemAction(_contextMenuClickPoint, ItemAction::Add);
+                break;
+            }
+        }
+        else {
+            switch (pnkd->wVKey) {
+            case VK_DELETE: // Delete key for deleting selected rows
+                performItemAction(_contextMenuClickPoint, ItemAction::Delete);
+                break;
+            case VK_F12: // F12 key
+            {
+                showDPIAndFontInfo();  // Show the DPI and font information
+                break;
+            }
+            case VK_SPACE: // Spacebar key
+                iItem = ListView_GetNextItem(_replaceListView, -1, LVNI_SELECTED);
+                if (iItem >= 0) {
+                    // Get current selection status of the item
+                    bool currentSelectionStatus = replaceListData[iItem].isEnabled;
+                    // Set the selection status to its opposite
+                    setSelections(!currentSelectionStatus, true);
+                }
+                break;
+            }
+        }
+        return TRUE;
+    }
+    }
+    return FALSE;
+}
+
+// List rows: selection band, dimmed list, disabled entries, stripe at the left edge of modified rows
+INT_PTR MultiReplace::onListCustomDraw(LPARAM lParam)
+{
+    LPNMLVCUSTOMDRAW lvcd = reinterpret_cast<LPNMLVCUSTOMDRAW>(lParam);
+    switch (lvcd->nmcd.dwDrawStage) {
+    case CDDS_PREPAINT:
+        SetWindowLongPtr(_hSelf, DWLP_MSGRESULT, CDRF_NOTIFYITEMDRAW);
+        return TRUE;
+    case CDDS_ITEMPREPAINT:
+    {
+        int idx = static_cast<int>(lvcd->nmcd.dwItemSpec);
+        const bool validIdx = idx >= 0 && idx < static_cast<int>(replaceListData.size());
+        const COLORREF listText = ListView_GetTextColor(_replaceListView);
+        COLORREF rowBack = ListView_GetBkColor(_replaceListView);
+        LRESULT result = CDRF_DODEFAULT;
+
+        // Without the focus, Notepad++'s dark mode fills selected rows nearly in the list's color: lay a band over it
+        if (validIdx && GetFocus() != _replaceListView
+            && ListView_GetItemState(_replaceListView, idx, LVIS_SELECTED) == LVIS_SELECTED
+            && NppStyleKit::ThemeUtils::isDarkMode(nppData._nppHandle)) {
+            rowBack = EditorPalette::band(rowBack, listText);
+            HBRUSH hBand = CreateSolidBrush(rowBack);
+            FillRect(lvcd->nmcd.hdc, &lvcd->nmcd.rc, hBand);
+            DeleteObject(hBand);
+            DrawFocusRect(lvcd->nmcd.hdc, &lvcd->nmcd.rc);
+            lvcd->clrText = listText;
+            lvcd->clrTextBk = rowBack;
+            result = CDRF_NEWFONT;
+        }
+
+        // Visual dimming: Library Mode inactive permanently dims;
+        // Ctrl+Shift bypass flips the dim state (active list dims,
+        // inactive list un-dims). A disabled list always dims.
+        bool dimList = !useListEnabled && keepListVisible;
+        if (_altBypassActive && (useListEnabled || keepListVisible)) {
+            dimList = !dimList;
+        }
+        if (!IsWindowEnabled(_replaceListView)) {
+            dimList = true;
+        }
+        if (dimList) {
+            lvcd->clrText = dimmedListTextColor(listDimIntensity);
+            lvcd->clrTextBk = rowBack;
+            SetWindowLongPtr(_hSelf, DWLP_MSGRESULT, CDRF_NEWFONT | CDRF_NOTIFYPOSTPAINT);
+            return TRUE;
+        }
+
+        if (validIdx && replaceListData[idx].isDirty) {
+            result |= CDRF_NOTIFYPOSTPAINT;
+        }
+        // Disabled entries are dimmed cell by cell, selected or not; the delete button keeps the row's color
+        if (validIdx && !replaceListData[idx].isEnabled) {
+            _disabledRow = { lvcd->clrText, lvcd->clrTextBk, EditorPalette::dimmed(listText, rowBack) };
+            result |= CDRF_NOTIFYSUBITEMDRAW;
+        }
+        SetWindowLongPtr(_hSelf, DWLP_MSGRESULT, result);
+        return TRUE;
+    }
+    case CDDS_ITEMPREPAINT | CDDS_SUBITEM:
+    {
+        const bool deleteButton = lvcd->iSubItem == columnIndices[ColumnID::DELETE_BUTTON];
+        lvcd->clrText = deleteButton ? _disabledRow.text : _disabledRow.dimmed;
+        lvcd->clrTextBk = _disabledRow.back;
+        SetWindowLongPtr(_hSelf, DWLP_MSGRESULT, CDRF_NEWFONT);
+        return TRUE;
+    }
+    case CDDS_ITEMPOSTPAINT:
+    {
+        int idx = static_cast<int>(lvcd->nmcd.dwItemSpec);
+        if (idx >= 0 && idx < static_cast<int>(replaceListData.size()) && replaceListData[idx].isDirty) {
+            RECT rcItem;
+            ListView_GetItemRect(_replaceListView, idx, &rcItem, LVIR_BOUNDS);
+            RECT rcStripe = { rcItem.left, rcItem.top, rcItem.left + sx(2), rcItem.bottom };
+            HBRUSH hBrush = CreateSolidBrush(dimmedListTextColor(60));
+            FillRect(lvcd->nmcd.hdc, &rcStripe, hBrush);
+            DeleteObject(hBrush);
+        }
+        SetWindowLongPtr(_hSelf, DWLP_MSGRESULT, CDRF_DODEFAULT);
+        return TRUE;
+    }
+    }
+    return FALSE;
+}
+
 #pragma endregion
 
 #pragma region ListView Dialog
 
 void MultiReplace::showColumnVisibilityMenu(HWND hWnd, POINT pt) {
     // Figure out which header column was right-clicked so the menu
-    // can offer a context-sensitive Lock/Unlock entry. _tagetedLockColumn
+    // can offer a context-sensitive Lock/Unlock entry. _targetedLockColumn
     // is stashed for the command handler to pick up.
-    _tagetedLockColumn = ColumnID::INVALID;
+    _targetedLockColumn = ColumnID::INVALID;
     HWND hHeader = ListView_GetHeader(_replaceListView);
     if (hHeader) {
         HDHITTESTINFO hti = {};
@@ -1871,7 +2173,7 @@ void MultiReplace::showColumnVisibilityMenu(HWND hWnd, POINT pt) {
         ScreenToClient(hHeader, &hti.pt);
         const int itemIdx = static_cast<int>(SendMessage(hHeader, HDM_HITTEST, 0, (LPARAM)&hti));
         if (itemIdx >= 0) {
-            _tagetedLockColumn = getColumnIDFromIndex(itemIdx);
+            _targetedLockColumn = getColumnIDFromIndex(itemIdx);
         }
     }
 
@@ -1893,7 +2195,7 @@ void MultiReplace::showColumnVisibilityMenu(HWND hWnd, POINT pt) {
     bool isLockable = false;
     bool isLocked = false;
     std::wstring columnName;
-    switch (_tagetedLockColumn) {
+    switch (_targetedLockColumn) {
     case ColumnID::FIND_TEXT:
         isLockable = true;
         isLocked = findColumnLockedEnabled;
