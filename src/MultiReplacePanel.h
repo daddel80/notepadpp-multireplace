@@ -428,9 +428,9 @@ struct EncodingInfo {
     size_t bom_length = 0;    // The length of the BOM in bytes (0 if no BOM)
 };
 
-class CsvLoadException : public std::exception {
+class ListLoadException : public std::exception {
 public:
-    explicit CsvLoadException(const std::string& message) : message_(message) {}
+    explicit ListLoadException(const std::string& message) : message_(message) {}
     const char* what() const noexcept override {
         return message_.c_str();
     }
@@ -627,8 +627,8 @@ public:
     inline static MultiReplace* instance = nullptr; // Static instance of the class
     static HHOOK _hMsgFilterHook;                   // Thread-local hook for Alt+Up/Down
     static HHOOK _hTandemSnapKeyHook;               // LL keyboard hook: Win+Arrow addresses the pair
-    static LRESULT CALLBACK TandemSnapKeyHookProc(int code, WPARAM wParam, LPARAM lParam);
-    static LRESULT CALLBACK MsgFilterHookProc(int nCode, WPARAM wParam, LPARAM lParam);
+    static LRESULT CALLBACK tandemSnapKeyHookProc(int code, WPARAM wParam, LPARAM lParam);
+    static LRESULT CALLBACK msgFilterHookProc(int nCode, WPARAM wParam, LPARAM lParam);
 
     // Helper functions for scaling
     inline int sx(int value) { return dpiMgr->scaleX(value); }
@@ -761,7 +761,7 @@ public:
     void loadSettingsToPanelUI();
     void syncUIToCache();
     void applyConfigSettingsOnly();
-    static  std::wstring generateConfigFilePaths();
+    static  std::wstring configFilePath();
     static std::wstring getSnapshotsDir();
     static std::wstring getLegacyListPath();   // [v5-legacy]
     static bool         snapshotsDirExists();
@@ -832,7 +832,7 @@ public:
     static void onDwellEnd(SCNotification* notifyCode);
     static void onCallTipClick(SCNotification* notifyCode);
     static LRESULT CALLBACK nppSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR data);
-    static LRESULT CALLBACK GetMsgHookProc(int nCode, WPARAM wParam, LPARAM lParam);
+    static LRESULT CALLBACK getMsgHookProc(int nCode, WPARAM wParam, LPARAM lParam);
     static void processLog();
     static void onDocumentSwitched();
     static void pointerToScintilla();
@@ -867,7 +867,7 @@ public:
     // Drag-and-Drop functionality
     DropTarget* dropTarget = nullptr;  // Pointer to DropTarget instance
     DropTarget* tabBarDropTarget = nullptr;  // Drop target on the tab bar
-    void loadListFromCsvIntoNewTab(const std::wstring& filePath);  // dialect is derived from the file extension
+    void loadListFromFileIntoNewTab(const std::wstring& filePath);  // dialect is derived from the file extension
     void initializeDragAndDrop();
 
     inline static HWND       hwndExpandBtn = nullptr;
@@ -1313,7 +1313,7 @@ private:
     static bool tabColorsSupported();
     void setUIElementVisibility();
     void drawGripper();
-    void SetWindowTransparency(HWND hwnd, BYTE alpha);
+    void setWindowTransparency(HWND hwnd, BYTE alpha);
     void adjustWindowSize();
     void updateUseListState(bool isUpdate);
     void setKeepListVisible(bool enable);
@@ -1342,8 +1342,8 @@ private:
 #pragma endregion
 
 #pragma region ListView
-    HWND CreateHeaderTooltip(HWND hwndParent);
-    void AddHeaderTooltip(HWND hwndTT, HWND hwndHeader, int columnIndex, LPCTSTR pszText);
+    HWND createHeaderTooltip(HWND hwndParent);
+    void addHeaderTooltip(HWND hwndTT, HWND hwndHeader, int columnIndex, LPCTSTR pszText);
     void createListViewColumns(WidthMode mode = WidthMode::Redistribute);
     void markAllTabsNeedRelayout();
     void recomputeStoredWidthsForLazyTabs();
@@ -1409,8 +1409,8 @@ private:
     void toggleBooleanAt(int itemIndex, ColumnID columnID);
     void editTextAt(int itemIndex, ColumnID columnID);
     void closeEditField(bool commitChanges);
-    static LRESULT CALLBACK EditControlSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData);
-    static LRESULT CALLBACK ListViewSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData);
+    static LRESULT CALLBACK editControlSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData);
+    static LRESULT CALLBACK listViewSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData);
     void toggleEditExpand();
     void createContextMenu(HWND hwnd, POINT ptScreen, MenuState state);
     MenuState checkMenuConditions(POINT ptScreen);
@@ -1505,13 +1505,13 @@ private:
 #pragma endregion
 
 #pragma region Formula Debug Window
-    int ShowDebugWindow(const std::string& message);
+    int runDebugWindow(const std::string& message);
     int waitForDebugResponse(HWND hwnd);
-    static LRESULT CALLBACK DebugWindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
-    static void CopyListViewToClipboard(HWND hListView);
-    static void CloseDebugWindow();
-    void SetDebugComplete();
-    void WaitForDebugWindowClose(bool autoClose = false);
+    static LRESULT CALLBACK debugWindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
+    static void copyListViewToClipboard(HWND hListView);
+    static void closeDebugWindow();
+    void setDebugComplete();
+    void waitForDebugWindowClose(bool autoClose = false);
 
 #pragma endregion
 
@@ -1655,7 +1655,7 @@ private:
     void sortRowsByColumn(SortDirection sortDirection);
     void reorderLinesInScintilla(const std::vector<size_t>& sortedIndex);
     bool restoreOriginalLineOrder(const std::vector<size_t>& originalOrder);
-    void UpdateSortButtonSymbols();
+    void updateSortButtonSymbols();
     void handleSortStateAndSort(SortDirection direction);
     void followLineOrder(const SCNotification* notifyCode);
     void endSortState();
@@ -1738,10 +1738,10 @@ private:
 #pragma endregion
 
 #pragma region FileOperations
-    std::wstring promptSaveListToCsv(const TabState* tabHint = nullptr);
-    bool saveListToCsv(const std::wstring& filePath, const std::vector<ReplaceItemData>& list);
+    std::wstring promptSaveListToFile(const TabState* tabHint = nullptr);
+    bool saveListToFile(const std::wstring& filePath, const std::vector<ReplaceItemData>& list);
     bool saveTabToFile(const std::wstring& filePath, const std::vector<ReplaceItemData>& list, const TabState& tab);
-    void loadListFromCsvSilent(const std::wstring& filePath, std::vector<ReplaceItemData>& list, TabState* tabForSettings = nullptr, bool raiseLegacyDialog = false);
+    void loadListFromFileSilent(const std::wstring& filePath, std::vector<ReplaceItemData>& list, TabState* tabForSettings = nullptr, bool raiseLegacyDialog = false);
     void autoShowCommentsColumn();
     void checkForFileChangesAtStartup();
     void saveAllTabs();

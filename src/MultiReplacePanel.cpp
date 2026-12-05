@@ -209,7 +209,7 @@ HHOOK MultiReplace::_hMsgFilterHook = nullptr;
 static constexpr UINT_PTR NPP_SUBCLASS_ID = 0x4D52;   // the Notepad++ window, for Save a Copy As
 HHOOK MultiReplace::_hGetMsgHook = nullptr;
 
-LRESULT CALLBACK MultiReplace::MsgFilterHookProc(int nCode, WPARAM wParam, LPARAM lParam) {
+LRESULT CALLBACK MultiReplace::msgFilterHookProc(int nCode, WPARAM wParam, LPARAM lParam) {
     if (nCode >= 0 && instance && instance->_hSelf) {
         MSG* pMsg = reinterpret_cast<MSG*>(lParam);
 
@@ -376,7 +376,7 @@ LRESULT CALLBACK MultiReplace::MsgFilterHookProc(int nCode, WPARAM wParam, LPARA
     return CallNextHookEx(_hMsgFilterHook, nCode, wParam, lParam);
 }
 
-LRESULT CALLBACK MultiReplace::GetMsgHookProc(int nCode, WPARAM wParam, LPARAM lParam) {
+LRESULT CALLBACK MultiReplace::getMsgHookProc(int nCode, WPARAM wParam, LPARAM lParam) {
     if (nCode >= 0 && wParam == PM_REMOVE && instance && instance->_hSelf && instance->isWindowOpen) {
         const MSG* pMsg = reinterpret_cast<const MSG*>(lParam);
         if (pMsg && pMsg->message == WM_KEYDOWN) {
@@ -1163,7 +1163,7 @@ void MultiReplace::initFlowTabsProgress()
 
 void MultiReplace::initializeListView() {
     _replaceListView = GetDlgItem(_hSelf, IDC_REPLACE_LIST);
-    SetWindowSubclass(_replaceListView, &MultiReplace::ListViewSubclassProc, 0, reinterpret_cast<DWORD_PTR>(this));
+    SetWindowSubclass(_replaceListView, &MultiReplace::listViewSubclassProc, 0, reinterpret_cast<DWORD_PTR>(this));
     createListViewColumns();
     ListView_SetItemCountEx(_replaceListView, replaceListData.size(), LVSICF_NOINVALIDATEALL);
 
@@ -1847,7 +1847,7 @@ void MultiReplace::drawGripper() {
     EndPaint(_hSelf, &ps);
 }
 
-void MultiReplace::SetWindowTransparency(HWND hwnd, BYTE alpha) {
+void MultiReplace::setWindowTransparency(HWND hwnd, BYTE alpha) {
     LONG style = GetWindowLong(hwnd, GWL_EXSTYLE);
     SetWindowLong(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED);
     SetLayeredWindowAttributes(hwnd, 0, alpha, LWA_ALPHA);
@@ -2759,7 +2759,7 @@ void MultiReplace::copyReportToClipboard() {
 
 #pragma region ListView
 
-HWND MultiReplace::CreateHeaderTooltip(HWND hwndParent)
+HWND MultiReplace::createHeaderTooltip(HWND hwndParent)
 {
     HWND hwndTT = CreateWindowEx(
         WS_EX_TOPMOST,
@@ -2781,7 +2781,7 @@ HWND MultiReplace::CreateHeaderTooltip(HWND hwndParent)
     return hwndTT;
 }
 
-void MultiReplace::AddHeaderTooltip(HWND hwndTT, HWND hwndHeader, int columnIndex, LPCTSTR pszText) {
+void MultiReplace::addHeaderTooltip(HWND hwndTT, HWND hwndHeader, int columnIndex, LPCTSTR pszText) {
     RECT rect;
     Header_GetItemRect(hwndHeader, columnIndex, &rect);
 
@@ -3387,13 +3387,13 @@ void MultiReplace::updateListViewTooltips() {
 
     if (_hHeaderTooltip) { DestroyWindow(_hHeaderTooltip); _hHeaderTooltip = nullptr; }
 
-    _hHeaderTooltip = CreateHeaderTooltip(hwndHeader);
+    _hHeaderTooltip = createHeaderTooltip(hwndHeader);
 
-    AddHeaderTooltip(_hHeaderTooltip, hwndHeader, columnIndices[ColumnID::WHOLE_WORD], LM.getW(L"tooltip_header_whole_word"));
-    AddHeaderTooltip(_hHeaderTooltip, hwndHeader, columnIndices[ColumnID::MATCH_CASE], LM.getW(L"tooltip_header_match_case"));
-    AddHeaderTooltip(_hHeaderTooltip, hwndHeader, columnIndices[ColumnID::FORMULA_SUPPORT], LM.getW(L"tooltip_header_formula_support"));
-    AddHeaderTooltip(_hHeaderTooltip, hwndHeader, columnIndices[ColumnID::EXTENDED], LM.getW(L"tooltip_header_extended"));
-    AddHeaderTooltip(_hHeaderTooltip, hwndHeader, columnIndices[ColumnID::REGEX], LM.getW(L"tooltip_header_regex"));
+    addHeaderTooltip(_hHeaderTooltip, hwndHeader, columnIndices[ColumnID::WHOLE_WORD], LM.getW(L"tooltip_header_whole_word"));
+    addHeaderTooltip(_hHeaderTooltip, hwndHeader, columnIndices[ColumnID::MATCH_CASE], LM.getW(L"tooltip_header_match_case"));
+    addHeaderTooltip(_hHeaderTooltip, hwndHeader, columnIndices[ColumnID::FORMULA_SUPPORT], LM.getW(L"tooltip_header_formula_support"));
+    addHeaderTooltip(_hHeaderTooltip, hwndHeader, columnIndices[ColumnID::EXTENDED], LM.getW(L"tooltip_header_extended"));
+    addHeaderTooltip(_hHeaderTooltip, hwndHeader, columnIndices[ColumnID::REGEX], LM.getW(L"tooltip_header_regex"));
 }
 
 void MultiReplace::handleCopyBack(NMITEMACTIVATE* pnmia) {
@@ -4500,7 +4500,7 @@ void MultiReplace::editTextAt(int itemIndex, ColumnID columnID) {
     SendMessage(hwndEdit, EM_SETSEL, 0, -1);
 
     // Subclass the edit control for custom keyboard handling
-    SetWindowSubclass(hwndEdit, EditControlSubclassProc, 1, (DWORD_PTR)this);
+    SetWindowSubclass(hwndEdit, editControlSubclassProc, 1, (DWORD_PTR)this);
 
     // Store the editing state
     _editingItemIndex = itemIndex;
@@ -4603,7 +4603,7 @@ void MultiReplace::closeEditField(bool commitChanges)
     }
 }
 
-LRESULT CALLBACK MultiReplace::EditControlSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData) {
+LRESULT CALLBACK MultiReplace::editControlSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData) {
     // Access the instance of MultiReplace
     MultiReplace* pThis = reinterpret_cast<MultiReplace*>(dwRefData);
 
@@ -4611,7 +4611,7 @@ LRESULT CALLBACK MultiReplace::EditControlSubclassProc(HWND hwnd, UINT msg, WPAR
     case WM_KEYDOWN:
         if (wParam == VK_ESCAPE || wParam == VK_TAB) {
             pThis->closeEditField(true);
-            RemoveWindowSubclass(hwnd, EditControlSubclassProc, uIdSubclass);
+            RemoveWindowSubclass(hwnd, editControlSubclassProc, uIdSubclass);
             return 0;
         }
         break;
@@ -4624,7 +4624,7 @@ LRESULT CALLBACK MultiReplace::EditControlSubclassProc(HWND hwnd, UINT msg, WPAR
         }
 
         pThis->closeEditField(true);
-        RemoveWindowSubclass(hwnd, EditControlSubclassProc, uIdSubclass);
+        RemoveWindowSubclass(hwnd, editControlSubclassProc, uIdSubclass);
         return 0;
     }
 
@@ -4632,7 +4632,7 @@ LRESULT CALLBACK MultiReplace::EditControlSubclassProc(HWND hwnd, UINT msg, WPAR
     return DefSubclassProc(hwnd, msg, wParam, lParam);
 }
 
-LRESULT CALLBACK MultiReplace::ListViewSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData)
+LRESULT CALLBACK MultiReplace::listViewSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData)
 {
     // Retrieve the 'this' pointer from the safe reference data, not from GWLP_USERDATA.
     MultiReplace* pThis = reinterpret_cast<MultiReplace*>(dwRefData);
@@ -4644,7 +4644,7 @@ LRESULT CALLBACK MultiReplace::ListViewSubclassProc(HWND hwnd, UINT msg, WPARAM 
 
     // Handle WM_NCDESTROY to remove the subclass before the window is finally destroyed.
     if (msg == WM_NCDESTROY) {
-        RemoveWindowSubclass(hwnd, &MultiReplace::ListViewSubclassProc, uIdSubclass);
+        RemoveWindowSubclass(hwnd, &MultiReplace::listViewSubclassProc, uIdSubclass);
         return DefSubclassProc(hwnd, msg, wParam, lParam);
     }
     switch (msg) {
@@ -4833,7 +4833,7 @@ LRESULT CALLBACK MultiReplace::ListViewSubclassProc(HWND hwnd, UINT msg, WPARAM 
 
     case WM_SYSKEYDOWN:
     {
-        // Alt+Up/Down handled globally by MsgFilterHookProc (focus-independent)
+        // Alt+Up/Down handled globally by msgFilterHookProc (focus-independent)
         // Alt+E / Alt+D only when ListView has focus
         if (GetKeyState(VK_MENU) & 0x8000) {
             if (wParam == 'E') { pThis->setSelections(true, ListView_GetSelectedCount(hwnd) > 0);  return 0; }
@@ -5683,14 +5683,14 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
         // Install thread-local message filter hook so Alt+Up/Down reach the
         // plugin even when IsDialogMessage would normally consume them.
         if (!_hMsgFilterHook) {
-            _hMsgFilterHook = SetWindowsHookEx(WH_MSGFILTER, MsgFilterHookProc, nullptr, GetCurrentThreadId());
+            _hMsgFilterHook = SetWindowsHookEx(WH_MSGFILTER, msgFilterHookProc, nullptr, GetCurrentThreadId());
         }
 
         // Install thread-local WH_GETMESSAGE hook to serialize FlowTab undo:
         // it flushes a pending toggle before a rapid second Ctrl+Z/Y reaches
         // Scintilla. Enable SC_MOD_CONTAINER so our undo markers notify back.
         if (!_hGetMsgHook) {
-            _hGetMsgHook = SetWindowsHookEx(WH_GETMESSAGE, GetMsgHookProc, nullptr, GetCurrentThreadId());
+            _hGetMsgHook = SetWindowsHookEx(WH_GETMESSAGE, getMsgHookProc, nullptr, GetCurrentThreadId());
         }
 
         // Flow Tabs: text copied or cut from an aligned document and saved copies leave without the padding
@@ -5896,7 +5896,7 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
         // the OS timeout-unhook) while busy in the background.
         if (LOWORD(wParam) != WA_INACTIVE) {
             if (_tandemEnabled && !_hTandemSnapKeyHook) {
-                _hTandemSnapKeyHook = SetWindowsHookEx(WH_KEYBOARD_LL, TandemSnapKeyHookProc, GetModuleHandle(nullptr), 0);
+                _hTandemSnapKeyHook = SetWindowsHookEx(WH_KEYBOARD_LL, tandemSnapKeyHookProc, GetModuleHandle(nullptr), 0);
             }
         }
         else if (_hTandemSnapKeyHook) {
@@ -5906,17 +5906,17 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
 
         if (_keepOnTopDuringBatch) {
             // Force foreground alpha during batch
-            SetWindowTransparency(_hSelf, foregroundTransparency);
+            setWindowTransparency(_hSelf, foregroundTransparency);
             return 0;
         }
 
         if (LOWORD(wParam) == WA_INACTIVE) {
             // The window loses focus
-            SetWindowTransparency(_hSelf, backgroundTransparency); // Use the loaded value
+            setWindowTransparency(_hSelf, backgroundTransparency); // Use the loaded value
         }
         else {
             // The window gains focus
-            SetWindowTransparency(_hSelf, foregroundTransparency); // Use the loaded value
+            setWindowTransparency(_hSelf, foregroundTransparency); // Use the loaded value
         }
         return 0;
     }
@@ -6875,7 +6875,7 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
 
         case IDCANCEL:
         {
-            CloseDebugWindow(); // Close the formula debug window if it is open
+            closeDebugWindow(); // Close the formula debug window if it is open
 
             // Hand the docked strip back before hiding. EndDialog()
             // already hides the dialog, so the later ShowWindow(SW_HIDE)
@@ -6978,7 +6978,7 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
             handleDelimiterPositions(DelimiterOperation::LoadAll);
             if (columnDelimiterData.isValid()) {
                 handleSortStateAndSort(SortDirection::Ascending);
-                UpdateSortButtonSymbols();
+                updateSortButtonSymbols();
             }
             drainMessageQueue();
             return TRUE;
@@ -6989,7 +6989,7 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
             handleDelimiterPositions(DelimiterOperation::LoadAll);
             if (columnDelimiterData.isValid()) {
                 handleSortStateAndSort(SortDirection::Descending);
-                UpdateSortButtonSymbols();
+                updateSortButtonSymbols();
             }
             drainMessageQueue();
             return TRUE;
@@ -7123,7 +7123,7 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
                 useListEnabled || keepListVisible,
                 _replaceListView, _altBypassActive);
 
-            CloseDebugWindow();
+            closeDebugWindow();
             resetCountColumns();
 
             // Files and Docs runs read the delimiters of each document themselves
@@ -7184,7 +7184,7 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
         {
             InputFieldsBypass bypass(useListEnabled, _altBypassActive, useListEnabled || keepListVisible, _replaceListView, _altBypassActive);
 
-            CloseDebugWindow();
+            closeDebugWindow();
             resetCountColumns();
             handleDelimiterPositions(DelimiterOperation::LoadAll);
             handleFindNextButton();
@@ -7195,7 +7195,7 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
         {
             InputFieldsBypass bypass(useListEnabled, _altBypassActive, useListEnabled || keepListVisible, _replaceListView, _altBypassActive);
 
-            CloseDebugWindow();
+            closeDebugWindow();
             resetCountColumns();
             handleDelimiterPositions(DelimiterOperation::LoadAll);
             handleFindPrevButton();
@@ -7206,7 +7206,7 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
         {
             InputFieldsBypass bypass(useListEnabled, _altBypassActive, useListEnabled || keepListVisible, _replaceListView, _altBypassActive);
 
-            CloseDebugWindow();
+            closeDebugWindow();
             resetCountColumns();
             handleDelimiterPositions(DelimiterOperation::LoadAll);
             withFlowTabsLifted([this] { handleReplaceButton(); return true; });
@@ -7217,7 +7217,7 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
         {
             InputFieldsBypass bypass(useListEnabled, _altBypassActive, useListEnabled || keepListVisible, _replaceListView, _altBypassActive);
 
-            CloseDebugWindow();
+            closeDebugWindow();
             resetCountColumns();
             handleDelimiterPositions(DelimiterOperation::LoadAll);
             withFlowTabsLifted([this] { return handleReplaceAllButton(); });
@@ -7236,7 +7236,7 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
                 useListEnabled || keepListVisible,
                 _replaceListView, _altBypassActive);
 
-            CloseDebugWindow();
+            closeDebugWindow();
 
             if (isReplaceAllInDocs)
             {
@@ -7301,10 +7301,10 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
         {
             // Save As: always prompt for file path. The format is decided
             // by the chosen file's extension (.mrl = internal, else Excel).
-            std::wstring filePath = promptSaveListToCsv();
+            std::wstring filePath = promptSaveListToFile();
 
             if (!filePath.empty()) {
-                saveListToCsv(filePath, replaceListData);
+                saveListToFile(filePath, replaceListData);
             }
 
             return TRUE;
@@ -7317,14 +7317,14 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
             // always follows the extension: .mrl = internal escaped + block,
             // .csv (or other) = plain Excel dialect.
             if (!listFilePath.empty()) {
-                saveListToCsv(listFilePath, replaceListData);
+                saveListToFile(listFilePath, replaceListData);
             }
             else {
                 // If no file path is set, prompt the user to select a file path
-                std::wstring filePath = promptSaveListToCsv();
+                std::wstring filePath = promptSaveListToFile();
 
                 if (!filePath.empty()) {
-                    saveListToCsv(filePath, replaceListData);
+                    saveListToFile(filePath, replaceListData);
                 }
             }
             return TRUE;
@@ -7383,7 +7383,7 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
                     showStatusMessage(LM.get(L"status_list_already_open"), MessageStatus::Info);
                 }
                 else {
-                    loadListFromCsvIntoNewTab(filePath);
+                    loadListFromFileIntoNewTab(filePath);
                 }
             }
             return TRUE;
@@ -8241,7 +8241,7 @@ bool MultiReplace::handleReplaceAllButton(RunScope scope, const std::filesystem:
     }
 
     // If debug window is still open after all matches, wait for user to close it
-    WaitForDebugWindowClose();
+    waitForDebugWindowClose();
 
     if (!m_selectionScope.empty() && totalReplaceCount > 0) {
         if (m_selectionScope.size() == 1) {
@@ -8358,7 +8358,7 @@ void MultiReplace::handleReplaceButton() {
 
                 const ReplaceOutcome outcome = replaceOne(replaceListData[i], selection, searchResult, newPos, i, context);
                 if (outcome == ReplaceOutcome::FormulaFailed) {
-                    WaitForDebugWindowClose(true);   // the click ends here
+                    waitForDebugWindowClose(true);   // the click ends here
                     return;
                 }
                 wasReplaced = (outcome == ReplaceOutcome::Replaced);
@@ -8431,7 +8431,7 @@ void MultiReplace::handleReplaceButton() {
 
         const ReplaceOutcome outcome = replaceOne(replaceItem, selection, searchResult, newPos, SIZE_MAX, context);
         if (outcome == ReplaceOutcome::FormulaFailed) {
-            WaitForDebugWindowClose(true);   // the click ends here
+            waitForDebugWindowClose(true);   // the click ends here
             return;
         }
         const bool wasReplaced = (outcome == ReplaceOutcome::Replaced);
@@ -8470,7 +8470,7 @@ void MultiReplace::handleReplaceButton() {
     }
 
     // If debug window is still open after single replace, close it automatically
-    WaitForDebugWindowClose(true);
+    waitForDebugWindowClose(true);
 }
 
 // Tells the engine which replace step follows, so it escapes its output for it
@@ -8976,7 +8976,7 @@ int MultiReplace::showDebugWindow(const std::string& message)
 {
     // The run goes on only where it left the document
     const WaitPoint before = waitPoint();
-    const int response = ShowDebugWindow(message);
+    const int response = runDebugWindow(message);
     if (response == 3 || response == -1 || waitPoint() == before) return response;
     noteRunStop(LM.get(L"status_debug_document_changed"));
     return 3;
@@ -11902,7 +11902,7 @@ void MultiReplace::applyReplaceMarksStroke() {
 void MultiReplace::setMarkReplacements(bool enabled) {
     _markReplacementsEnabled = enabled;
     CFG.writeBool(optSec(L"MarkReplacements"), L"MarkReplacements", enabled);
-    CFG.save(generateConfigFilePaths());   // the plugin menu toggles it also with the panel never opened
+    CFG.save(configFilePath());   // the plugin menu toggles it also with the panel never opened
     applyReplaceMarksDwell(enabled);
     if (enabled) {
         showStatusMessage(LM.get(L"status_mark_replacements_on"), MessageStatus::Info);
@@ -13833,7 +13833,7 @@ bool MultiReplace::restoreOriginalLineOrder(const std::vector<size_t>& originalO
     return true;
 }
 
-void MultiReplace::UpdateSortButtonSymbols() {
+void MultiReplace::updateSortButtonSymbols() {
     HWND hwndAscButton = GetDlgItem(_hSelf, IDC_COLUMN_SORT_ASC_BUTTON);
     HWND hwndDescButton = GetDlgItem(_hSelf, IDC_COLUMN_SORT_DESC_BUTTON);
 
@@ -13939,7 +13939,7 @@ void MultiReplace::endSortState() {
     originalLineOrder.clear();
     currentSortState = SortDirection::Unsorted;
     isSortedColumn = false;
-    UpdateSortButtonSymbols();
+    updateSortButtonSymbols();
 }
 
 void MultiReplace::detectNumericColumns(std::vector<CombinedColumns>& data)
@@ -14814,7 +14814,7 @@ void MultiReplace::resumeCsvView(UINT_PTR buffer) {
     originalLineOrder = std::move(view.sorting.originalLineOrder);
     currentSortState = static_cast<SortDirection>(view.sorting.direction);
     isSortedColumn = view.sorting.tracking;
-    UpdateSortButtonSymbols();
+    updateSortButtonSymbols();
 
     // Edits keep the colors up to date until the column data is read again
     isLoggingEnabled = isColumnHighlighted && IsDlgButtonChecked(_hSelf, IDC_COLUMN_MODE_RADIO) == BST_CHECKED;
@@ -15616,7 +15616,7 @@ void MultiReplace::forceWrapRecalculation() {
 
 #pragma region FileOperations
 
-std::wstring MultiReplace::promptSaveListToCsv(const TabState* tabHint) {
+std::wstring MultiReplace::promptSaveListToFile(const TabState* tabHint) {
     std::wstring mrlDescription = LM.get(L"filetype_mrl");        // "MultiReplace List (*.mrl)"
     std::wstring csvExcelDescription = LM.get(L"filetype_csv_excel");  // "CSV (Excel) (*.csv)"
 
@@ -15882,7 +15882,7 @@ bool MultiReplace::saveTabToFile(const std::wstring& filePath, const std::vector
     return AtomicFile::write(std::filesystem::path(filePath), content.str());
 }
 
-bool MultiReplace::saveListToCsv(const std::wstring& filePath, const std::vector<ReplaceItemData>& list) {
+bool MultiReplace::saveListToFile(const std::wstring& filePath, const std::vector<ReplaceItemData>& list) {
     const FileFormat fmt = resolveFormat(filePath);
     const bool active = (_activeTabIndex >= 0 && _activeTabIndex < static_cast<int>(_tabs.size()));
 
@@ -15971,7 +15971,7 @@ void MultiReplace::saveAllTabs()
         // Untitled / AutoCache: prompt the user per tab, exactly like
         // Notepad++ does. Cancelling the dialog skips this tab.
         if (targetPath.empty()) {
-            targetPath = promptSaveListToCsv(&tab);
+            targetPath = promptSaveListToFile(&tab);
             if (targetPath.empty()) {
                 ++skippedCount;
                 continue;
@@ -16065,12 +16065,12 @@ int MultiReplace::checkForUnsavedChanges(int tabIndex) {
     // destructive action (close/clear/load) aborts without data loss.
     if (isActive) {
         if (!listFilePath.empty()) {
-            if (!saveListToCsv(listFilePath, replaceListData)) return IDCANCEL;
+            if (!saveListToFile(listFilePath, replaceListData)) return IDCANCEL;
             return IDYES;
         }
-        std::wstring filePath = promptSaveListToCsv();
+        std::wstring filePath = promptSaveListToFile();
         if (filePath.empty()) return IDCANCEL;
-        if (!saveListToCsv(filePath, replaceListData)) return IDCANCEL;
+        if (!saveListToFile(filePath, replaceListData)) return IDCANCEL;
         return IDYES;
     }
 
@@ -16078,9 +16078,9 @@ int MultiReplace::checkForUnsavedChanges(int tabIndex) {
     // in the right tab's context and the save lands there.
     if (tab->filePath.empty()) {
         switchToTab(tabIndex);
-        std::wstring filePath = promptSaveListToCsv();
+        std::wstring filePath = promptSaveListToFile();
         if (filePath.empty()) return IDCANCEL;
-        if (!saveListToCsv(filePath, replaceListData)) return IDCANCEL;
+        if (!saveListToFile(filePath, replaceListData)) return IDCANCEL;
         return IDYES;
     }
 
@@ -16099,12 +16099,12 @@ int MultiReplace::checkForUnsavedChanges(int tabIndex) {
     return IDCANCEL;
 }
 
-void MultiReplace::loadListFromCsvSilent(const std::wstring& filePath, std::vector<ReplaceItemData>& list, TabState* tabForSettings, bool raiseLegacyDialog) {
+void MultiReplace::loadListFromFileSilent(const std::wstring& filePath, std::vector<ReplaceItemData>& list, TabState* tabForSettings, bool raiseLegacyDialog) {
     // Open the CSV file
     std::ifstream inFile(std::filesystem::path(filePath), std::ios::binary);
     if (!inFile.is_open()) {
         std::wstring shortenedFilePathW = getShortenedFilePath(filePath, 500);
-        throw CsvLoadException(Encoding::wstringToUtf8(LM.get(L"status_unable_to_open_file", { shortenedFilePathW })));
+        throw ListLoadException(Encoding::wstringToUtf8(LM.get(L"status_unable_to_open_file", { shortenedFilePathW })));
     }
 
     // Read raw bytes
@@ -16168,7 +16168,7 @@ void MultiReplace::loadListFromCsvSilent(const std::wstring& filePath, std::vect
     std::vector<std::vector<std::wstring>> records =
         CsvListFormat::readRecords(csvText, dialect, delimiter);
     if (records.empty()) {
-        throw CsvLoadException(Encoding::wstringToUtf8(LM.get(L"status_invalid_column_count")));
+        throw ListLoadException(Encoding::wstringToUtf8(LM.get(L"status_invalid_column_count")));
     }
 
     const std::vector<std::wstring>& headerCells = records.front();
@@ -16189,7 +16189,7 @@ void MultiReplace::loadListFromCsvSilent(const std::wstring& filePath, std::vect
 
     // Find is required; everything else has a default.
     if (nameBased && !hdr.hasFind) {
-        throw CsvLoadException(Encoding::wstringToUtf8(LM.get(L"status_invalid_column_count")));
+        throw ListLoadException(Encoding::wstringToUtf8(LM.get(L"status_invalid_column_count")));
     }
 
     // Temporary list to hold parsed items
@@ -16208,17 +16208,17 @@ void MultiReplace::loadListFromCsvSilent(const std::wstring& filePath, std::vect
                 // Legacy positional: 8=pre-comment, 9=+Comments, 10=+LastModified.
                 // Column-count guard stays here to keep the localized message.
                 if (columns.size() < 8 || columns.size() > 10) {
-                    throw CsvLoadException(Encoding::wstringToUtf8(LM.get(L"status_invalid_column_count")));
+                    throw ListLoadException(Encoding::wstringToUtf8(LM.get(L"status_invalid_column_count")));
                 }
                 item = ListCodec::rowToItemPositional(columns);
             }
             tempList.push_back(item);
         }
-        catch (const CsvLoadException&) {
+        catch (const ListLoadException&) {
             throw;
         }
         catch (const std::exception&) {
-            throw CsvLoadException(Encoding::wstringToUtf8(LM.get(L"status_invalid_data_in_columns")));
+            throw ListLoadException(Encoding::wstringToUtf8(LM.get(L"status_invalid_data_in_columns")));
         }
     }
 
@@ -16233,7 +16233,7 @@ void MultiReplace::loadListFromCsvSilent(const std::wstring& filePath, std::vect
     list = std::move(tempList);
 }
 
-void MultiReplace::loadListFromCsvIntoNewTab(const std::wstring& filePath)
+void MultiReplace::loadListFromFileIntoNewTab(const std::wstring& filePath)
 {
     // Commit an in-progress list cell edit before we move away, and
     // capture live UI state (column widths, search options, etc.)
@@ -16254,7 +16254,7 @@ void MultiReplace::loadListFromCsvIntoNewTab(const std::wstring& filePath)
 
     std::vector<ReplaceItemData> loaded;
     try {
-        loadListFromCsvSilent(filePath, loaded, tab.get(), /*raiseLegacyDialog=*/true);
+        loadListFromFileSilent(filePath, loaded, tab.get(), /*raiseLegacyDialog=*/true);
     }
     catch (const LegacyMrlCsvException&) {
         // Old MultiReplace list opened via the .csv (Excel) path. Guide the
@@ -16271,7 +16271,7 @@ void MultiReplace::loadListFromCsvIntoNewTab(const std::wstring& filePath)
         TaskDialogIndirect(&tdc, nullptr, nullptr, nullptr);
         return;
     }
-    catch (const CsvLoadException& ex) {
+    catch (const ListLoadException& ex) {
         showStatusMessage(Encoding::utf8ToWString(ex.what()), MessageStatus::Error);
         return;
     }

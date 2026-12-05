@@ -580,7 +580,7 @@ void MultiReplace::loadTabsFromConfig()
         }
 
         try {
-            loadListFromCsvSilent(tab->snapshotPath, tab->data);
+            loadListFromFileSilent(tab->snapshotPath, tab->data);
 
             // Baseline hash, in priority order:
             //   1. Persisted BaselineHash from the INI (set at shutdown).
@@ -612,10 +612,10 @@ void MultiReplace::loadTabsFromConfig()
                     [&](std::vector<ReplaceItemData>& fileData) {
                         if (tab->filePath.empty()) return false;
                         try {
-                            loadListFromCsvSilent(tab->filePath, fileData, nullptr);
+                            loadListFromFileSilent(tab->filePath, fileData, nullptr);
                             return true;
                         }
-                        catch (const CsvLoadException&) {
+                        catch (const ListLoadException&) {
                             return false;   // left to the file check at startup
                         }
                     });
@@ -623,11 +623,11 @@ void MultiReplace::loadTabsFromConfig()
             if (!haveBaseline && !tab->filePath.empty()) {
                 try {
                     std::vector<ReplaceItemData> fileData;
-                    loadListFromCsvSilent(tab->filePath, fileData, nullptr);
+                    loadListFromFileSilent(tab->filePath, fileData, nullptr);
                     tab->originalHash = ListHash::baselineOf(fileData);
                     haveBaseline = true;
                 }
-                catch (const CsvLoadException&) {
+                catch (const ListLoadException&) {
                     // File gone / unreadable: drop the reference so
                     // we don't keep prompting about it. Matches the
                     // error-path behavior in checkSingleTabForFileChange.
@@ -645,7 +645,7 @@ void MultiReplace::loadTabsFromConfig()
             }
             tab->isDirty = !tab->originalHash.matches(tab->data);
         }
-        catch (const CsvLoadException&) {
+        catch (const ListLoadException&) {
             // Missing or corrupt snapshot - keep tab with empty data.
             tab->data.clear();
             tab->originalHash = ListHash::baselineOf(tab->data);
@@ -679,8 +679,8 @@ void MultiReplace::migrateLegacyList()
     std::error_code ec;
     if (std::filesystem::exists(legacyListPath, ec)) {
         // .ini resolves to the internal (Mr) dialect; bad file: stay blank.
-        try { loadListFromCsvSilent(legacyListPath, replaceListData); }
-        catch (const CsvLoadException&) { replaceListData.clear(); }
+        try { loadListFromFileSilent(legacyListPath, replaceListData); }
+        catch (const ListLoadException&) { replaceListData.clear(); }
     }
 
     // [v5-legacy] The baseline V5 stored for this list, in the hash of that time
@@ -701,13 +701,13 @@ void MultiReplace::migrateLegacyList()
         if (std::filesystem::exists(_tabs[0]->filePath, fec)) {
             try {
                 std::vector<ReplaceItemData> fileData;
-                loadListFromCsvSilent(_tabs[0]->filePath, fileData);
+                loadListFromFileSilent(_tabs[0]->filePath, fileData);
                 if (_tabs[0]->data.empty())
                     _tabs[0]->data = fileData;
                 _tabs[0]->originalHash = ListHash::baselineOf(fileData);
                 _tabs[0]->isDirty = !_tabs[0]->originalHash.matches(_tabs[0]->data);
             }
-            catch (const CsvLoadException&) {}
+            catch (const ListLoadException&) {}
         }
     }
 
@@ -746,7 +746,7 @@ void MultiReplace::checkSingleTabForFileChange(int tabIndex)
 
     try {
         std::vector<ReplaceItemData> tempListFromFile;
-        loadListFromCsvSilent(tab.filePath, tempListFromFile, nullptr);
+        loadListFromFileSilent(tab.filePath, tempListFromFile, nullptr);
 
         if (!tab.originalHash.matches(tempListFromFile)) {
             std::wstring shortenedFilePath = getShortenedFilePath(tab.filePath, 500);
@@ -765,7 +765,7 @@ void MultiReplace::checkSingleTabForFileChange(int tabIndex)
             }
         }
     }
-    catch (const CsvLoadException&) {
+    catch (const ListLoadException&) {
         // File no longer accessible - silently clear reference, keep tab data.
         tab.filePath.clear();
         tab.originalHash = ListHash::baselineOf(tab.data);

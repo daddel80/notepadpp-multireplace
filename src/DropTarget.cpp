@@ -62,7 +62,7 @@ HRESULT DropTarget::Drop(IDataObject* pDataObj, DWORD grfKeyState, POINTL pt, DW
                 for (UINT i = 0; i < numFiles; ++i) {
                     wchar_t filePath[MAX_PATH];
                     DragQueryFile(hDrop, i, filePath, MAX_PATH);
-                    _parent->loadListFromCsvIntoNewTab(filePath);
+                    _parent->loadListFromFileIntoNewTab(filePath);
                 }
                 GlobalUnlock(stgMedium.hGlobal);
             }

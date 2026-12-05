@@ -292,7 +292,7 @@ intptr_t CALLBACK MultiReplaceConfigDialog::run_dlgProc(UINT message, WPARAM wPa
 
         // Load custom scale
         {
-            const auto iniPath = MultiReplace::generateConfigFilePaths();
+            const auto iniPath = MultiReplace::configFilePath();
             ConfigManager::instance().load(iniPath);
             std::wstring sScale = ConfigManager::instance().readString(L"Window", L"ScaleFactor", L"1.0");
             try { _userScaleFactor = std::stod(sScale); }
@@ -1114,7 +1114,7 @@ void MultiReplaceConfigDialog::applyConfigToSettings()
 {
     ::ShowWindow(_hSelf, SW_HIDE);
 
-    const std::wstring iniFilePath = MultiReplace::generateConfigFilePaths();
+    const std::wstring iniFilePath = MultiReplace::configFilePath();
 
     // Sync or reload to get latest state
     if (MultiReplace::instance && ::IsWindow(MultiReplace::instance->getDialogHandle())) {
@@ -1212,7 +1212,7 @@ void MultiReplaceConfigDialog::applyConfigToSettings()
 
 void MultiReplaceConfigDialog::resetToDefaults()
 {
-    const std::wstring iniFilePath = MultiReplace::generateConfigFilePaths();
+    const std::wstring iniFilePath = MultiReplace::configFilePath();
 
     // Sync or reload to preserve session state
     if (MultiReplace::instance && ::IsWindow(MultiReplace::instance->getDialogHandle())) {

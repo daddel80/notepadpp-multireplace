@@ -105,7 +105,7 @@ void MultiReplace::toggleTandemMode()
         // Persist immediately. Without this, signalShutdown's
         // panel-closed branch would forceReload the INI before saving
         // and clobber the toggle. Mirrors toggleReopenOnStartup.
-        const auto settingsPath = generateConfigFilePaths();
+        const auto settingsPath = configFilePath();
         CFG.save(settingsPath);
         showStatusMessage(LM.get(L"status_tandem_disabled"), MessageStatus::Info);
         return;
@@ -116,7 +116,7 @@ void MultiReplace::toggleTandemMode()
     // session.
     _tandemEnabled = true;
     CFG.writeBool(kTandemIniSection, kTandemIniKeyEnabled, true);
-    const auto settingsPath = generateConfigFilePaths();
+    const auto settingsPath = configFilePath();
     CFG.save(settingsPath);
 
     // Live actions only when the panel and host actually exist.
@@ -327,7 +327,7 @@ bool MultiReplace::tandemLoadEdgeFromIni()
 // Win+Left/Right with the docked panel focused addresses the pair.
 // The key is swallowed before the shell sees it (no snap animation on
 // the panel, no shell snap state), and the pair is snapped by MR.
-LRESULT CALLBACK MultiReplace::TandemSnapKeyHookProc(int code, WPARAM wParam, LPARAM lParam)
+LRESULT CALLBACK MultiReplace::tandemSnapKeyHookProc(int code, WPARAM wParam, LPARAM lParam)
 {
     if (code == HC_ACTION && (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN)) {
         const KBDLLHOOKSTRUCT* k = reinterpret_cast<const KBDLLHOOKSTRUCT*>(lParam);

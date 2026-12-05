@@ -572,7 +572,7 @@ void MultiReplace::addNewTab()
     }
 
     // Column layout inherited via the shared helper (same path used by
-    // loadListFromCsvIntoNewTab). Sort order is not inherited by design.
+    // loadListFromFileIntoNewTab). Sort order is not inherited by design.
     inheritLayoutFromActiveTab(*tab);
 
     tab->originalHash = ListHash::baselineOf(tab->data);
@@ -1091,7 +1091,7 @@ void MultiReplace::onTabSaveAs(int tabIndex)
         ? replaceListData
         : _tabs[tabIndex]->data;
 
-    std::wstring chosen = promptSaveListToCsv(_tabs[tabIndex].get());
+    std::wstring chosen = promptSaveListToFile(_tabs[tabIndex].get());
     if (chosen.empty()) return;
 
     if (!saveTabToFile(chosen, listToSave, *_tabs[tabIndex])) {
@@ -1157,7 +1157,7 @@ void MultiReplace::onTabSaveACopy(int tabIndex)
         ? replaceListData
         : _tabs[tabIndex]->data;
 
-    std::wstring chosen = promptSaveListToCsv(_tabs[tabIndex].get());
+    std::wstring chosen = promptSaveListToFile(_tabs[tabIndex].get());
     if (chosen.empty()) return;
 
     if (!saveTabToFile(chosen, listToSave, *_tabs[tabIndex])) {
@@ -1197,9 +1197,9 @@ void MultiReplace::onTabReload(int tabIndex)
     // Read the saved file. On failure, leave the list untouched.
     std::vector<ReplaceItemData> fileList;
     try {
-        loadListFromCsvSilent(tab.filePath, fileList, nullptr);
+        loadListFromFileSilent(tab.filePath, fileList, nullptr);
     }
-    catch (const CsvLoadException& ex) {
+    catch (const ListLoadException& ex) {
         showStatusMessage(Encoding::utf8ToWString(ex.what()), MessageStatus::Error);
         return;
     }

@@ -44,7 +44,7 @@ namespace MultiReplaceEngine {
         virtual std::string escapeForRegex(const std::string& input) = 0;
 
         // Show the debug window with the engine's variable dump.
-        // Return values mirror the existing ShowDebugWindow contract:
+        // Return values mirror the existing runDebugWindow contract:
         //    3 -> "Stop", or the document changed while the window waited
         //   -1 -> window closed
         //  any other -> continue

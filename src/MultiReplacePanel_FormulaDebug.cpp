@@ -44,7 +44,7 @@ static void releasePanel()
     blockedPanel = nullptr;
 }
 
-int MultiReplace::ShowDebugWindow(const std::string& message) {
+int MultiReplace::runDebugWindow(const std::string& message) {
     debugWindowResponse = -1;
 
     // Convert the message from UTF-8 to UTF-16 (dynamic size)
@@ -59,7 +59,7 @@ int MultiReplace::ShowDebugWindow(const std::string& message) {
     if (!isClassRegistered) {
         WNDCLASS wc = {};
 
-        wc.lpfnWndProc = DebugWindowProc;
+        wc.lpfnWndProc = debugWindowProc;
         wc.hInstance = hInstance;
         wc.lpszClassName = L"DebugWindowClass";
         wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
@@ -325,7 +325,7 @@ int MultiReplace::waitForDebugResponse(HWND hwnd) {
     return debugWindowResponse;
 }
 
-LRESULT CALLBACK MultiReplace::DebugWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+LRESULT CALLBACK MultiReplace::debugWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     static HWND hListView;
     static HWND hNextButton;
     static HWND hStopButton;
@@ -606,7 +606,7 @@ LRESULT CALLBACK MultiReplace::DebugWindowProc(HWND hwnd, UINT msg, WPARAM wPara
             hDebugListView = nullptr;
         }
         else if (LOWORD(wParam) == 4) {  // Copy button was pressed
-            CopyListViewToClipboard(hListView);
+            copyListViewToClipboard(hListView);
         }
         else if (LOWORD(wParam) == 5) {  // Run to End: silence dialog for the rest of this run
             // The engines read the flag through isDebugRunSilenced(), also over
@@ -635,7 +635,7 @@ LRESULT CALLBACK MultiReplace::DebugWindowProc(HWND hwnd, UINT msg, WPARAM wPara
     case WM_CLOSE:
         // Only set debugWindowResponse to -1 if not already set by a button
         if (debugWindowResponse == -1) {
-            // Closed by X, Alt+F4, or CloseDebugWindow()
+            // Closed by X, Alt+F4, or closeDebugWindow()
             debugWindowResponse = -1;
         }
 
@@ -664,7 +664,7 @@ LRESULT CALLBACK MultiReplace::DebugWindowProc(HWND hwnd, UINT msg, WPARAM wPara
     return 0;
 }
 
-void MultiReplace::CopyListViewToClipboard(HWND hListView) {
+void MultiReplace::copyListViewToClipboard(HWND hListView) {
     const int itemCount = ListView_GetItemCount(hListView);
     if (itemCount <= 0) {
         return;
@@ -722,9 +722,9 @@ void MultiReplace::CopyListViewToClipboard(HWND hListView) {
     }
 }
 
-void MultiReplace::CloseDebugWindow()
+void MultiReplace::closeDebugWindow()
 {
-    // Triggers the WM_CLOSE message for the debug window, handled in DebugWindowProc
+    // Triggers the WM_CLOSE message for the debug window, handled in debugWindowProc
     if (!IsWindow(hDebugWnd)) {
         return;
     }
@@ -740,7 +740,7 @@ void MultiReplace::CloseDebugWindow()
     SendMessage(hDebugWnd, WM_CLOSE, 0, 0);  // synchronous -> window really gone
 }
 
-void MultiReplace::SetDebugComplete()
+void MultiReplace::setDebugComplete()
 {
     if (!IsWindow(hDebugWnd)) {
         return;
@@ -775,7 +775,7 @@ void MultiReplace::SetDebugComplete()
     }
 }
 
-void MultiReplace::WaitForDebugWindowClose(bool autoClose)
+void MultiReplace::waitForDebugWindowClose(bool autoClose)
 {
     if (!IsWindow(hDebugWnd)) {
         return;
@@ -783,11 +783,11 @@ void MultiReplace::WaitForDebugWindowClose(bool autoClose)
 
     // For single actions: close window immediately without waiting
     if (autoClose) {
-        CloseDebugWindow();
+        closeDebugWindow();
         return;
     }
 
-    SetDebugComplete();
+    setDebugComplete();
 
     // Wait for user to close the window
     MSG msg = {};

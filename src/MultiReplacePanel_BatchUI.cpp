@@ -25,10 +25,10 @@ void MultiReplace::setBatchWindowState(HWND hDlg, bool inProgress) {
 
     if (inProgress) {
         SetWindowPos(hDlg, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
-        SetWindowTransparency(hDlg, foregroundTransparency);
+        setWindowTransparency(hDlg, foregroundTransparency);
     }
     else {
         const bool isActive = (GetActiveWindow() == hDlg);
-        SetWindowTransparency(hDlg, isActive ? foregroundTransparency : backgroundTransparency);
+        setWindowTransparency(hDlg, isActive ? foregroundTransparency : backgroundTransparency);
     }
 }

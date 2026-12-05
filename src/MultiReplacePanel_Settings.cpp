@@ -44,7 +44,7 @@ namespace {
     }
 }
 
-std::wstring MultiReplace::generateConfigFilePaths() {
+std::wstring MultiReplace::configFilePath() {
     wchar_t configDir[MAX_PATH] = {};
     ::SendMessage(nppData._nppHandle, NPPM_GETPLUGINSCONFIGDIR, MAX_PATH, reinterpret_cast<LPARAM>(configDir));
     configDir[MAX_PATH - 1] = '\0'; // Ensure null-termination
@@ -57,7 +57,7 @@ void MultiReplace::saveSettings() {
         return;
     }
 
-    const auto settingsPath = generateConfigFilePaths();
+    const auto settingsPath = configFilePath();
 
     try {
         syncUIToCache();
@@ -544,7 +544,7 @@ void MultiReplace::loadUIConfigFromIni()
     }
 
     if (_hSelf)
-        SetWindowTransparency(_hSelf, foregroundTransparency);
+        setWindowTransparency(_hSelf, foregroundTransparency);
 }
 
 const wchar_t* MultiReplace::optSec(const std::wstring& key)
@@ -719,7 +719,7 @@ void MultiReplace::migrateOptionsLayout()
 
 void MultiReplace::loadConfigOnce()
 {
-    const auto settingsPath = generateConfigFilePaths();
+    const auto settingsPath = configFilePath();
     CFG.load(settingsPath);
 
     // One-shot: migrate legacy INI keys that predate the current
@@ -933,7 +933,7 @@ void MultiReplace::applyConfigSettingsOnly()
     // Transparency
     foregroundTransparency = readTransparency(L"ForegroundTransparency", DEFAULT_FOREGROUND_TRANSPARENCY);
     backgroundTransparency = readTransparency(L"BackgroundTransparency", DEFAULT_BACKGROUND_TRANSPARENCY);
-    if (_hSelf) SetWindowTransparency(_hSelf, foregroundTransparency);
+    if (_hSelf) setWindowTransparency(_hSelf, foregroundTransparency);
 
     updateUseListState(false);
 
@@ -969,7 +969,7 @@ void MultiReplace::signalShutdown() {
         CFG.writeBool(kGeneralIniSection, kGeneralIniKeyPanelWasVisible, true);
     }
     else {
-        const auto settingsPath = generateConfigFilePaths();
+        const auto settingsPath = configFilePath();
         CFG.forceReload(settingsPath);
         // forceReload pulls the on-disk INI back into the cache, which
         // also revives dead legacy entries. Once the workspace is on the
@@ -1009,6 +1009,6 @@ void MultiReplace::toggleReopenOnStartup() {
     const bool newValue = !isReopenOnStartupEnabled();
     CFG.writeBool(kGeneralIniSection, kGeneralIniKeyReopenOnStartup, newValue);
 
-    const auto settingsPath = generateConfigFilePaths();
+    const auto settingsPath = configFilePath();
     CFG.save(settingsPath);
 }
