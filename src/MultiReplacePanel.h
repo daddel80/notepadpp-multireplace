@@ -967,6 +967,8 @@ private:
     COLORREF _statusMessageColor = LMODE_INFO; // Holds the actual color to be drawn. Initialized for light mode.
     COLORREF _linkColor = 0;     // (?) and (L)/(E) markers, Notepad++'s link color
     COLORREF _disabledColor = 0; // owner-drawn controls while disabled
+    struct RowColors { COLORREF text = 0, back = 0, dimmed = 0; };
+    RowColors _disabledRow;      // the disabled entry being drawn: its row's colors and its dimmed text
     MessageStatus _lastMessageStatus = MessageStatus::Info; // Holds the TYPE of the last message.
     HWND _hHeaderTooltip;        // Handle to the tooltip for the ListView header
     HWND _hUseListButtonTooltip; // Handle to the tooltip for the Use List Button
@@ -1377,6 +1379,7 @@ private:
     int  calcDynamicColWidth(const ResizableColWidths& widths);
     void updateListViewAndColumns();
     void updateListViewItem(size_t index);
+    COLORREF dimmedListTextColor(int percent) const;   // the list's text color, percent of the way to its background
     void updateListViewTooltips();
     void updateHeaderSelection();
     void updateHeaderSortDirection();

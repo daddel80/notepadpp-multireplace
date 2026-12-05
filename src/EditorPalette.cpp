@@ -122,4 +122,33 @@ namespace EditorPalette {
         }
         return theme.background;
     }
+
+    Color dimmed(Color text, Color background)
+    {
+        text &= 0xFFFFFF;
+        background &= 0xFFFFFF;
+        const double wanted = std::max(DIMMED_CONTRAST, std::pow(contrast(text, background), DIMMED_SHARE));
+        Color result = text;
+        for (int step = 1; step <= STEPS; ++step) {
+            const Color candidate = blend(background, text, step * 255 / STEPS);
+            if (contrast(candidate, background) < wanted) break;
+            result = candidate;
+        }
+        return result;
+    }
+
+    Color band(Color background, Color text)
+    {
+        background &= 0xFFFFFF;
+        text &= 0xFFFFFF;
+        const double wanted = std::min(FILL_CONTRAST, contrast(text, background));
+        Color result = background;
+        for (int step = 1; step <= STEPS; ++step) {
+            const Color candidate = blend(text, background, step * 255 / STEPS);
+            if (contrast(text, candidate) < wanted) break;
+            result = candidate;
+            if (contrast(candidate, background) >= BAND_CONTRAST) break;
+        }
+        return result;
+    }
 }

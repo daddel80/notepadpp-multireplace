@@ -29,6 +29,9 @@ namespace EditorPalette {
     constexpr double MARK_CONTRAST = 3.0;        // dots, frames and colored labels against their background
     constexpr double TEXT_CONTRAST = 4.5;        // text on a background MR paints itself
     constexpr double FILL_CONTRAST = 3.0;        // the theme's text over a fill MR lays under it, at most the theme's own
+    constexpr double DIMMED_SHARE = 0.65;        // dimmed text keeps this share of the text's contrast, logarithmic
+    constexpr double DIMMED_CONTRAST = 3.0;      // dimmed text against its background, at least
+    constexpr double BAND_CONTRAST = 1.4;        // a band behind selected rows against the list
 
     // What a view paints behind the text; dark when white stands out more than black
     struct Theme {
@@ -52,4 +55,10 @@ namespace EditorPalette {
     // For fills that share one alpha: the fill moved towards the background until the text over it drawn at alpha
     // keeps FILL_CONTRAST, which looks as the fill at fillAlpha does
     Color fillColor(Color fill, int alpha, const Theme& theme);
+    // Text of an inactive entry: on the way to the background as far as it keeps DIMMED_SHARE of the text's
+    // contrast and DIMMED_CONTRAST; light and dark themes look equally dimmed, not dimmed by equal percentages
+    Color dimmed(Color text, Color background);
+    // A band behind selected rows: from the background towards the text until it stands BAND_CONTRAST off the
+    // background, no further than the text keeps FILL_CONTRAST, or the theme's own contrast where that is lower
+    Color band(Color background, Color text);
 }

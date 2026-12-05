@@ -27,6 +27,9 @@
 //   E. the default themes of Notepad++ keep their look: marks, frames, fills, column colors, Result Dock
 //   F. every shipped theme with the colors MR uses: marks, frames, column text and labels keep their
 //      contrast, and a fill whose alpha is lowered still stands out (CIELAB difference of at least 5)
+//   G. dimmed: the last step towards the background that keeps DIMMED_SHARE of the text's contrast and
+//      DIMMED_CONTRAST; band: the first step towards the text that stands BAND_CONTRAST off the background,
+//      never below the text's FILL_CONTRAST; both on the ramp, random colors and every shipped theme
 // Build (from src/tests):
 //   g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I.. -o editor_palette_qa editor_palette_qa.cpp ../EditorPalette.cpp
 //   cl /std:c++17 /EHsc /I.. editor_palette_qa.cpp ..\EditorPalette.cpp /Fe:editor_palette_qa.exe
@@ -215,6 +218,42 @@ static void checkReadable(const std::string& where, Color text, Color background
     check(where + " readable " + hex(text) + " on " + hex(background), contrast(r, background) >= minimum);
     if (contrast(text, background) >= minimum) check(where + " readable " + hex(text) + ": kept when readable", r == text);
 }
+// The step dimmed and band take on the way from one color to another
+static Color stepTowards(Color from, Color to, int step) { return blend(to, from, step * 255 / 64); }
+static void checkDimmed(const std::string& where, Color text, Color background)
+{
+    const Color d = dimmed(text, background);
+    const std::string name = where + " dimmed " + hex(text) + " on " + hex(background);
+    const double wanted = std::max(DIMMED_CONTRAST, std::pow(contrast(text, background), DIMMED_SHARE));
+    int at = -1;
+    for (int step = 0; step <= 64 && at < 0; ++step) if (stepTowards(text, background, step) == d) at = step;
+    check(name + ": on the way to the background", at >= 0);
+    if (at < 0) return;
+    check(name + ": keeps its share of the contrast", at == 0 || contrast(d, background) >= wanted);
+    for (int step = 1; step < at; ++step)
+        check(name + ": every step before keeps it", contrast(stepTowards(text, background, step), background) >= wanted);
+    int next = at + 1;   // the next step that changes the color
+    while (next <= 64 && stepTowards(text, background, next) == d) ++next;
+    if (next <= 64) check(name + ": the next step loses it", contrast(stepTowards(text, background, next), background) < wanted);
+}
+static void checkBand(const std::string& where, Color background, Color text)
+{
+    const Color b = band(background, text);
+    const std::string name = where + " band " + hex(background) + " under " + hex(text);
+    const double wanted = std::min(FILL_CONTRAST, contrast(text, background));
+    int at = -1;
+    for (int step = 0; step <= 64 && at < 0; ++step) if (stepTowards(background, text, step) == b) at = step;
+    check(name + ": on the way to the text", at >= 0);
+    if (at < 0) return;
+    check(name + ": the text keeps its contrast", at == 0 || contrast(text, b) >= wanted);
+    for (int step = 1; step < at; ++step)
+        check(name + ": the first step that stands out", contrast(stepTowards(background, text, step), background) < BAND_CONTRAST);
+    int next = at + 1;   // the next step that changes the color
+    while (next <= 64 && stepTowards(background, text, next) == b) ++next;
+    if (contrast(b, background) < BAND_CONTRAST && next <= 64)
+        check(name + ": stops only at the text's limit", contrast(text, stepTowards(background, text, next)) < wanted);
+}
+
 static double g_mostLookDifference = 0;   // fillColor against fillAlpha, CIELAB, on the ramp and the shipped themes
 static Color checkFillColor(const std::string& where, Color fill, int alpha, const Theme& theme, bool sameLook = true)
 {
@@ -368,6 +407,41 @@ int main(int argc, char** argv)
         std::printf("%-20s %s  text %5.2f:1  marks %s  frame %s  fills lowered %3d of %zu%s\n", s.name, t.dark ? "dark " : "light",
             contrast(t.text, t.background), hex(visible(MARKS[d], t)).c_str(), hex(visible(FRAME[d], t)).c_str(), lowered, fills.size(),
             lowered ? (", least difference " + std::to_string(leastSeen).substr(0, 4)).c_str() : "");
+    }
+
+    // G. dimmed text and the selection band
+    for (int v = 0; v < 256; ++v) {
+        const Color grey = static_cast<Color>(v * 0x010101);
+        for (const Color text : { 0x000000u, 0xFFFFFFu, 0x808080u }) {
+            checkDimmed("G: ramp", text, grey);
+            checkBand("G: ramp", grey, text);
+        }
+    }
+    for (int i = 0; i < cases / 4; ++i) {
+        const Color text = randomColor(), background = randomColor();
+        checkDimmed("G: random", text, background);
+        checkBand("G: random", background, text);
+        if (fails > 40) break;
+    }
+    for (const ShippedTheme& s : THEMES) {
+        const std::string name = std::string("G: ") + s.name;
+        checkDimmed(name, s.text, s.background);
+        checkBand(name, s.background, s.text);
+        const Color b = band(s.background, s.text);
+        checkDimmed(name + " selected", s.text, b);
+        const Color d = dimmed(s.text, s.background), ds = dimmed(s.text, b);
+        std::printf("%-20s dimmed %s %4.2f off the text, %4.2f to the list  band %s %4.2f, text %5.2f, dimmed %4.2f\n", s.name,
+            hex(d).c_str(), contrast(d, s.text), contrast(d, s.background), hex(b).c_str(), contrast(b, s.background),
+            contrast(s.text, b), contrast(ds, b));
+    }
+    {
+        const ShippedTheme l = shipped("stylers.model");
+        const ShippedTheme d = shipped("DarkModeDefault");
+        const Color dl = dimmed(l.text, l.background), dd = dimmed(d.text, d.background);
+        check("G: light default: dimmed about a third of the way, " + hex(dl), dl >= 0x505050 && dl <= 0x565656);
+        check("G: dark default: dimmed about two fifths of the way, " + hex(dd),
+            (dd & 0xFF) >= 0x92 && (dd & 0xFF) <= 0xA0 && contrast(dd, d.background) >= 3.6);
+        check("G: dark default: the band reaches its contrast", contrast(band(d.background, d.text), d.background) >= BAND_CONTRAST);
     }
 
     std::printf("fillColor against fillAlpha: at most %.2f apart (CIELAB)\n", g_mostLookDifference);

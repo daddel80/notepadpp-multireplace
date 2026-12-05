@@ -3410,6 +3410,11 @@ void MultiReplace::updateListViewItem(size_t index) {
     ListView_RedrawItems(_replaceListView, static_cast<int>(index), static_cast<int>(index));
 }
 
+COLORREF MultiReplace::dimmedListTextColor(int percent) const {
+    const int keep = 100 - std::clamp(percent, 0, 100);
+    return EditorPalette::blend(ListView_GetTextColor(_replaceListView), ListView_GetBkColor(_replaceListView), keep * 255 / 100);
+}
+
 std::wstring MultiReplace::getCurrentTimestamp() {
     SYSTEMTIME st;
     GetLocalTime(&st);
@@ -6202,7 +6207,7 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
             }
         }
 
-        // --- Dirty-flag indicator: subtle stripe at left edge of modified rows ---
+        // --- List rows: selection band, dimmed list, disabled entries, stripe at the left edge of modified rows ---
         if (pnmh->hwndFrom == _replaceListView && pnmh->code == NM_CUSTOMDRAW) {
             LPNMLVCUSTOMDRAW lvcd = reinterpret_cast<LPNMLVCUSTOMDRAW>(lParam);
             switch (lvcd->nmcd.dwDrawStage) {
@@ -6212,6 +6217,24 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
             case CDDS_ITEMPREPAINT:
             {
                 int idx = static_cast<int>(lvcd->nmcd.dwItemSpec);
+                const bool validIdx = idx >= 0 && idx < static_cast<int>(replaceListData.size());
+                const COLORREF listText = ListView_GetTextColor(_replaceListView);
+                COLORREF rowBack = ListView_GetBkColor(_replaceListView);
+                LRESULT result = CDRF_DODEFAULT;
+
+                // Without the focus, Notepad++'s dark mode fills selected rows nearly in the list's color: lay a band over it
+                if (validIdx && GetFocus() != _replaceListView
+                    && ListView_GetItemState(_replaceListView, idx, LVIS_SELECTED) == LVIS_SELECTED
+                    && NppStyleKit::ThemeUtils::isDarkMode(nppData._nppHandle)) {
+                    rowBack = EditorPalette::band(rowBack, listText);
+                    HBRUSH hBand = CreateSolidBrush(rowBack);
+                    FillRect(lvcd->nmcd.hdc, &lvcd->nmcd.rc, hBand);
+                    DeleteObject(hBand);
+                    DrawFocusRect(lvcd->nmcd.hdc, &lvcd->nmcd.rc);
+                    lvcd->clrText = listText;
+                    lvcd->clrTextBk = rowBack;
+                    result = CDRF_NEWFONT;
+                }
 
                 // Visual dimming: Library Mode inactive permanently dims;
                 // Ctrl+Shift bypass flips the dim state (active list dims,
@@ -6224,31 +6247,29 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
                     dimList = true;
                 }
                 if (dimList) {
-                    COLORREF textClr = ListView_GetTextColor(_replaceListView);
-                    COLORREF bgClr = ListView_GetBkColor(_replaceListView);
-                    // Blend text toward background using listDimIntensity
-                    // (0..100 from INI [Options] DimIntensity). 0 = no dim,
-                    // 100 = text fully blended into background.
-                    int i = listDimIntensity;
-                    if (i < 0)   i = 0;
-                    if (i > 100) i = 100;
-                    const int tw = 100 - i;  // text weight
-                    const int bw = i;        // background weight
-                    lvcd->clrText = RGB(
-                        (GetRValue(textClr) * tw + GetRValue(bgClr) * bw) / 100,
-                        (GetGValue(textClr) * tw + GetGValue(bgClr) * bw) / 100,
-                        (GetBValue(textClr) * tw + GetBValue(bgClr) * bw) / 100);
-                    lvcd->clrTextBk = bgClr;
+                    lvcd->clrText = dimmedListTextColor(listDimIntensity);
+                    lvcd->clrTextBk = rowBack;
                     SetWindowLongPtr(_hSelf, DWLP_MSGRESULT, CDRF_NEWFONT | CDRF_NOTIFYPOSTPAINT);
                     return TRUE;
                 }
 
-                if (idx >= 0 && idx < static_cast<int>(replaceListData.size()) && replaceListData[idx].isDirty) {
-                    SetWindowLongPtr(_hSelf, DWLP_MSGRESULT, CDRF_NOTIFYPOSTPAINT);
+                if (validIdx && replaceListData[idx].isDirty) {
+                    result |= CDRF_NOTIFYPOSTPAINT;
                 }
-                else {
-                    SetWindowLongPtr(_hSelf, DWLP_MSGRESULT, CDRF_DODEFAULT);
+                // Disabled entries are dimmed cell by cell, selected or not; the delete button keeps the row's color
+                if (validIdx && !replaceListData[idx].isEnabled) {
+                    _disabledRow = { lvcd->clrText, lvcd->clrTextBk, EditorPalette::dimmed(listText, rowBack) };
+                    result |= CDRF_NOTIFYSUBITEMDRAW;
                 }
+                SetWindowLongPtr(_hSelf, DWLP_MSGRESULT, result);
+                return TRUE;
+            }
+            case CDDS_ITEMPREPAINT | CDDS_SUBITEM:
+            {
+                const bool deleteButton = lvcd->iSubItem == columnIndices[ColumnID::DELETE_BUTTON];
+                lvcd->clrText = deleteButton ? _disabledRow.text : _disabledRow.dimmed;
+                lvcd->clrTextBk = _disabledRow.back;
+                SetWindowLongPtr(_hSelf, DWLP_MSGRESULT, CDRF_NEWFONT);
                 return TRUE;
             }
             case CDDS_ITEMPOSTPAINT:
@@ -6258,15 +6279,7 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
                     RECT rcItem;
                     ListView_GetItemRect(_replaceListView, idx, &rcItem, LVIR_BOUNDS);
                     RECT rcStripe = { rcItem.left, rcItem.top, rcItem.left + sx(2), rcItem.bottom };
-                    // Muted text color for theme consistency
-                    COLORREF textClr = ListView_GetTextColor(_replaceListView);
-                    COLORREF bgClr = ListView_GetBkColor(_replaceListView);
-                    // Blend: 40% text color + 60% background -> subtle but visible
-                    COLORREF stripe = RGB(
-                        (GetRValue(textClr) * 2 + GetRValue(bgClr) * 3) / 5,
-                        (GetGValue(textClr) * 2 + GetGValue(bgClr) * 3) / 5,
-                        (GetBValue(textClr) * 2 + GetBValue(bgClr) * 3) / 5);
-                    HBRUSH hBrush = CreateSolidBrush(stripe);
+                    HBRUSH hBrush = CreateSolidBrush(dimmedListTextColor(60));
                     FillRect(lvcd->nmcd.hdc, &rcStripe, hBrush);
                     DeleteObject(hBrush);
                 }

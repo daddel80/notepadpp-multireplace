@@ -363,7 +363,7 @@ Right-click on any entry in the list or use the corresponding keyboard shortcuts
 | List/input mode bypass     | Ctrl+Shift + Button Click | Momentarily flips the list-vs-input mode for the clicked action. With an active list, the action uses the input fields (list dims); with a dimmed list (when **Keep list always visible** is enabled), the action uses the list. Release the keys to return. |
 
 ### List Columns
-- **■ / ☐** — Shows whether an entry is enabled (■) or disabled (☐). Click it to switch the selected entries; click the column header to switch all entries.
+- **■ / ☐** — Shows whether an entry is enabled (■) or disabled (☐). Click it to switch the selected entries; click the column header to switch all entries. Disabled entries are shown in dimmed text.
 - **Find** — The text or pattern to search for.
 - **Replace** — The text or pattern to replace with.
 - **Options Columns** — Double-click a cell to switch the option for that entry:
