@@ -241,8 +241,10 @@
     <ClCompile Include="..\src\MultiReplacePanel.cpp" />
     <ClCompile Include="..\src\MultiReplace.cpp" />
     <ClCompile Include="..\src\MultiReplacePanel_BatchUI.cpp" />
+    <ClCompile Include="..\src\MultiReplacePanel_Csv.cpp" />
     <ClCompile Include="..\src\MultiReplacePanel_FlowTabs.cpp" />
     <ClCompile Include="..\src\MultiReplacePanel_FormulaDebug.cpp" />
+    <ClCompile Include="..\src\MultiReplacePanel_List.cpp" />
     <ClCompile Include="..\src\MultiReplacePanel_Settings.cpp" />
     <ClCompile Include="..\src\MultiReplacePanel_TabState.cpp" />
     <ClCompile Include="..\src\MultiReplacePanel_Tandem.cpp" />

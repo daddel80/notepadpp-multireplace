@@ -39,6 +39,16 @@ inline constexpr UINT WM_FLOWTAB_UNDO = WM_APP + 4;
 inline constexpr UINT WM_TANDEM_SNAP = WM_APP + 5;    // LL hook -> snap the pair
 inline constexpr UINT WM_REPLACE_MARKS_STROKE = WM_APP + 6;   // the views have their new DPI: the marks follow it
 
+// The wait cursor while Flow Tabs work through a large document
+class WaitCursor {
+    HCURSOR _previous;
+public:
+    WaitCursor() : _previous(::SetCursor(::LoadCursor(nullptr, IDC_WAIT))) {}
+    ~WaitCursor() { ::SetCursor(_previous); }
+    WaitCursor(const WaitCursor&) = delete;
+    WaitCursor& operator=(const WaitCursor&) = delete;
+};
+
 // The concrete on-disk format a save should produce.
 // Format derived from a path's extension by resolveFormat().
 struct FileFormat {
@@ -52,3 +62,4 @@ struct FileFormat {
 std::wstring lowerExtension(const std::wstring& path);
 std::wstring applyExtensionForFilter(const std::wstring& path, int filterIndex);
 FileFormat resolveFormat(const std::wstring& path);
+int resolveBookmarkMarkerId();
