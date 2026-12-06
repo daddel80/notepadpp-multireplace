@@ -23,9 +23,9 @@
 #include <string>
 
 
-MultiReplace _MultiReplace;
-MultiReplaceConfigDialog _MultiReplaceConfig;
-AboutDialog _AboutDialog;
+MultiReplace g_multiReplace;
+MultiReplaceConfigDialog g_multiReplaceConfig;
+AboutDialog g_aboutDialog;
 
 //INT_PTR CALLBACK DialogProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM lParam);
 
@@ -33,22 +33,22 @@ AboutDialog _AboutDialog;
 //
 // The plugin data that Notepad++ needs
 //
-FuncItem funcItem[nbFunc];
+FuncItem g_funcItem[NB_FUNC];
 
 //
 // The data of Notepad++ that you can use in your plugin commands
 //
-NppData nppData;
-HINSTANCE hInst;
+NppData g_nppData;
+HINSTANCE g_hInst;
 
 //
 // Initialize your plugin data here
 // It will be called while plugin loading   
 void pluginInit(HINSTANCE hModule)
 {
-    _MultiReplace.init((HINSTANCE)hModule, NULL);
-    _MultiReplaceConfig.init((HINSTANCE)hModule, NULL);
-    hInst = (HINSTANCE)hModule;
+    g_multiReplace.init((HINSTANCE)hModule, NULL);
+    g_multiReplaceConfig.init((HINSTANCE)hModule, NULL);
+    g_hInst = (HINSTANCE)hModule;
 }
 
 //
@@ -75,39 +75,39 @@ void commandMenuInit()
     //            ShortcutKey *shortcut,          // optional. Define a shortcut to trigger this command
     //            bool check0nInit                // optional. Make this menu item be checked visually
     //            );
-    setCommand(MenuPos::Open, const_cast<TCHAR*>(LM.getLPCW(L"menu_open")), multiReplace, NULL, false);
+    setCommand(MenuPos::Open, const_cast<TCHAR*>(LM.getLpcw(L"menu_open")), multiReplace, NULL, false);
     setCommand(MenuPos::Separator1, const_cast<TCHAR*>(TEXT("SEPARATOR")), NULL, NULL, false);
-    setCommand(MenuPos::Settings, const_cast<TCHAR*>(LM.getLPCW(L"menu_settings")), multiReplaceConfig, NULL, false);
-    setCommand(MenuPos::Documentation, const_cast<TCHAR*>(LM.getLPCW(L"menu_documentation")), openHelpLink, NULL, false);
+    setCommand(MenuPos::Settings, const_cast<TCHAR*>(LM.getLpcw(L"menu_settings")), multiReplaceConfig, NULL, false);
+    setCommand(MenuPos::Documentation, const_cast<TCHAR*>(LM.getLpcw(L"menu_documentation")), openHelpLink, NULL, false);
     setCommand(MenuPos::Separator2, const_cast<TCHAR*>(TEXT("SEPARATOR")), NULL, NULL, false);
 
     // ResultDock navigation commands (assignable via Settings > Shortcut Mapper > Plugin Commands)
-    setCommand(MenuPos::FocusResults, const_cast<TCHAR*>(LM.getLPCW(L"cmd_focus_results")), focusResultDock, NULL, false);
-    setCommand(MenuPos::NextResult, const_cast<TCHAR*>(LM.getLPCW(L"cmd_next_result")), gotoNextFound, NULL, false);
-    setCommand(MenuPos::PrevResult, const_cast<TCHAR*>(LM.getLPCW(L"cmd_prev_result")), gotoPrevFound, NULL, false);
+    setCommand(MenuPos::FocusResults, const_cast<TCHAR*>(LM.getLpcw(L"cmd_focus_results")), focusResultDock, NULL, false);
+    setCommand(MenuPos::NextResult, const_cast<TCHAR*>(LM.getLpcw(L"cmd_next_result")), gotoNextFound, NULL, false);
+    setCommand(MenuPos::PrevResult, const_cast<TCHAR*>(LM.getLpcw(L"cmd_prev_result")), gotoPrevFound, NULL, false);
     setCommand(MenuPos::Separator3, const_cast<TCHAR*>(TEXT("SEPARATOR")), NULL, NULL, false);
 
     // Mark Replacements and the commands for its marks
-    setCommand(MenuPos::MarkReplacements, const_cast<TCHAR*>(LM.getLPCW(L"cmd_mark_replacements")), toggleMarkReplacements, NULL,
+    setCommand(MenuPos::MarkReplacements, const_cast<TCHAR*>(LM.getLpcw(L"cmd_mark_replacements")), toggleMarkReplacements, NULL,
         MultiReplace::isMarkReplacementsEnabled());
-    setCommand(MenuPos::NextReplacement, const_cast<TCHAR*>(LM.getLPCW(L"cmd_next_replacement")), gotoNextReplacement, NULL, false);
-    setCommand(MenuPos::PrevReplacement, const_cast<TCHAR*>(LM.getLPCW(L"cmd_prev_replacement")), gotoPrevReplacement, NULL, false);
-    setCommand(MenuPos::RevertReplacement, const_cast<TCHAR*>(LM.getLPCW(L"cmd_revert_replacement")), revertReplacement, NULL, false);
-    setCommand(MenuPos::GotoListEntry, const_cast<TCHAR*>(LM.getLPCW(L"cmd_goto_list_entry")), gotoListEntry, NULL, false);
+    setCommand(MenuPos::NextReplacement, const_cast<TCHAR*>(LM.getLpcw(L"cmd_next_replacement")), gotoNextReplacement, NULL, false);
+    setCommand(MenuPos::PrevReplacement, const_cast<TCHAR*>(LM.getLpcw(L"cmd_prev_replacement")), gotoPrevReplacement, NULL, false);
+    setCommand(MenuPos::RevertReplacement, const_cast<TCHAR*>(LM.getLpcw(L"cmd_revert_replacement")), revertReplacement, NULL, false);
+    setCommand(MenuPos::GotoListEntry, const_cast<TCHAR*>(LM.getLpcw(L"cmd_goto_list_entry")), gotoListEntry, NULL, false);
     setCommand(MenuPos::Separator4, const_cast<TCHAR*>(TEXT("SEPARATOR")), NULL, NULL, false);
 
     // Tandem Mode: docks MR to a N++ edge and follows N++ on move/resize.
-    setCommand(MenuPos::TandemMode, const_cast<TCHAR*>(LM.getLPCW(L"menu_tandem_mode")), toggleTandemMode, NULL,
+    setCommand(MenuPos::TandemMode, const_cast<TCHAR*>(LM.getLpcw(L"menu_tandem_mode")), toggleTandemMode, NULL,
         MultiReplace::isTandemPersistedEnabled());
 
     // Reopen-on-Startup: reopens the MR panel on N++ launch if it
     // was open at the last shutdown. Opt-in via this menu entry.
-    setCommand(MenuPos::ReopenOnStartup, const_cast<TCHAR*>(LM.getLPCW(L"menu_reopen_on_startup")),
+    setCommand(MenuPos::ReopenOnStartup, const_cast<TCHAR*>(LM.getLpcw(L"menu_reopen_on_startup")),
         toggleReopenOnStartup, NULL,
         MultiReplace::isReopenOnStartupEnabled());
     setCommand(MenuPos::Separator5, const_cast<TCHAR*>(TEXT("SEPARATOR")), NULL, NULL, false);
 
-    setCommand(MenuPos::About, const_cast<TCHAR*>(LM.getLPCW(L"menu_about")), about, NULL, false);
+    setCommand(MenuPos::About, const_cast<TCHAR*>(LM.getLpcw(L"menu_about")), about, NULL, false);
 }
 
 //
@@ -124,7 +124,7 @@ void commandMenuCleanUp()
 //
 bool setCommand(size_t index, TCHAR* cmdName, PFUNCPLUGINCMD pFunc, ShortcutKey* sk, bool check0nInit)
 {
-    if (index >= nbFunc)
+    if (index >= NB_FUNC)
         return false;
 
     const bool isSeparator = (cmdName && lstrcmpi(cmdName, TEXT("SEPARATOR")) == 0);
@@ -132,13 +132,13 @@ bool setCommand(size_t index, TCHAR* cmdName, PFUNCPLUGINCMD pFunc, ShortcutKey*
         return false;
 
     if (cmdName)
-        lstrcpy(funcItem[index]._itemName, cmdName);
+        lstrcpy(g_funcItem[index]._itemName, cmdName);
     else
-        funcItem[index]._itemName[0] = 0;
+        g_funcItem[index]._itemName[0] = 0;
 
-    funcItem[index]._pFunc = pFunc;
-    funcItem[index]._init2Check = check0nInit;
-    funcItem[index]._pShKey = sk;
+    g_funcItem[index]._pFunc = pFunc;
+    g_funcItem[index]._init2Check = check0nInit;
+    g_funcItem[index]._pShKey = sk;
     return true;
 }
 
@@ -150,16 +150,16 @@ bool setCommand(size_t index, TCHAR* cmdName, PFUNCPLUGINCMD pFunc, ShortcutKey*
 
 void multiReplace()
 {
-    _MultiReplace.setParent(nppData._nppHandle);
-    if (!_MultiReplace.isCreated())
+    g_multiReplace.setParent(g_nppData._nppHandle);
+    if (!g_multiReplace.isCreated())
     {
-        _MultiReplace.create(IDD_REPLACE_DIALOG);
-        _MultiReplace.display();
+        g_multiReplace.create(IDD_REPLACE_DIALOG);
+        g_multiReplace.display();
         return;
     }
     // Toggle: the same command (and its shortcut) opens MR when hidden
     // and closes it when visible.
-    _MultiReplace.display(!_MultiReplace.isVisible());
+    g_multiReplace.display(!g_multiReplace.isVisible());
 }
 
 void openHelpLink()
@@ -169,21 +169,21 @@ void openHelpLink()
 
 void about()
 {
-    _AboutDialog.init(hInst, nppData._nppHandle);
-    _AboutDialog.doDialog();
+    g_aboutDialog.init(g_hInst, g_nppData._nppHandle);
+    g_aboutDialog.doDialog();
 }
 
 void multiReplaceConfig()
 {
     // Ensure correct parent window (Notepad++ main window)
-    _MultiReplaceConfig.init(hInst, nppData._nppHandle);
+    g_multiReplaceConfig.init(g_hInst, g_nppData._nppHandle);
 
-    if (!_MultiReplaceConfig.isCreated())
+    if (!g_multiReplaceConfig.isCreated())
     {
-        _MultiReplaceConfig.create(IDD_MULTIREPLACE_CONFIG);
+        g_multiReplaceConfig.create(IDD_MULTIREPLACE_CONFIG);
     }
 
-    _MultiReplaceConfig.display(true);
+    g_multiReplaceConfig.display(true);
 }
 
 void focusResultDock()
@@ -204,15 +204,15 @@ void gotoPrevFound()
 // Syncs the plugin menu checkmark with the panel's tandem state.
 void syncTandemMenuCheckmark()
 {
-    const int tandemCmdId = funcItem[MenuPos::TandemMode]._cmdID;
-    ::SendMessage(nppData._nppHandle, NPPM_SETMENUITEMCHECK,
+    const int tandemCmdId = g_funcItem[MenuPos::TandemMode]._cmdID;
+    ::SendMessage(g_nppData._nppHandle, NPPM_SETMENUITEMCHECK,
         static_cast<WPARAM>(tandemCmdId),
-        _MultiReplace.isTandemEnabled() ? TRUE : FALSE);
+        g_multiReplace.isTandemEnabled() ? TRUE : FALSE);
 }
 
 void toggleTandemMode()
 {
-    _MultiReplace.toggleTandemMode();
+    g_multiReplace.toggleTandemMode();
     syncTandemMenuCheckmark();
 }
 
@@ -222,8 +222,8 @@ void toggleReopenOnStartup()
 {
     MultiReplace::toggleReopenOnStartup();
 
-    const int cmdId = funcItem[MenuPos::ReopenOnStartup]._cmdID;
-    ::SendMessage(nppData._nppHandle, NPPM_SETMENUITEMCHECK,
+    const int cmdId = g_funcItem[MenuPos::ReopenOnStartup]._cmdID;
+    ::SendMessage(g_nppData._nppHandle, NPPM_SETMENUITEMCHECK,
         static_cast<WPARAM>(cmdId),
         MultiReplace::isReopenOnStartupEnabled() ? TRUE : FALSE);
 }
@@ -232,32 +232,32 @@ void toggleReopenOnStartup()
 // with and without the panel, and syncs the checkmark.
 void toggleMarkReplacements()
 {
-    _MultiReplace.setMarkReplacements(!MultiReplace::isMarkReplacementsEnabled());
+    g_multiReplace.setMarkReplacements(!MultiReplace::isMarkReplacementsEnabled());
 
-    const int cmdId = funcItem[MenuPos::MarkReplacements]._cmdID;
-    ::SendMessage(nppData._nppHandle, NPPM_SETMENUITEMCHECK,
+    const int cmdId = g_funcItem[MenuPos::MarkReplacements]._cmdID;
+    ::SendMessage(g_nppData._nppHandle, NPPM_SETMENUITEMCHECK,
         static_cast<WPARAM>(cmdId),
         MultiReplace::isMarkReplacementsEnabled() ? TRUE : FALSE);
 }
 
 void gotoNextReplacement()
 {
-    _MultiReplace.gotoReplacement(true);
+    g_multiReplace.gotoReplacement(true);
 }
 
 void gotoPrevReplacement()
 {
-    _MultiReplace.gotoReplacement(false);
+    g_multiReplace.gotoReplacement(false);
 }
 
 void revertReplacement()
 {
-    _MultiReplace.revertReplacement();
+    g_multiReplace.revertReplacement();
 }
 
 void gotoListEntry()
 {
-    _MultiReplace.gotoListEntry();
+    g_multiReplace.gotoListEntry();
 }
 
 // The menu positions of the commands the editor's context menu repeats, in MarkCommand order
@@ -266,18 +266,18 @@ static_assert(std::size(MARK_COMMAND_POS) == static_cast<std::size_t>(MarkComman
 
 void syncMarkReplacementsMenu(HMENU menu)
 {
-    const UINT next = static_cast<UINT>(funcItem[MenuPos::NextReplacement]._cmdID);
+    const UINT next = static_cast<UINT>(g_funcItem[MenuPos::NextReplacement]._cmdID);
     if (!menu || ::GetMenuState(menu, next, MF_BYCOMMAND) == static_cast<UINT>(-1)) return;
 
-    const UINT state = MF_BYCOMMAND | (_MultiReplace.hasReplaceMarks() ? MF_ENABLED : MF_GRAYED);
+    const UINT state = MF_BYCOMMAND | (g_multiReplace.hasReplaceMarks() ? MF_ENABLED : MF_GRAYED);
     for (const int index : MARK_COMMAND_POS)
-        ::EnableMenuItem(menu, static_cast<UINT>(funcItem[index]._cmdID), state);
+        ::EnableMenuItem(menu, static_cast<UINT>(g_funcItem[index]._cmdID), state);
 }
 
 std::wstring markCommandText(MarkCommand command)
 {
-    const FuncItem& item = funcItem[MARK_COMMAND_POS[static_cast<int>(command)]];
-    const HMENU menu = reinterpret_cast<HMENU>(::SendMessage(nppData._nppHandle, NPPM_GETMENUHANDLE, NPPPLUGINMENU, 0));
+    const FuncItem& item = g_funcItem[MARK_COMMAND_POS[static_cast<int>(command)]];
+    const HMENU menu = reinterpret_cast<HMENU>(::SendMessage(g_nppData._nppHandle, NPPM_GETMENUHANDLE, NPPPLUGINMENU, 0));
     wchar_t text[nbChar * 2] = {};   // with the shortcut after a tab
     if (menu && ::GetMenuStringW(menu, static_cast<UINT>(item._cmdID), text, static_cast<int>(std::size(text)), MF_BYCOMMAND) > 0)
         return text;
@@ -315,22 +315,22 @@ void refreshPluginMenu()
 
     // Get main menu handle from Notepad++
     HMENU hMainMenu = reinterpret_cast<HMENU>(
-        ::SendMessage(nppData._nppHandle, NPPM_GETMENUHANDLE, 0, 0)
+        ::SendMessage(g_nppData._nppHandle, NPPM_GETMENUHANDLE, 0, 0)
         );
 
     if (!hMainMenu) return;
 
     // Update each menu item using its command ID
     for (const auto& mapping : menuMappings) {
-        if (mapping.index < 0 || mapping.index >= nbFunc) continue;
+        if (mapping.index < 0 || mapping.index >= NB_FUNC) continue;
 
-        int cmdId = funcItem[mapping.index]._cmdID;
+        int cmdId = g_funcItem[mapping.index]._cmdID;
         if (cmdId == 0) continue;  // Command ID not yet assigned
 
         std::wstring newText = LM.get(mapping.langKey);
 
-        // Update the internal funcItem name (for consistency with Notepad++ internals)
-        (void)lstrcpyn(funcItem[mapping.index]._itemName, newText.c_str(), nbChar);
+        // Update the internal g_funcItem name (for consistency with Notepad++ internals)
+        (void)lstrcpyn(g_funcItem[mapping.index]._itemName, newText.c_str(), nbChar);
 
         // Keep the shortcut Notepad++ shows after a tab
         wchar_t current[nbChar * 2] = {};
@@ -350,5 +350,5 @@ void refreshPluginMenu()
     }
 
     // Force the menu bar to redraw to show the changes immediately
-    ::DrawMenuBar(nppData._nppHandle);
+    ::DrawMenuBar(g_nppData._nppHandle);
 }

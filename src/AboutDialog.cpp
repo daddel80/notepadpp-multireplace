@@ -27,22 +27,22 @@
 
 namespace {
     // UI Constants
-    constexpr int kBaseFontSize = 13;
-    constexpr COLORREF kLinkColorLight = RGB(0, 102, 204);
-    constexpr COLORREF kLinkColorDark = RGB(100, 149, 237);
-    constexpr UINT_PTR kNameTimerId = 1;
+    constexpr int BASE_FONT_SIZE = 13;
+    constexpr COLORREF LINK_COLOR_LIGHT = RGB(0, 102, 204);
+    constexpr COLORREF LINK_COLOR_DARK = RGB(100, 149, 237);
+    constexpr UINT_PTR NAME_TIMER_ID = 1;
 
-    constexpr unsigned char kTextKey = 0xA7;
-    const unsigned char eT[] = { 0xC1, 0xC8, 0xD5, 0x87, 0xE6, 0xC3, 0xD5, 0xCE, 0xC6, 0xC9, 0x87, 0xC6, 0xC9, 0xC3, 0x87, 0xED, 0xD2, 0xCB, 0xCE, 0xC6, 0xC9 };
-    const unsigned char eN[] = { 0xE0, 0xC6, 0xC5, 0xD5, 0xCE, 0xC2, 0xCB, 0xC6 };
-    constexpr int kFirstHoldTicks = 34;   // the text in between stands about 1.2 seconds
+    constexpr unsigned char TEXT_KEY = 0xA7;
+    const unsigned char E_T[] = { 0xC1, 0xC8, 0xD5, 0x87, 0xE6, 0xC3, 0xD5, 0xCE, 0xC6, 0xC9, 0x87, 0xC6, 0xC9, 0xC3, 0x87, 0xED, 0xD2, 0xCB, 0xCE, 0xC6, 0xC9 };
+    const unsigned char E_N[] = { 0xE0, 0xC6, 0xC5, 0xD5, 0xCE, 0xC2, 0xCB, 0xC6 };
+    constexpr int FIRST_HOLD_TICKS = 34;   // the text in between stands about 1.2 seconds
 
     template <size_t N>
     std::wstring decodeText(const unsigned char (&encoded)[N])
     {
         std::wstring text;
         for (const unsigned char c : encoded) {
-            text += static_cast<wchar_t>(c ^ kTextKey);
+            text += static_cast<wchar_t>(c ^ TEXT_KEY);
         }
         return text;
     }
@@ -121,7 +121,7 @@ void AboutDialog::doDialog()
     display(true);
 }
 
-LRESULT CALLBACK AboutDialog::WebsiteLinkProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData)
+LRESULT CALLBACK AboutDialog::websiteLinkProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData)
 {
     (void)dwRefData;
 
@@ -132,8 +132,8 @@ LRESULT CALLBACK AboutDialog::WebsiteLinkProc(HWND hwnd, UINT uMsg, WPARAM wPara
         PAINTSTRUCT ps;
         HDC hdc = BeginPaint(hwnd, &ps);
 
-        bool isDark = NppStyleKit::ThemeUtils::isDarkMode(nppData._nppHandle);
-        COLORREF linkColor = isDark ? kLinkColorDark : kLinkColorLight;
+        bool isDark = NppStyleKit::ThemeUtils::isDarkMode(g_nppData._nppHandle);
+        COLORREF linkColor = isDark ? LINK_COLOR_DARK : LINK_COLOR_LIGHT;
 
         SetTextColor(hdc, linkColor);
         SetBkMode(hdc, TRANSPARENT);
@@ -168,14 +168,14 @@ LRESULT CALLBACK AboutDialog::WebsiteLinkProc(HWND hwnd, UINT uMsg, WPARAM wPara
         return TRUE;
 
     case WM_NCDESTROY:
-        RemoveWindowSubclass(hwnd, WebsiteLinkProc, uIdSubclass);
+        RemoveWindowSubclass(hwnd, websiteLinkProc, uIdSubclass);
         break;
     }
 
     return DefSubclassProc(hwnd, uMsg, wParam, lParam);
 }
 
-LRESULT CALLBACK AboutDialog::NameStaticProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData)
+LRESULT CALLBACK AboutDialog::nameStaticProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData)
 {
     switch (uMsg)
     {
@@ -187,7 +187,7 @@ LRESULT CALLBACK AboutDialog::NameStaticProc(HWND hwnd, UINT uMsg, WPARAM wParam
         return TRUE;
 
     case WM_NCDESTROY:
-        RemoveWindowSubclass(hwnd, NameStaticProc, uIdSubclass);
+        RemoveWindowSubclass(hwnd, nameStaticProc, uIdSubclass);
         break;
     }
 
@@ -211,7 +211,7 @@ void AboutDialog::createFonts()
     int dpi = GetDeviceCaps(hdc, LOGPIXELSX);
     ReleaseDC(_hSelf, hdc);
 
-    int fontSize = -MulDiv(kBaseFontSize, dpi, 96);
+    int fontSize = -MulDiv(BASE_FONT_SIZE, dpi, 96);
 
     _hFont = CreateFont(fontSize, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
         DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
@@ -265,9 +265,9 @@ void AboutDialog::swapName()
     else {
         // Two list entries, the second works on what the first left
         const std::wstring firstName = _name.substr(0, _name.find(L' '));
-        const std::wstring otherName = decodeText(eN);
-        steps.push_back({ firstName, otherName, LM.get(L"status_replace_one"), kFirstHoldTicks });
-        steps.push_back({ otherName + _name.substr(firstName.size()), decodeText(eT), LM.get(L"status_occurrences_replaced", { L"2" }) });
+        const std::wstring otherName = decodeText(E_N);
+        steps.push_back({ firstName, otherName, LM.get(L"status_replace_one"), FIRST_HOLD_TICKS });
+        steps.push_back({ otherName + _name.substr(firstName.size()), decodeText(E_T), LM.get(L"status_occurrences_replaced", { L"2" }) });
     }
     _nameSwapped = !_nameSwapped;
     _nameSwap.start(text, std::move(steps));
@@ -280,7 +280,7 @@ void AboutDialog::swapName()
         return;
     }
 
-    SetTimer(_hSelf, kNameTimerId, TextReplaceAnimation::TICK_MS, nullptr);
+    SetTimer(_hSelf, NAME_TIMER_ID, TextReplaceAnimation::TICK_MS, nullptr);
     InvalidateRect(hwndName, nullptr, FALSE);
 }
 
@@ -307,7 +307,7 @@ void AboutDialog::advanceNameSwap()
 
 void AboutDialog::endNameSwap()
 {
-    KillTimer(_hSelf, kNameTimerId);
+    KillTimer(_hSelf, NAME_TIMER_ID);
     _nameSwap.stop();
     HWND hwndName = GetDlgItem(_hSelf, IDC_NAME_STATIC);
     SetWindowText(hwndName, _nameSwap.result().c_str());
@@ -369,7 +369,7 @@ void AboutDialog::drawName(const DRAWITEMSTRUCT& dis) const
 void AboutDialog::drawStatus(const DRAWITEMSTRUCT& dis) const
 {
     const HGDIOBJ hOldFont = beginOwnerDraw(dis);
-    const bool isDark = NppStyleKit::ThemeUtils::isDarkMode(nppData._nppHandle);
+    const bool isDark = NppStyleKit::ThemeUtils::isDarkMode(g_nppData._nppHandle);
     SetTextColor(dis.hDC, isDark ? MultiReplace::DMODE_SUCCESS : MultiReplace::LMODE_SUCCESS);
 
     RECT rect = dis.rcItem;
@@ -387,12 +387,12 @@ intptr_t CALLBACK AboutDialog::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
     {
         LanguageManager& LM = LanguageManager::instance();
 
-        SetWindowText(_hSelf, LM.getLPCW(L"about_title"));
-        SetDlgItemText(_hSelf, IDC_VERSION_LABEL, LM.getLPCW(L"about_version"));
-        SetDlgItemText(_hSelf, IDC_AUTHOR_LABEL, LM.getLPCW(L"about_author"));
-        SetDlgItemText(_hSelf, IDC_LICENSE_LABEL, LM.getLPCW(L"about_license"));
-        SetDlgItemText(_hSelf, IDC_WEBSITE_LINK, LM.getLPCW(L"about_help_support"));
-        SetDlgItemText(_hSelf, IDOK, LM.getLPCW(L"about_ok"));
+        SetWindowText(_hSelf, LM.getLpcw(L"about_title"));
+        SetDlgItemText(_hSelf, IDC_VERSION_LABEL, LM.getLpcw(L"about_version"));
+        SetDlgItemText(_hSelf, IDC_AUTHOR_LABEL, LM.getLpcw(L"about_author"));
+        SetDlgItemText(_hSelf, IDC_LICENSE_LABEL, LM.getLpcw(L"about_license"));
+        SetDlgItemText(_hSelf, IDC_WEBSITE_LINK, LM.getLpcw(L"about_help_support"));
+        SetDlgItemText(_hSelf, IDOK, LM.getLpcw(L"about_ok"));
         SetDlgItemText(_hSelf, IDC_VERSION_STATIC, VER_WSTRING);
 
         createFonts();
@@ -401,18 +401,18 @@ intptr_t CALLBACK AboutDialog::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
         // Setup website link subclass
         HWND hwndWebsiteLink = GetDlgItem(_hSelf, IDC_WEBSITE_LINK);
         if (hwndWebsiteLink) {
-            SetWindowSubclass(hwndWebsiteLink, WebsiteLinkProc, 0, 0);
+            SetWindowSubclass(hwndWebsiteLink, websiteLinkProc, 0, 0);
         }
 
         // Setup name static for special interaction
         HWND hwndName = GetDlgItem(_hSelf, IDC_NAME_STATIC);
         if (hwndName) {
             _name = windowText(hwndName);
-            SetWindowSubclass(hwndName, NameStaticProc, 0, reinterpret_cast<DWORD_PTR>(this));
+            SetWindowSubclass(hwndName, nameStaticProc, 0, reinterpret_cast<DWORD_PTR>(this));
         }
 
         // Enable Dark Mode support
-        ::SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME,
+        ::SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME,
             static_cast<WPARAM>(NppDarkMode::dmfInit), reinterpret_cast<LPARAM>(_hSelf));
 
         return TRUE;
@@ -438,8 +438,8 @@ intptr_t CALLBACK AboutDialog::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
         HWND hwndStatic = reinterpret_cast<HWND>(lParam);
 
         if (hwndStatic == GetDlgItem(_hSelf, IDC_WEBSITE_LINK)) {
-            bool isDark = NppStyleKit::ThemeUtils::isDarkMode(nppData._nppHandle);
-            COLORREF linkColor = isDark ? kLinkColorDark : kLinkColorLight;
+            bool isDark = NppStyleKit::ThemeUtils::isDarkMode(g_nppData._nppHandle);
+            COLORREF linkColor = isDark ? LINK_COLOR_DARK : LINK_COLOR_LIGHT;
             SetTextColor(hdcStatic, linkColor);
             SetBkMode(hdcStatic, TRANSPARENT);
             return reinterpret_cast<LRESULT>(GetStockObject(NULL_BRUSH));
@@ -462,7 +462,7 @@ intptr_t CALLBACK AboutDialog::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
     }
 
     case WM_TIMER:
-        if (wParam == kNameTimerId) {
+        if (wParam == NAME_TIMER_ID) {
             advanceNameSwap();
             return TRUE;
         }

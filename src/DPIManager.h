@@ -20,15 +20,15 @@
 #include <shellscalingapi.h>
 #include <algorithm>
 
-// DPIManager class handles DPI awareness and scaling for UI elements.
-class DPIManager
+// DpiManager class handles DPI awareness and scaling for UI elements.
+class DpiManager
 {
 public:
     // Constructor initializes DPI values based on the provided window handle.
-    DPIManager(HWND hwnd);
+    DpiManager(HWND hwnd);
 
     // Destructor (if needed for resource management).
-    ~DPIManager();
+    ~DpiManager();
 
     // Getter for custom scale factor
     float getCustomScaleFactor() const { return _customScaleFactor; }
@@ -39,8 +39,8 @@ public:
     }
 
     // Retrieves the current DPI values.
-    int getDPIX() const { return _dpiX; }
-    int getDPIY() const { return _dpiY; }
+    int getDpiX() const { return _dpiX; }
+    int getDpiY() const { return _dpiY; }
 
     // Converts raw pixels to scaled pixels, includes the custom scale factor.
     int scaleX(int x) const { return static_cast<int>(MulDiv(x, _dpiX, 96) * _customScaleFactor); }
@@ -60,7 +60,7 @@ public:
     void scaleSize(SIZE* pSize) const;
 
     // Updates DPI values (e.g., after a DPI change event).
-    void updateDPI(HWND hwnd);
+    void updateDpi(HWND hwnd);
 
     // Function for custom metrics with fallback.
     int getCustomMetricOrFallback(int nIndex, UINT dpi, int fallbackValue) const;

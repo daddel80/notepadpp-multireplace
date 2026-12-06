@@ -23,7 +23,7 @@
 
 #pragma comment(lib, "dwmapi.lib")
 
-namespace tandem_dock {
+namespace TandemDock {
 
     // =====================================================================
     //  Win32 helpers
@@ -130,7 +130,7 @@ namespace tandem_dock {
 
         // Minimum final length (outer px) below which we refuse to emit
         // a host shrink (cosmetic sanity - prevents degenerate windows).
-        constexpr int kMinHostShrinkPrimary = 50;
+        constexpr int MIN_HOST_SHRINK_PRIMARY = 50;
 
         // At vertical dock edges (Right / Left), the visible client edge
         // is placed one pixel INSIDE the host's visible edge. This closes
@@ -140,7 +140,7 @@ namespace tandem_dock {
         // "before" the client, so both paint nothing there). Bottom dock
         // does not need this because the corresponding pixel row falls
         // inside the client region either way.
-        constexpr int kVerticalEdgeOverlapPx = 1;
+        constexpr int VERTICAL_EDGE_OVERLAP_PX = 1;
 
         DockLayout solveBottomImpl(const DockInputs& in)
         {
@@ -192,7 +192,7 @@ namespace tandem_dock {
                         targetBottomVis - in.minHostPrimary);
                     newHeightVis = targetBottomVis - newTopVis;
                 }
-                if (newHeightVis > kMinHostShrinkPrimary &&
+                if (newHeightVis > MIN_HOST_SHRINK_PRIMARY &&
                     newTopVis >= in.workArea.top)
                 {
                     out.hostNeedsShrink = true;
@@ -209,12 +209,12 @@ namespace tandem_dock {
         {
             DockLayout out{};
             out.flushAnchorEdge = DockEdge::Right;
-            out.flushAnchorVis = in.hostVisible.right - kVerticalEdgeOverlapPx;
+            out.flushAnchorVis = in.hostVisible.right - VERTICAL_EDGE_OVERLAP_PX;
 
             // Primary axis (horizontal): anchor one pixel INSIDE host's
-            // visible right edge (see kVerticalEdgeOverlapPx). Any residual
+            // visible right edge (see VERTICAL_EDGE_OVERLAP_PX). Any residual
             // sub-pixel error is corrected by nudgeClientToFlush().
-            const int anchorLeftVis = in.hostVisible.right - kVerticalEdgeOverlapPx;
+            const int anchorLeftVis = in.hostVisible.right - VERTICAL_EDGE_OVERLAP_PX;
             const int rightLimit = in.workArea.right;
             const int shadowH = in.clientShadow.left + in.clientShadow.right;
             const int desiredVisW = (std::max)(in.desiredClientPrimary,
@@ -250,7 +250,7 @@ namespace tandem_dock {
                         targetRightVis - in.minHostPrimary);
                     newWidthVis = targetRightVis - newLeftVis;
                 }
-                if (newWidthVis > kMinHostShrinkPrimary &&
+                if (newWidthVis > MIN_HOST_SHRINK_PRIMARY &&
                     newLeftVis >= in.workArea.left)
                 {
                     out.hostNeedsShrink = true;
@@ -267,11 +267,11 @@ namespace tandem_dock {
         {
             DockLayout out{};
             out.flushAnchorEdge = DockEdge::Left;
-            out.flushAnchorVis = in.hostVisible.left + kVerticalEdgeOverlapPx;
+            out.flushAnchorVis = in.hostVisible.left + VERTICAL_EDGE_OVERLAP_PX;
 
             // Primary axis (horizontal): anchor one pixel INSIDE host's
-            // visible left edge (see kVerticalEdgeOverlapPx).
-            const int anchorRightVis = in.hostVisible.left + kVerticalEdgeOverlapPx;
+            // visible left edge (see VERTICAL_EDGE_OVERLAP_PX).
+            const int anchorRightVis = in.hostVisible.left + VERTICAL_EDGE_OVERLAP_PX;
             const int leftLimit = in.workArea.left;
             const int shadowH = in.clientShadow.left + in.clientShadow.right;
             const int desiredVisW = (std::max)(in.desiredClientPrimary,
@@ -307,7 +307,7 @@ namespace tandem_dock {
                         targetLeftVis + in.minHostPrimary);
                     newWidthVis = newRightVis - targetLeftVis;
                 }
-                if (newWidthVis > kMinHostShrinkPrimary &&
+                if (newWidthVis > MIN_HOST_SHRINK_PRIMARY &&
                     newRightVis <= in.workArea.right)
                 {
                     out.hostNeedsShrink = true;
@@ -362,22 +362,22 @@ namespace tandem_dock {
             break;
         }
         case DockEdge::Right: {
-            int seamVis = clientVisible.left + kVerticalEdgeOverlapPx;
+            int seamVis = clientVisible.left + VERTICAL_EDGE_OVERLAP_PX;
             const int minSeam = hostVisible.left + minHostPrimary;
             if (seamVis < minSeam) seamVis = minSeam;
             out.hostOuterTarget.right = seamVis + hostShadow.right;
             out.clientPrimaryOuter =
-                (clientVisible.right - (seamVis - kVerticalEdgeOverlapPx))
+                (clientVisible.right - (seamVis - VERTICAL_EDGE_OVERLAP_PX))
                 + clientShadow.left + clientShadow.right;
             break;
         }
         case DockEdge::Left: {
-            int seamVis = clientVisible.right - kVerticalEdgeOverlapPx;
+            int seamVis = clientVisible.right - VERTICAL_EDGE_OVERLAP_PX;
             const int maxSeam = hostVisible.right - minHostPrimary;
             if (seamVis > maxSeam) seamVis = maxSeam;
             out.hostOuterTarget.left = seamVis - hostShadow.left;
             out.clientPrimaryOuter =
-                ((seamVis + kVerticalEdgeOverlapPx) - clientVisible.left)
+                ((seamVis + VERTICAL_EDGE_OVERLAP_PX) - clientVisible.left)
                 + clientShadow.left + clientShadow.right;
             break;
         }
@@ -499,10 +499,10 @@ namespace tandem_dock {
                 const long long APx = px - ax;
                 const long long APy = py - ay;
                 const long long ab2 = ABx * ABx + ABy * ABy;
-                long long t_num = APx * ABx + APy * ABy;
-                if (t_num < 0) t_num = 0;
-                if (ab2 > 0 && t_num > ab2) t_num = ab2;
-                const double t = (ab2 > 0) ? static_cast<double>(t_num) / ab2 : 0.0;
+                long long tNum = APx * ABx + APy * ABy;
+                if (tNum < 0) tNum = 0;
+                if (ab2 > 0 && tNum > ab2) tNum = ab2;
+                const double t = (ab2 > 0) ? static_cast<double>(tNum) / ab2 : 0.0;
                 const double cx = ax + t * ABx;
                 const double cy = ay + t * ABy;
                 const double dx = px - cx;
@@ -588,4 +588,4 @@ namespace tandem_dock {
             SWP_NOZORDER | SWP_NOACTIVATE);
     }
 
-} // namespace tandem_dock
+} // namespace TandemDock

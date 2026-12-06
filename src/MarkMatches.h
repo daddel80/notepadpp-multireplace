@@ -38,13 +38,13 @@ namespace MarkMatches {
     // Marks ranges in a color; the document keeps its current indicator and value
     class Painter {
     public:
-        Painter(const Send& doc, int id) : doc_(doc), keep_(doc), id_(id) {}
+        Painter(const Send& doc, int id) : _doc(doc), _keep(doc), _id(id) {}
         void fill(std::intptr_t pos, std::intptr_t length, Color color);
 
     private:
-        const Send& doc_;
-        SciIndicators::KeepCurrent keep_;
-        int id_;
+        const Send& _doc;
+        SciIndicators::KeepCurrent _keep;
+        int _id;
     };
 
     struct Run {

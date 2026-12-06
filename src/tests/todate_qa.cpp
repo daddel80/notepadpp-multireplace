@@ -24,7 +24,7 @@ void checkFields(std::string_view input, std::string_view fmt,
                  const char* label)
 {
     std::tm tm{};
-    const bool ok = MultiReplace::parseDateTime(input, fmt, tm);
+    const bool ok = MultiReplaceEngine::parseDateTime(input, fmt, tm);
     if (!ok) {
         std::printf("FAIL [%s] parse returned false\n", label);
         ++failed;
@@ -54,7 +54,7 @@ void checkFields(std::string_view input, std::string_view fmt,
 void checkFail(std::string_view input, std::string_view fmt, const char* label)
 {
     std::tm tm{};
-    const bool ok = MultiReplace::parseDateTime(input, fmt, tm);
+    const bool ok = MultiReplaceEngine::parseDateTime(input, fmt, tm);
     if (ok) {
         std::printf("FAIL [%s] expected parse failure for \"%.*s\" but it succeeded\n",
                     label, (int)input.size(), input.data());

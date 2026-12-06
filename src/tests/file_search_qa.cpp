@@ -31,7 +31,7 @@ static bool IsTextUnicode_stub(const char* data, int len) {
 // ============================================================
 static constexpr size_t BINARY_CHECK_SIZE = 8192;
 
-bool hasBOM(const char* data, size_t len)
+bool hasBom(const char* data, size_t len)
 {
     if (len < 2) return false;
     const unsigned char* u = reinterpret_cast<const unsigned char*>(data);
@@ -47,11 +47,11 @@ bool hasNullBytes(const char* data, size_t len)
     return std::memchr(data, '\0', checkLen) != nullptr;
 }
 
-bool isUtf16NoBomLE(const char* data, size_t len, uint64_t fileSize)
+bool isUtf16NoBomLe(const char* data, size_t len, uint64_t fileSize)
 {
-    constexpr uint64_t nppFirstBlock = 128 * 1024 + 4;
+    constexpr uint64_t NPP_FIRST_BLOCK = 128 * 1024 + 4;
     const unsigned char* u = reinterpret_cast<const unsigned char*>(data);
-    if (!(len > 1 && (std::min)(fileSize, nppFirstBlock) % 2 == 0 && u[0] != 0 && u[1] == 0)) return false;
+    if (!(len > 1 && (std::min)(fileSize, NPP_FIRST_BLOCK) % 2 == 0 && u[0] != 0 && u[1] == 0)) return false;
     return IsTextUnicode_stub(data, static_cast<int>(len));
 }
 
@@ -59,16 +59,16 @@ bool isUtf16NoBomLE(const char* data, size_t len, uint64_t fileSize)
 // VERBATIM branch logic: Encoding::detectEncoding (post-fix)
 // ============================================================
 namespace Encoding {
-    enum class Kind { UTF8, UTF16LE, UTF16BE, ANSI };
+    enum class Kind { Utf8, Utf16Le, Utf16Be, Ansi };
     struct DetectOptions {
-        bool preferUtf8NoBOM = true;
-        bool enableUtf16NoBomLE = true;
-        bool enableAutoCJK = true;
+        bool preferUtf8NoBom = true;
+        bool enableUtf16NoBomLe = true;
+        bool enableAutoCjk = true;
     };
     struct EncodingInfo {
-        Kind kind = Kind::ANSI;
+        Kind kind = Kind::Ansi;
         UINT codepage = 0;
-        bool withBOM = false;
+        bool withBom = false;
         int  bomBytes = 0;
     };
 
@@ -101,21 +101,21 @@ namespace Encoding {
 
     EncodingInfo detectEncoding(const char* data, size_t len, const DetectOptions& opt = {}) {
         EncodingInfo ei;
-        if (!data || len == 0) { ei.kind = Kind::ANSI; ei.codepage = GetACP(); return ei; }
+        if (!data || len == 0) { ei.kind = Kind::Ansi; ei.codepage = GetACP(); return ei; }
         const unsigned char* p = reinterpret_cast<const unsigned char*>(data);
 
-        if (len >= 3 && p[0] == 0xEF && p[1] == 0xBB && p[2] == 0xBF) { ei.kind = Kind::UTF8; ei.withBOM = true; ei.bomBytes = 3; return ei; }
-        if (len >= 2 && p[0] == 0xFF && p[1] == 0xFE) { ei.kind = Kind::UTF16LE; ei.withBOM = true; ei.bomBytes = 2; return ei; }
-        if (len >= 2 && p[0] == 0xFE && p[1] == 0xFF) { ei.kind = Kind::UTF16BE; ei.withBOM = true; ei.bomBytes = 2; return ei; }
+        if (len >= 3 && p[0] == 0xEF && p[1] == 0xBB && p[2] == 0xBF) { ei.kind = Kind::Utf8; ei.withBom = true; ei.bomBytes = 3; return ei; }
+        if (len >= 2 && p[0] == 0xFF && p[1] == 0xFE) { ei.kind = Kind::Utf16Le; ei.withBom = true; ei.bomBytes = 2; return ei; }
+        if (len >= 2 && p[0] == 0xFE && p[1] == 0xFF) { ei.kind = Kind::Utf16Be; ei.withBom = true; ei.bomBytes = 2; return ei; }
 
-        if (opt.enableUtf16NoBomLE && len > 1 && (len % 2) == 0 && p[0] != 0 && p[1] == 0) {
+        if (opt.enableUtf16NoBomLe && len > 1 && (len % 2) == 0 && p[0] != 0 && p[1] == 0) {
             const int probeLen = static_cast<int>(len < static_cast<size_t>(64 * 1024) ? len : static_cast<size_t>(64 * 1024));
-            if (IsTextUnicode_stub(data, probeLen)) { ei.kind = Kind::UTF16LE; ei.withBOM = false; ei.bomBytes = 0; return ei; }
+            if (IsTextUnicode_stub(data, probeLen)) { ei.kind = Kind::Utf16Le; ei.withBom = false; ei.bomBytes = 0; return ei; }
         }
 
-        if (opt.preferUtf8NoBOM && isValidUtf8(data, len)) { ei.kind = Kind::UTF8; ei.withBOM = false; ei.bomBytes = 0; return ei; }
+        if (opt.preferUtf8NoBom && isValidUtf8(data, len)) { ei.kind = Kind::Utf8; ei.withBom = false; ei.bomBytes = 0; return ei; }
 
-        ei.kind = Kind::ANSI; ei.codepage = GetACP(); ei.withBOM = false; ei.bomBytes = 0;
+        ei.kind = Kind::Ansi; ei.codepage = GetACP(); ei.withBom = false; ei.bomBytes = 0;
         return ei;
     }
 
@@ -139,7 +139,7 @@ enum class SkipReason { None, Binary, TooLarge, Unreadable, Undecodable };
 struct PipelineResult {
     SkipReason reason = SkipReason::None;
     LoadKind kind = LoadKind::Text;
-    Encoding::Kind encKind = Encoding::Kind::ANSI;
+    Encoding::Kind encKind = Encoding::Kind::Ansi;
     size_t units = 0;   // UTF-16 code units decoded
 };
 
@@ -154,8 +154,8 @@ PipelineResult loadTextFile_decide(const std::string& fileBytes, bool skipBinary
     if (fileSize == 0) fileSize = fileBytes.size();
     const size_t headerSize = (fileBytes.size() < BINARY_CHECK_SIZE) ? fileBytes.size() : BINARY_CHECK_SIZE;
 
-    const bool bom = hasBOM(fileBytes.data(), headerSize);
-    const bool utf16NoBom = !bom && isUtf16NoBomLE(fileBytes.data(), headerSize, fileSize);
+    const bool bom = hasBom(fileBytes.data(), headerSize);
+    const bool utf16NoBom = !bom && isUtf16NoBomLe(fileBytes.data(), headerSize, fileSize);
     const bool binary = !bom && !utf16NoBom && hasNullBytes(fileBytes.data(), headerSize);
     if (binary && skipBinaryFiles) { ++c.binary; r.reason = SkipReason::Binary; return r; }
 
@@ -164,10 +164,10 @@ PipelineResult loadTextFile_decide(const std::string& fileBytes, bool skipBinary
     if (binary) { r.kind = LoadKind::RawBytes; return r; }
 
     Encoding::EncodingInfo enc;
-    if (utf16NoBom) enc.kind = Encoding::Kind::UTF16LE;
+    if (utf16NoBom) enc.kind = Encoding::Kind::Utf16Le;
     else enc = Encoding::detectEncoding(fileBytes.data(), fileBytes.size());
     r.encKind = enc.kind;
-    if (enc.kind == Encoding::Kind::UTF16LE || enc.kind == Encoding::Kind::UTF16BE) {
+    if (enc.kind == Encoding::Kind::Utf16Le || enc.kind == Encoding::Kind::Utf16Be) {
         r.units = Encoding::utf16UnitsDecoded(fileBytes.size(), enc);
         if (verifyRoundtrip && static_cast<size_t>(enc.bomBytes) + 2 * r.units != fileBytes.size()) {
             ++c.undecodable; r.reason = SkipReason::Undecodable; return r;
@@ -197,10 +197,10 @@ int main() {
         Counters c{};
         auto r = loadTextFile_decide(utf16le(text, true), true, c);
         CHECK("F1' UTF-16LE-BOM -> Text/UTF16LE (decoded, no raw path)",
-              r.reason == SkipReason::None && r.kind == LoadKind::Text && r.encKind == Encoding::Kind::UTF16LE);
+              r.reason == SkipReason::None && r.kind == LoadKind::Text && r.encKind == Encoding::Kind::Utf16Le);
         auto rb = loadTextFile_decide(utf16be(text, true), true, c);
         CHECK("F1' UTF-16BE-BOM -> Text/UTF16BE",
-              rb.reason == SkipReason::None && rb.kind == LoadKind::Text && rb.encKind == Encoding::Kind::UTF16BE);
+              rb.reason == SkipReason::None && rb.kind == LoadKind::Text && rb.encKind == Encoding::Kind::Utf16Be);
     }
 
     // ---------- F3 fixed: UTF-16 LE without BOM is detected; BE stays binary (N++ parity) ----------
@@ -208,7 +208,7 @@ int main() {
         Counters c{};
         auto r = loadTextFile_decide(utf16le(text, false), true, c);
         CHECK("F3' UTF-16LE no BOM -> Text/UTF16LE (probe passes)",
-              r.reason == SkipReason::None && r.kind == LoadKind::Text && r.encKind == Encoding::Kind::UTF16LE);
+              r.reason == SkipReason::None && r.kind == LoadKind::Text && r.encKind == Encoding::Kind::Utf16Le);
         auto rb = loadTextFile_decide(utf16be(text, false), true, c);
         CHECK("F3' UTF-16BE no BOM -> Binary skip (N++ parity: not detected)",
               rb.reason == SkipReason::Binary && c.binary == 1);
@@ -220,7 +220,7 @@ int main() {
         std::string odd = utf16le(text, true); odd += 'X';
         auto r = loadTextFile_decide(odd, true, c);
         CHECK("F4'' odd-length UTF-16 (Find) -> Text/UTF16LE, dangling byte dropped like N++",
-              r.reason == SkipReason::None && r.kind == LoadKind::Text && r.encKind == Encoding::Kind::UTF16LE
+              r.reason == SkipReason::None && r.kind == LoadKind::Text && r.encKind == Encoding::Kind::Utf16Le
               && r.units == text.size() && c.undecodable == 0);
         auto rr = loadTextFile_decide(odd, true, c, true);
         CHECK("F4'' odd-length UTF-16 (Replace) -> Undecodable, the byte cannot be written back",
@@ -242,7 +242,7 @@ int main() {
         const std::string big = utf16le(asciiOf(70000), false) + "X";
         auto l = loadTextFile_decide(big, true, c);
         CHECK("F5 no BOM, odd beyond N++'s first block (Find) -> Text/UTF16LE, dangling byte dropped",
-              l.reason == SkipReason::None && l.encKind == Encoding::Kind::UTF16LE && l.units == 70000);
+              l.reason == SkipReason::None && l.encKind == Encoding::Kind::Utf16Le && l.units == 70000);
         auto lr = loadTextFile_decide(big, true, c, true);
         CHECK("F5 no BOM, odd beyond N++'s first block (Replace) -> Undecodable",
               lr.reason == SkipReason::Undecodable && c.undecodable == 1);
@@ -279,20 +279,20 @@ int main() {
         std::string f(9000, 'A'); f += '\0'; f += "tail Fi tail";
         auto r = loadTextFile_decide(f, true, c);
         CHECK("EDGE NUL after 8 KB header -> Text/UTF8, not skipped",
-              r.reason == SkipReason::None && r.kind == LoadKind::Text && r.encKind == Encoding::Kind::UTF8);
+              r.reason == SkipReason::None && r.kind == LoadKind::Text && r.encKind == Encoding::Kind::Utf8);
     }
 
     // ---------- Healthy paths unchanged ----------
     {
         Counters c{};
         auto r1 = loadTextFile_decide(text, true, c);
-        CHECK("OK  plain UTF-8/ASCII -> Text/UTF8", r1.reason == SkipReason::None && r1.encKind == Encoding::Kind::UTF8);
+        CHECK("OK  plain UTF-8/ASCII -> Text/UTF8", r1.reason == SkipReason::None && r1.encKind == Encoding::Kind::Utf8);
         std::string ansi = text + "Gr\xFC\xDF";
         auto r2 = loadTextFile_decide(ansi, true, c);
-        CHECK("OK  ANSI (CP1252 bytes) -> Text/ANSI", r2.reason == SkipReason::None && r2.encKind == Encoding::Kind::ANSI);
+        CHECK("OK  ANSI (CP1252 bytes) -> Text/ANSI", r2.reason == SkipReason::None && r2.encKind == Encoding::Kind::Ansi);
         std::string bom8 = std::string("\xEF\xBB\xBF") + text;
         auto r3 = loadTextFile_decide(bom8, true, c);
-        CHECK("OK  UTF-8 BOM -> Text/UTF8 withBOM path", r3.reason == SkipReason::None && r3.encKind == Encoding::Kind::UTF8);
+        CHECK("OK  UTF-8 BOM -> Text/UTF8 withBOM path", r3.reason == SkipReason::None && r3.encKind == Encoding::Kind::Utf8);
     }
 
     std::printf("\n%s (%d failure%s)\n", failures == 0 ? "ALL CHECKS PASSED" : "CHECKS FAILED", failures, failures == 1 ? "" : "s");

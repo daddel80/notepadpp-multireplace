@@ -32,7 +32,7 @@
 #include "Scintilla.h"         // For SCI_*
 #pragma comment(lib, "shlwapi.lib")
 
-extern NppData nppData;       // defined in PluginDefinition.cpp
+extern NppData g_nppData;       // defined in PluginDefinition.cpp
 
 class HiddenSciGuard {
 public:
@@ -99,7 +99,7 @@ public:
             return false;
         if (!view.hSci || !::IsWindow(view.hSci)) {
             view = View{};
-            const HWND h = reinterpret_cast<HWND>(::SendMessage(nppData._nppHandle, NPPM_CREATESCINTILLAHANDLE, 0, 0));
+            const HWND h = reinterpret_cast<HWND>(::SendMessage(g_nppData._nppHandle, NPPM_CREATESCINTILLAHANDLE, 0, 0));
             if (!h)
                 return false;
             const auto f = reinterpret_cast<SciFnDirect>(::SendMessage(h, SCI_GETDIRECTFUNCTION, 0, 0));
@@ -111,9 +111,9 @@ public:
         }
 
         view.busy = true;
-        hSci = view.hSci;
-        fn = view.fn;
-        pData = view.pData;
+        _hSci = view.hSci;
+        _fn = view.fn;
+        _pData = view.pData;
         return newDocument();
     }
 
@@ -121,14 +121,14 @@ public:
     // Closing Notepad++ during a run destroys the view first: then nothing is left to free.
     void release()
     {
-        if (!fn)
+        if (!_fn)
             return;
-        if (::IsWindow(hSci))
-            fn(pData, SCI_SETDOCPOINTER, 0, 0);
+        if (::IsWindow(_hSci))
+            _fn(_pData, SCI_SETDOCPOINTER, 0, 0);
         sharedView().busy = false;
-        hSci = nullptr;
-        fn = nullptr;
-        pData = 0;
+        _hSci = nullptr;
+        _fn = nullptr;
+        _pData = 0;
     }
 
     // ========================================================================
@@ -136,34 +136,34 @@ public:
     // ========================================================================
 
     void parseFilter(const std::wstring& filterString) {
-        include_patterns.clear();
-        exclude_patterns.clear();
-        exclude_folders.clear();
-        exclude_folders_recursive.clear();
+        _includePatterns.clear();
+        _excludePatterns.clear();
+        _excludeFolders.clear();
+        _excludeFoldersRecursive.clear();
 
         // Semicolon is the only separator - splitting on whitespace would make
         // a pattern containing a space ("my report.txt") impossible to express.
         for (const std::wstring& tok : StringUtils::splitFilterPatterns(filterString)) {
             if (tok.rfind(L"!+", 0) == 0) {
-                exclude_folders_recursive.push_back(tok.substr(2));
+                _excludeFoldersRecursive.push_back(tok.substr(2));
             }
             else if (tok.rfind(L"!", 0) == 0) {
                 if (tok.size() > 1 && tok[1] == L'\\')
-                    exclude_folders.push_back(tok.substr(2));
+                    _excludeFolders.push_back(tok.substr(2));
                 else
-                    exclude_patterns.push_back(tok.substr(1));
+                    _excludePatterns.push_back(tok.substr(1));
             }
             else {
-                include_patterns.push_back(tok);
+                _includePatterns.push_back(tok);
             }
         }
         // If the user only provides exclusion patterns, assume a base of *.* for inclusion
-        if (include_patterns.empty() &&
-            (!exclude_patterns.empty() ||
-                !exclude_folders.empty() ||
-                !exclude_folders_recursive.empty()))
+        if (_includePatterns.empty() &&
+            (!_excludePatterns.empty() ||
+                !_excludeFolders.empty() ||
+                !_excludeFoldersRecursive.empty()))
         {
-            include_patterns.push_back(L"*.*");
+            _includePatterns.push_back(L"*.*");
         }
     }
 
@@ -175,7 +175,7 @@ public:
     // !+x: the folder is left out with everything below it
     bool excludesFolder(const std::wstring& folderName) const
     {
-        for (const auto& rawPat : exclude_folders_recursive) {
+        for (const auto& rawPat : _excludeFoldersRecursive) {
             std::wstring_view pat = rawPat;
             if (!pat.empty() && (pat.front() == L'\\' || pat.front() == L'/'))
                 pat.remove_prefix(1);
@@ -198,7 +198,7 @@ public:
     // !\x: the files directly inside the folder are left out, its subfolders are not
     bool excludesFilesIn(const std::wstring& folderName) const
     {
-        for (const auto& pat : exclude_folders)
+        for (const auto& pat : _excludeFolders)
             if (PathMatchSpecW(folderName.c_str(), pat.c_str()))
                 return true;
         return false;
@@ -207,14 +207,14 @@ public:
     // !*.log excludes, *.cpp includes: the file name alone decides
     bool matchFileName(const wchar_t* fileName) const
     {
-        for (const auto& pat : exclude_patterns)
+        for (const auto& pat : _excludePatterns)
             if (PathMatchSpecW(fileName, pat.c_str()))
                 return false;
 
-        if (include_patterns.empty())
+        if (_includePatterns.empty())
             return true;
 
-        for (const auto& pat : include_patterns)
+        for (const auto& pat : _includePatterns)
             if (PathMatchSpecW(fileName, pat.c_str()))
                 return true;
 
@@ -288,23 +288,23 @@ public:
     // ========================================================================
 
     struct AttachedDoc {
-        HiddenSciGuard* g = nullptr;
-        sptr_t ownDoc = 0;
+        HiddenSciGuard* _g = nullptr;
+        sptr_t _ownDoc = 0;
 
         AttachedDoc() = default;
         AttachedDoc(const AttachedDoc&) = delete;
         AttachedDoc& operator=(const AttachedDoc&) = delete;
 
         void attach(HiddenSciGuard& guard, sptr_t foreignDoc) {
-            g = &guard;
-            ownDoc = g->fn(g->pData, SCI_GETDOCPOINTER, 0, 0);
-            g->fn(g->pData, SCI_ADDREFDOCUMENT, 0, ownDoc);      // keep ours alive
-            g->fn(g->pData, SCI_SETDOCPOINTER, 0, foreignDoc);   // releases ours, refs foreign
+            _g = &guard;
+            _ownDoc = _g->_fn(_g->_pData, SCI_GETDOCPOINTER, 0, 0);
+            _g->_fn(_g->_pData, SCI_ADDREFDOCUMENT, 0, _ownDoc);      // keep ours alive
+            _g->_fn(_g->_pData, SCI_SETDOCPOINTER, 0, foreignDoc);   // releases ours, refs foreign
         }
         ~AttachedDoc() {
-            if (!g || !::IsWindow(g->hSci)) return;
-            g->fn(g->pData, SCI_SETDOCPOINTER, 0, ownDoc);       // releases foreign, refs ours
-            g->fn(g->pData, SCI_RELEASEDOCUMENT, 0, ownDoc);     // drop keep-alive ref
+            if (!_g || !::IsWindow(_g->_hSci)) return;
+            _g->_fn(_g->_pData, SCI_SETDOCPOINTER, 0, _ownDoc);       // releases foreign, refs ours
+            _g->_fn(_g->_pData, SCI_RELEASEDOCUMENT, 0, _ownDoc);     // drop keep-alive ref
         }
     };
 
@@ -324,34 +324,34 @@ public:
     // file: SCI_CLEARALL would discard the font data of the view, SCI_GOTOPOS lay out line 0.
     // False if Scintilla could not take the whole text (out of memory).
     bool setText(const std::string& txt, int codepage) {
-        if (!fn || !pData) return false;
+        if (!_fn || !_pData) return false;
         // After a failed allocation Scintilla refuses every further change to that document
         if (!bufferIntact() && !newDocument()) return false;
-        fn(pData, SCI_SETSTATUS, SC_STATUS_OK, 0);
-        fn(pData, SCI_DELETERANGE, 0, fn(pData, SCI_GETLENGTH, 0, 0));
-        fn(pData, SCI_SETCODEPAGE, codepage, 0);
-        fn(pData, SCI_APPENDTEXT, txt.length(), reinterpret_cast<sptr_t>(txt.data()));
-        fn(pData, SCI_SETEMPTYSELECTION, 0, 0);
-        return bufferIntact() && static_cast<size_t>(fn(pData, SCI_GETLENGTH, 0, 0)) == txt.length();
+        _fn(_pData, SCI_SETSTATUS, SC_STATUS_OK, 0);
+        _fn(_pData, SCI_DELETERANGE, 0, _fn(_pData, SCI_GETLENGTH, 0, 0));
+        _fn(_pData, SCI_SETCODEPAGE, codepage, 0);
+        _fn(_pData, SCI_APPENDTEXT, txt.length(), reinterpret_cast<sptr_t>(txt.data()));
+        _fn(_pData, SCI_SETEMPTYSELECTION, 0, 0);
+        return bufferIntact() && static_cast<size_t>(_fn(_pData, SCI_GETLENGTH, 0, 0)) == txt.length();
     }
 
     // False once Scintilla failed an operation on the buffer; regex warnings do not count
     bool bufferIntact() const {
-        const sptr_t status = fn(pData, SCI_GETSTATUS, 0, 0);
+        const sptr_t status = _fn(_pData, SCI_GETSTATUS, 0, 0);
         return !(status > SC_STATUS_OK && status < SC_STATUS_WARN_START);
     }
 
     std::string getText() const
     {
-        if (!fn || !pData) return {};
-        Sci_Position len = fn(pData, SCI_GETLENGTH, 0, 0);
+        if (!_fn || !_pData) return {};
+        Sci_Position len = _fn(_pData, SCI_GETLENGTH, 0, 0);
         if (len <= 0) return {};
         std::string buf(static_cast<size_t>(len), '\0');
         Sci_TextRangeFull tr;
         tr.chrg.cpMin = 0;
         tr.chrg.cpMax = len;
         tr.lpstrText = buf.data();
-        fn(pData, SCI_GETTEXTRANGEFULL, 0, reinterpret_cast<sptr_t>(&tr));
+        _fn(_pData, SCI_GETTEXTRANGEFULL, 0, reinterpret_cast<sptr_t>(&tr));
         return buf;
     }
 
@@ -363,21 +363,21 @@ public:
         std::wstringstream dbg;
         dbg << L"--- Internal Filter State ---\n";
 
-        dbg << L"Include Patterns (" << include_patterns.size() << L"):\n";
-        if (include_patterns.empty()) dbg << L"  (none)\n";
-        for (const auto& p : include_patterns) dbg << L"  '" << p << L"'\n";
+        dbg << L"Include Patterns (" << _includePatterns.size() << L"):\n";
+        if (_includePatterns.empty()) dbg << L"  (none)\n";
+        for (const auto& p : _includePatterns) dbg << L"  '" << p << L"'\n";
 
-        dbg << L"\nExclude Patterns (" << exclude_patterns.size() << L"):\n";
-        if (exclude_patterns.empty()) dbg << L"  (none)\n";
-        for (const auto& p : exclude_patterns) dbg << L"  '!" << p << L"'\n";
+        dbg << L"\nExclude Patterns (" << _excludePatterns.size() << L"):\n";
+        if (_excludePatterns.empty()) dbg << L"  (none)\n";
+        for (const auto& p : _excludePatterns) dbg << L"  '!" << p << L"'\n";
 
-        dbg << L"\nExclude Folders (" << exclude_folders.size() << L"):\n";
-        if (exclude_folders.empty()) dbg << L"  (none)\n";
-        for (const auto& p : exclude_folders) dbg << L"  '!\\" << p << L"'\n";
+        dbg << L"\nExclude Folders (" << _excludeFolders.size() << L"):\n";
+        if (_excludeFolders.empty()) dbg << L"  (none)\n";
+        for (const auto& p : _excludeFolders) dbg << L"  '!\\" << p << L"'\n";
 
-        dbg << L"\nExclude Folders (recursive) (" << exclude_folders_recursive.size() << L"):\n";
-        if (exclude_folders_recursive.empty()) dbg << L"  (none)\n";
-        for (const auto& p : exclude_folders_recursive) dbg << L"  '!+" << p << L"'\n";
+        dbg << L"\nExclude Folders (recursive) (" << _excludeFoldersRecursive.size() << L"):\n";
+        if (_excludeFoldersRecursive.empty()) dbg << L"  (none)\n";
+        for (const auto& p : _excludeFoldersRecursive) dbg << L"  '!+" << p << L"'\n";
 
         dbg << L"\n--- File Size Limit ---\n";
         if (_limitFileSize) {
@@ -405,9 +405,9 @@ public:
     // Public members
     // ========================================================================
 
-    HWND        hSci = nullptr;
-    SciFnDirect fn = nullptr;
-    sptr_t      pData = 0;
+    HWND        _hSci = nullptr;
+    SciFnDirect _fn = nullptr;
+    sptr_t      _pData = 0;
 
 private:
     // The hidden view all runs share
@@ -428,13 +428,13 @@ private:
     // line positions for binaries over 2 GB. The view holds the only reference.
     bool newDocument()
     {
-        const sptr_t doc = fn(pData, SCI_CREATEDOCUMENT, 0, SC_DOCUMENTOPTION_STYLES_NONE | SC_DOCUMENTOPTION_TEXT_LARGE);
+        const sptr_t doc = _fn(_pData, SCI_CREATEDOCUMENT, 0, SC_DOCUMENTOPTION_STYLES_NONE | SC_DOCUMENTOPTION_TEXT_LARGE);
         if (!doc)
             return false;
-        fn(pData, SCI_SETDOCPOINTER, 0, doc);
-        fn(pData, SCI_RELEASEDOCUMENT, 0, doc);
-        fn(pData, SCI_SETCODEPAGE, SC_CP_UTF8, 0);
-        fn(pData, SCI_SETUNDOCOLLECTION, 0, 0);
+        _fn(_pData, SCI_SETDOCPOINTER, 0, doc);
+        _fn(_pData, SCI_RELEASEDOCUMENT, 0, doc);
+        _fn(_pData, SCI_SETCODEPAGE, SC_CP_UTF8, 0);
+        _fn(_pData, SCI_SETUNDOCOLLECTION, 0, 0);
         return true;
     }
 
@@ -454,10 +454,10 @@ private:
         return reason;
     }
 
-    std::vector<std::wstring> include_patterns;
-    std::vector<std::wstring> exclude_patterns;
-    std::vector<std::wstring> exclude_folders;
-    std::vector<std::wstring> exclude_folders_recursive;
+    std::vector<std::wstring> _includePatterns;
+    std::vector<std::wstring> _excludePatterns;
+    std::vector<std::wstring> _excludeFolders;
+    std::vector<std::wstring> _excludeFoldersRecursive;
 
     // Skip counters (per operation; reset in create())
     size_t _skippedBinaryCount = 0;

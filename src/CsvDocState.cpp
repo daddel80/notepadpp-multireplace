@@ -23,22 +23,22 @@ namespace CsvDocState {
     void Store::park(Buffer doc, Sorting&& sorting)
     {
         if (doc == 0) return;
-        const auto it = docs_.find(doc);
-        if (it == docs_.end()) {
+        const auto it = _docs.find(doc);
+        if (it == _docs.end()) {
             // Never seen: the text it belongs to is unknown, the next resume drops it
-            if (!sorting.empty()) docs_[doc].sorting = std::move(sorting);
+            if (!sorting.empty()) _docs[doc].sorting = std::move(sorting);
             return;
         }
         Record& r = it->second;
         r.sorting = std::move(sorting);
-        if (!r.highlighted && !r.bookmarks && r.sorting.empty()) docs_.erase(it);
+        if (!r.highlighted && !r.bookmarks && r.sorting.empty()) _docs.erase(it);
     }
 
     View Store::resume(Buffer doc, const Snapshot& now)
     {
         View view;
-        const auto it = docs_.find(doc);
-        if (it == docs_.end()) return view;
+        const auto it = _docs.find(doc);
+        if (it == _docs.end()) return view;
 
         Record& r = it->second;
         if (r.seen != now) {
@@ -60,7 +60,7 @@ namespace CsvDocState {
 
     void Store::highlight(Buffer doc, const Coloring& coloring, const Snapshot& now)
     {
-        Record& r = docs_[doc];
+        Record& r = _docs[doc];
         r.highlighted = true;
         r.fits = true;
         r.coloring = coloring;
@@ -69,50 +69,50 @@ namespace CsvDocState {
 
     void Store::unhighlight(Buffer doc)
     {
-        const auto it = docs_.find(doc);
-        if (it == docs_.end()) return;
+        const auto it = _docs.find(doc);
+        if (it == _docs.end()) return;
         it->second.highlighted = false;
         it->second.fits = true;
     }
 
     bool Store::highlighted(Buffer doc) const
     {
-        const auto it = docs_.find(doc);
-        return it != docs_.end() && it->second.highlighted;
+        const auto it = _docs.find(doc);
+        return it != _docs.end() && it->second.highlighted;
     }
 
     void Store::seen(Buffer doc, const Snapshot& now)
     {
-        if (doc != 0) docs_[doc].seen = now;
+        if (doc != 0) _docs[doc].seen = now;
     }
 
     bool Store::reloaded(Buffer doc, const Snapshot& now) const
     {
-        const auto it = docs_.find(doc);
-        return it != docs_.end() && it->second.seen.undoActions > 0 && now.undoActions == 0;
+        const auto it = _docs.find(doc);
+        return it != _docs.end() && it->second.seen.undoActions > 0 && now.undoActions == 0;
     }
 
     void Store::csvEnded()
     {
-        for (auto& entry : docs_) {
+        for (auto& entry : _docs) {
             if (entry.second.highlighted) entry.second.fits = false;
         }
     }
 
     void Store::forget(Buffer doc)
     {
-        docs_.erase(doc);
+        _docs.erase(doc);
     }
 
     void Store::replacedBookmarks(Buffer doc)
     {
-        docs_[doc].bookmarks = true;
+        _docs[doc].bookmarks = true;
     }
 
     bool Store::takeReplacedBookmarks(Buffer doc)
     {
-        const auto it = docs_.find(doc);
-        if (it == docs_.end() || !it->second.bookmarks) return false;
+        const auto it = _docs.find(doc);
+        if (it == _docs.end() || !it->second.bookmarks) return false;
         it->second.bookmarks = false;
         return true;
     }

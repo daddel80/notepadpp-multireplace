@@ -27,7 +27,7 @@
 
 namespace MultiReplaceEngine {
 
-    std::wstring IFormulaEngine::localiseCount(const std::wstring& key,
+    std::wstring IFormulaEngine::localizeCount(const std::wstring& key,
         std::size_t count)
     {
         return LanguageManager::instance().get(

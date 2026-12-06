@@ -32,12 +32,12 @@ namespace ListHash {
         // FNV-1a as std::hash of the MSVC library runs it for a size_t of eight and of four bytes
         template <class Word> struct Fnv;
         template <> struct Fnv<std::uint64_t> {
-            static constexpr std::uint64_t offset = 14695981039346656037ULL;
-            static constexpr std::uint64_t prime = 1099511628211ULL;
+            static constexpr std::uint64_t OFFSET = 14695981039346656037ULL;
+            static constexpr std::uint64_t PRIME = 1099511628211ULL;
         };
         template <> struct Fnv<std::uint32_t> {
-            static constexpr std::uint32_t offset = 2166136261U;
-            static constexpr std::uint32_t prime = 16777619U;
+            static constexpr std::uint32_t OFFSET = 2166136261U;
+            static constexpr std::uint32_t PRIME = 16777619U;
         };
 
         // Calls onUnit for every UTF-16 code unit of text, whatever the width of wchar_t
@@ -65,8 +65,8 @@ namespace ListHash {
         template <class Word>
         Word legacyAs(const std::vector<ReplaceItemData>& list)
         {
-            const Word offset = Fnv<Word>::offset;
-            const Word prime = Fnv<Word>::prime;
+            const Word offset = Fnv<Word>::OFFSET;
+            const Word prime = Fnv<Word>::PRIME;
             const auto flag = [offset, prime](bool value) -> Word {
                 return (offset ^ (value ? 1u : 0u)) * prime;
             };
@@ -116,8 +116,8 @@ namespace ListHash {
     {
         if (list.empty()) return 0;
 
-        std::uint64_t hash = detail::Fnv<std::uint64_t>::offset;
-        const auto step = [&hash](std::uint64_t value) { hash = (hash ^ value) * detail::Fnv<std::uint64_t>::prime; };
+        std::uint64_t hash = detail::Fnv<std::uint64_t>::OFFSET;
+        const auto step = [&hash](std::uint64_t value) { hash = (hash ^ value) * detail::Fnv<std::uint64_t>::PRIME; };
         const auto text = [&step](const std::wstring& value) {
             detail::forEachUnit(value, step);
             step(0x10000);   // ends the text: no code unit has this value

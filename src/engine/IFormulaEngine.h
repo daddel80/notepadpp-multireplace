@@ -84,7 +84,7 @@ namespace MultiReplaceEngine {
             if (_errorSkipCount == 0) {
                 return std::wstring{};
             }
-            return localiseCount(L"status_recoverable_errors_skipped_summary",
+            return localizeCount(L"status_recoverable_errors_skipped_summary",
                 _errorSkipCount);
         }
 
@@ -95,7 +95,7 @@ namespace MultiReplaceEngine {
             if (!_skipAllErrors || _errorSkipCount == 0) {
                 return std::wstring{};
             }
-            return localiseCount(L"msgbox_recoverable_errors_skipped_notice",
+            return localizeCount(L"msgbox_recoverable_errors_skipped_notice",
                 _errorSkipCount);
         }
 
@@ -191,7 +191,7 @@ namespace MultiReplaceEngine {
 
         // Helper for the default endRun* hooks: pulls a translation key
         // and substitutes the count as $REPLACE_STRING.
-        static std::wstring localiseCount(const std::wstring& key,
+        static std::wstring localizeCount(const std::wstring& key,
             std::size_t count);
     };
 

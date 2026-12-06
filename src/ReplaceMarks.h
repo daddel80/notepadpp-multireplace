@@ -66,9 +66,9 @@ namespace ReplaceMarks {
     class Marks {
     public:
         // One indicator underlines replaced text, the other puts a triangle on the character after a deletion
-        void setIndicators(int marks, int deletions) noexcept { id_ = marks; deletionId_ = deletions; }
-        int indicator() const noexcept { return id_; }
-        bool empty() const noexcept { return stores_.empty(); }
+        void setIndicators(int marks, int deletions) noexcept { _id = marks; _deletionId = deletions; }
+        int indicator() const noexcept { return _id; }
+        bool empty() const noexcept { return _stores.empty(); }
 
         // Per view: a dotted underline, the usual sign of text with a hint behind it, and a triangle in the same grey,
         // fitted to the view's theme. The dots grow with the line height, so zoom, font and DPI changes call applyStroke again.
@@ -229,16 +229,16 @@ namespace ReplaceMarks {
         template <typename Visit>
         void eachMark(const Send& doc, const Store& store, std::intptr_t pos, Visit visit) const;
 
-        int id_ = -1;
-        int deletionId_ = -1;
-        std::unordered_map<std::intptr_t, Store> stores_;     // Scintilla document -> its records
-        std::unordered_map<std::intptr_t, Journal> journals_; // Scintilla document -> its undo steps
-        std::unordered_set<std::intptr_t> stale_;             // documents still showing marks of dropped records
-        Origin source_;
-        Pending pending_;
-        Replay replay_;
-        Capture capture_;
-        bool busy_ = false;                                    // reverting: its own changes are no edits
+        int _id = -1;
+        int _deletionId = -1;
+        std::unordered_map<std::intptr_t, Store> _stores;     // Scintilla document -> its records
+        std::unordered_map<std::intptr_t, Journal> _journals; // Scintilla document -> its undo steps
+        std::unordered_set<std::intptr_t> _stale;             // documents still showing marks of dropped records
+        Origin _source;
+        Pending _pending;
+        Replay _replay;
+        Capture _capture;
+        bool _busy = false;                                    // reverting: its own changes are no edits
     };
 
     // A calltip's text; [start, end) holds the original, drawn in the calltip's highlight color

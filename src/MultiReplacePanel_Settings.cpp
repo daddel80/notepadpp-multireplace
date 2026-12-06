@@ -46,7 +46,7 @@ namespace {
 
 std::wstring MultiReplace::configFilePath() {
     wchar_t configDir[MAX_PATH] = {};
-    ::SendMessage(nppData._nppHandle, NPPM_GETPLUGINSCONFIGDIR, MAX_PATH, reinterpret_cast<LPARAM>(configDir));
+    ::SendMessage(g_nppData._nppHandle, NPPM_GETPLUGINSCONFIGDIR, MAX_PATH, reinterpret_cast<LPARAM>(configDir));
     configDir[MAX_PATH - 1] = '\0'; // Ensure null-termination
     return std::wstring(configDir) + L"\\MultiReplace.ini";
 }
@@ -60,7 +60,7 @@ void MultiReplace::saveSettings() {
     const auto settingsPath = configFilePath();
 
     try {
-        syncUIToCache();
+        syncUiToCache();
         writeTabsToConfig();
         CFG.save(settingsPath);
         saveAllTabSnapshots();
@@ -69,13 +69,13 @@ void MultiReplace::saveSettings() {
     catch (const std::exception& ex) {
         std::wstring errorMessage = LM.get(L"msgbox_error_saving_settings",
             { std::wstring(ex.what(), ex.what() + strlen(ex.what())) });
-        MessageBox(nppData._nppHandle, errorMessage.c_str(),
+        MessageBox(g_nppData._nppHandle, errorMessage.c_str(),
             LM.get(L"msgbox_title_error").c_str(), MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
     }
     settingsSaved = true;
 }
 
-void MultiReplace::loadSettingsToPanelUI() {
+void MultiReplace::loadSettingsToPanelUi() {
 
     // Loading the history for the Find text field in reverse order
     int findHistoryCount = CFG.readInt(L"History", L"FindTextHistoryCount", 0);
@@ -158,39 +158,39 @@ void MultiReplace::loadSettingsToPanelUI() {
     _markReplacementsEnabled = isMarkReplacementsEnabled();
     if (_markReplacementsEnabled) applyReplaceMarksDwell(true);
 
-    useListEnabled = CFG.readBool(optSec(L"UseList"), L"UseList", true);
+    _useListEnabled = CFG.readBool(optSec(L"UseList"), L"UseList", true);
     updateUseListState(false);
 
     ResultDock::setWrapEnabled(CFG.readBool(optSec(L"DockWrap"), L"DockWrap", false));
     ResultDock::setPurgeEnabled(CFG.readBool(optSec(L"DockPurge"), L"DockPurge", false));
 
-    highlightMatchEnabled = CFG.readBool(optSec(L"HighlightMatch"), L"HighlightMatch", true);
-    newEntriesAtTop = CFG.readBool(optSec(L"NewEntriesAtTop"), L"NewEntriesAtTop", false);
-    scrollToNewEntries = CFG.readBool(optSec(L"ScrollToNewEntries"), L"ScrollToNewEntries", true);
-    flowTabsIntroDontShowEnabled = CFG.readBool(optSec(L"FlowTabsIntroDontShow"), L"FlowTabsIntroDontShow", false);
-    flowTabsNumericAlignEnabled = CFG.readBool(optSec(L"FlowTabsNumericAlign"), L"FlowTabsNumericAlign", true);
+    _highlightMatchEnabled = CFG.readBool(optSec(L"HighlightMatch"), L"HighlightMatch", true);
+    _newEntriesAtTop = CFG.readBool(optSec(L"NewEntriesAtTop"), L"NewEntriesAtTop", false);
+    _scrollToNewEntries = CFG.readBool(optSec(L"ScrollToNewEntries"), L"ScrollToNewEntries", true);
+    _flowTabsIntroDontShowEnabled = CFG.readBool(optSec(L"FlowTabsIntroDontShow"), L"FlowTabsIntroDontShow", false);
+    _flowTabsNumericAlignEnabled = CFG.readBool(optSec(L"FlowTabsNumericAlign"), L"FlowTabsNumericAlign", true);
 
-    muteSounds = CFG.readBool(optSec(L"MuteSounds"), L"MuteSounds", false);
-    doubleClickEditsEnabled = CFG.readBool(optSec(L"DoubleClickEdits"), L"DoubleClickEdits", true);
+    _muteSounds = CFG.readBool(optSec(L"MuteSounds"), L"MuteSounds", false);
+    _doubleClickEditsEnabled = CFG.readBool(optSec(L"DoubleClickEdits"), L"DoubleClickEdits", true);
 
     // Side Effect: Update Hover Text Logic
     bool newHover = CFG.readBool(optSec(L"HoverText"), L"HoverText", true);
-    if (isHoverTextEnabled != newHover) {
-        isHoverTextEnabled = newHover;
-        if (instance && instance->_replaceListView) {
-            DWORD ex = ListView_GetExtendedListViewStyle(instance->_replaceListView);
-            if (isHoverTextEnabled) ex |= LVS_EX_INFOTIP; else ex &= ~LVS_EX_INFOTIP;
-            ListView_SetExtendedListViewStyle(instance->_replaceListView, ex);
+    if (_isHoverTextEnabled != newHover) {
+        _isHoverTextEnabled = newHover;
+        if (_instance && _instance->_replaceListView) {
+            DWORD ex = ListView_GetExtendedListViewStyle(_instance->_replaceListView);
+            if (_isHoverTextEnabled) ex |= LVS_EX_INFOTIP; else ex &= ~LVS_EX_INFOTIP;
+            ListView_SetExtendedListViewStyle(_instance->_replaceListView, ex);
         }
     }
 
-    // CFG.readInt for editFieldSize
-    editFieldSize = CFG.readInt(optSec(L"EditFieldSize"), L"EditFieldSize", 5);
-    editFieldSize = std::clamp(editFieldSize, MIN_EDIT_FIELD_SIZE, MAX_EDIT_FIELD_SIZE);
+    // CFG.readInt for _editFieldSize
+    _editFieldSize = CFG.readInt(optSec(L"EditFieldSize"), L"EditFieldSize", 5);
+    _editFieldSize = std::clamp(_editFieldSize, MIN_EDIT_FIELD_SIZE, MAX_EDIT_FIELD_SIZE);
 
-    stayAfterReplaceEnabled = CFG.readBool(optSec(L"StayAfterReplace"), L"StayAfterReplace", false);
-    allFromCursorEnabled = CFG.readBool(optSec(L"AllFromCursor"), L"AllFromCursor", false);
-    groupResultsEnabled = CFG.readBool(optSec(L"GroupResults"), L"GroupResults", false);
+    _stayAfterReplaceEnabled = CFG.readBool(optSec(L"StayAfterReplace"), L"StayAfterReplace", false);
+    _allFromCursorEnabled = CFG.readBool(optSec(L"AllFromCursor"), L"AllFromCursor", false);
+    _groupResultsEnabled = CFG.readBool(optSec(L"GroupResults"), L"GroupResults", false);
 
     // Lua runtime options
     _luaSafeModeEnabled = CFG.readBool(L"Lua", L"SafeMode", false);
@@ -212,7 +212,7 @@ void MultiReplace::loadSettingsToPanelUI() {
     std::wstring quoteChar = CFG.readString(L"Scope", L"QuoteChar", L"\"");
     setTextInDialogItem(_hSelf, IDC_QUOTECHAR_EDIT, quoteChar);
 
-    CSVheaderLinesCount = CFG.readInt(L"Scope", L"HeaderLines", 1);
+    _csvHeaderLinesCount = CFG.readInt(L"Scope", L"HeaderLines", 1);
 
     // --- Load "Replace in Files" settings --------------------------
     _filesFilter = CFG.readString(L"ReplaceInFiles", L"Filter", L"*.*");
@@ -226,11 +226,11 @@ void MultiReplace::loadSettingsToPanelUI() {
     bool inHidden = CFG.readBool(L"ReplaceInFiles", L"InHiddenFolders", false);
     SendMessage(GetDlgItem(_hSelf, IDC_HIDDENFILES_CHECKBOX), BM_SETCHECK, inHidden ? BST_CHECKED : BST_UNCHECKED, 0);
 
-    limitFileSizeEnabled = CFG.readBool(L"ReplaceInFiles", L"LimitFileSize", false);
-    maxFileSizeMB = static_cast<size_t>(CFG.readInt(L"ReplaceInFiles", L"MaxFileSizeMB", 100));
-    skipBinaryFilesEnabled = CFG.readBool(L"ReplaceInFiles", L"SkipBinaryFiles", true);
-    searchOpenDocsEnabled = CFG.readBool(L"ReplaceInFiles", L"SearchOpenDocs", true);
-    loadThreads = parseLoadThreads(CFG.readString(L"ReplaceInFiles", L"LoadThreads", L"auto"));
+    _limitFileSizeEnabled = CFG.readBool(L"ReplaceInFiles", L"LimitFileSize", false);
+    _maxFileSizeMB = static_cast<size_t>(CFG.readInt(L"ReplaceInFiles", L"MaxFileSizeMB", 100));
+    _skipBinaryFilesEnabled = CFG.readBool(L"ReplaceInFiles", L"SkipBinaryFiles", true);
+    _searchOpenDocsEnabled = CFG.readBool(L"ReplaceInFiles", L"SearchOpenDocs", true);
+    _loadThreads = parseLoadThreads(CFG.readString(L"ReplaceInFiles", L"LoadThreads", L"auto"));
 
     // --- Load "Open Documents" panel settings ---
     _docsFilter = CFG.readString(L"OpenDocs", L"Filter", L"*.*");
@@ -244,7 +244,7 @@ void MultiReplace::loadSettingsToPanelUI() {
     fillTabColorCombo();
 
     // Set filter edit field to the active mode's value
-    const bool docsActive = (isReplaceAllInDocs || isFindAllInDocs);
+    const bool docsActive = (_isReplaceAllInDocs || _isFindAllInDocs);
     setTextInDialogItem(_hSelf, IDC_FILTER_EDIT, docsActive ? _docsFilter : _filesFilter);
 
     // Per-tab column state (widths, visibility, locks, order) is no
@@ -255,7 +255,7 @@ void MultiReplace::loadSettingsToPanelUI() {
     // for the very first tab.
 
     // Load file path; the hash V5 stored beside it is read in migrateLegacyList
-    listFilePath = CFG.readString(L"File", L"ListFilePath", L"");
+    _listFilePath = CFG.readString(L"File", L"ListFilePath", L"");
 
     if (selection) {
         CheckRadioButton(_hSelf, IDC_ALL_TEXT_RADIO, IDC_COLUMN_MODE_RADIO, IDC_SELECTION_RADIO);
@@ -268,42 +268,42 @@ void MultiReplace::loadSettingsToPanelUI() {
         CheckRadioButton(_hSelf, IDC_ALL_TEXT_RADIO, IDC_COLUMN_MODE_RADIO, IDC_ALL_TEXT_RADIO);
     }
 
-    setUIElementVisibility();
+    setUiElementVisibility();
 
     // --- FINAL UI REFRESH / SIDE EFFECTS ---
-    if (instance) {
+    if (_instance) {
         // 1. Apply Tooltips state
         bool currentTooltips = CFG.readBool(optSec(L"Tooltips"), L"Tooltips", true);
-        if (tooltipsEnabled != currentTooltips) {
-            tooltipsEnabled = currentTooltips;
-            instance->onTooltipsToggled(tooltipsEnabled);
+        if (_tooltipsEnabled != currentTooltips) {
+            _tooltipsEnabled = currentTooltips;
+            _instance->onTooltipsToggled(_tooltipsEnabled);
         }
         else {
-            tooltipsEnabled = currentTooltips; // Ensure sync
+            _tooltipsEnabled = currentTooltips; // Ensure sync
         }
 
         // 2. Update toolbar / use-list state
-        instance->updateUseListState(false);
+        _instance->updateUseListState(false);
 
         // 2b. Sync toolbar icon button and tab row visibility with list state
         {
-            const bool listShown = instance->useListEnabled || instance->keepListVisible;
+            const bool listShown = _instance->_useListEnabled || _instance->_keepListVisible;
             for (int id : { IDC_LOAD_FROM_CSV_BUTTON, IDC_SAVE_TO_CSV_BUTTON, IDC_UP_BUTTON, IDC_DOWN_BUTTON }) {
-                ShowWindow(GetDlgItem(instance->_hSelf, id), listShown ? SW_SHOW : SW_HIDE);
+                ShowWindow(GetDlgItem(_instance->_hSelf, id), listShown ? SW_SHOW : SW_HIDE);
             }
-            instance->setBottomRowVisible(listShown);
+            _instance->setBottomRowVisible(listShown);
         }
 
         // 4. Rebuild ListView columns to reflect visibility changes
-        if (instance->_replaceListView) {
-            instance->createListViewColumns(); // Applies isFindCountVisible etc.
+        if (_instance->_replaceListView) {
+            _instance->createListViewColumns(); // Applies _isFindCountVisible etc.
 
             // Refresh data and redraw
-            ListView_SetItemCountEx(instance->_replaceListView, instance->replaceListData.size(), LVSICF_NOINVALIDATEALL);
-            InvalidateRect(instance->_replaceListView, nullptr, TRUE);
+            ListView_SetItemCountEx(_instance->_replaceListView, _instance->_replaceListData.size(), LVSICF_NOINVALIDATEALL);
+            InvalidateRect(_instance->_replaceListView, nullptr, TRUE);
 
             // Update Header Icons (Checkmarks)
-            instance->updateHeaderSelection();
+            _instance->updateHeaderSelection();
         }
     }
 }
@@ -346,7 +346,7 @@ void MultiReplace::dropLegacyConfigEntries()
 }
 
 void MultiReplace::loadSettings() {
-    loadSettingsToPanelUI();
+    loadSettingsToPanelUi();
 
     // One-shot: move legacy "MultiReplace\snapshots" to "MultiReplace.tabs".
     migrateSnapshotsDir();
@@ -358,9 +358,9 @@ void MultiReplace::loadSettings() {
         if (_tabs.empty()) {
             // Defensive: empty [Tabs] section but dir exists.
             // Create an untitled primary tab so the UI has data.
-            replaceListData.clear();
-            listFilePath.clear();
-            originalListHash = ListHash::baselineOf(replaceListData);
+            _replaceListData.clear();
+            _listFilePath.clear();
+            _originalListHash = ListHash::baselineOf(_replaceListData);
             ensurePrimaryTabExists();
         }
     }
@@ -382,8 +382,8 @@ void MultiReplace::loadSettings() {
     // (Regex disables Whole Word) and the scope (CSV buttons). Radios
     // set by restoreStateFromTab via CheckRadioButton do not fire
     // WM_COMMAND, so we must call this explicitly here.
-    setUIElementVisibility();
-    ListView_SetItemCountEx(_replaceListView, replaceListData.size(), LVSICF_NOINVALIDATEALL);
+    setUiElementVisibility();
+    ListView_SetItemCountEx(_replaceListView, _replaceListData.size(), LVSICF_NOINVALIDATEALL);
     InvalidateRect(_replaceListView, nullptr, TRUE);
 
 }
@@ -395,25 +395,25 @@ BYTE MultiReplace::readTransparency(const wchar_t* key, BYTE fallback)
         static_cast<int>(MIN_TRANSPARENCY), static_cast<int>(MAX_TRANSPARENCY)));
 }
 
-void MultiReplace::loadUIConfigFromIni()
+void MultiReplace::loadUiConfigFromIni()
 {
-    if (!dpiMgr) return;
+    if (!_dpiMgr) return;
 
-    float oldScale = dpiMgr->getCustomScaleFactor();
+    float oldScale = _dpiMgr->getCustomScaleFactor();
 
     float customScaleFactor = CFG.readFloat(L"Window", L"ScaleFactor", 1.0f);
-    dpiMgr->setCustomScaleFactor(customScaleFactor);
+    _dpiMgr->setCustomScaleFactor(customScaleFactor);
 
     // --- scaled constants --------------------------------------
-    MIN_WIDTH_scaled = sx(MIN_WIDTH);
-    MIN_HEIGHT_scaled = sy(MIN_HEIGHT);
-    SHRUNK_HEIGHT_scaled = sy(SHRUNK_HEIGHT);
-    DEFAULT_COLUMN_WIDTH_FIND_scaled = sx(DEFAULT_COLUMN_WIDTH_FIND);
-    DEFAULT_COLUMN_WIDTH_REPLACE_scaled = sx(DEFAULT_COLUMN_WIDTH_REPLACE);
-    DEFAULT_COLUMN_WIDTH_COMMENTS_scaled = sx(DEFAULT_COLUMN_WIDTH_COMMENTS);
-    DEFAULT_COLUMN_WIDTH_FIND_COUNT_scaled = sx(DEFAULT_COLUMN_WIDTH_FIND_COUNT);
-    DEFAULT_COLUMN_WIDTH_REPLACE_COUNT_scaled = sx(DEFAULT_COLUMN_WIDTH_REPLACE_COUNT);
-    MIN_GENERAL_WIDTH_scaled = sx(MIN_GENERAL_WIDTH);
+    _minWidthScaled = sx(MIN_WIDTH);
+    _minHeightScaled = sy(MIN_HEIGHT);
+    _shrunkHeightScaled = sy(SHRUNK_HEIGHT);
+    _defaultColumnWidthFindScaled = sx(DEFAULT_COLUMN_WIDTH_FIND);
+    _defaultColumnWidthReplaceScaled = sx(DEFAULT_COLUMN_WIDTH_REPLACE);
+    _defaultColumnWidthCommentsScaled = sx(DEFAULT_COLUMN_WIDTH_COMMENTS);
+    _defaultColumnWidthFindCountScaled = sx(DEFAULT_COLUMN_WIDTH_FIND_COUNT);
+    _defaultColumnWidthReplaceCountScaled = sx(DEFAULT_COLUMN_WIDTH_REPLACE_COUNT);
+    _minGeneralWidthScaled = sx(MIN_GENERAL_WIDTH);
 
     // --- Hot-Reload Logic for Scaling --------------------------
     float ratio = 1.0f;  // No change by default
@@ -451,10 +451,10 @@ void MultiReplace::loadUIConfigFromIni()
     int savedLeft = CFG.readInt(L"Window", L"PosX", CENTER_ON_NPP);
     int savedTop = CFG.readInt(L"Window", L"PosY", CENTER_ON_NPP);
 
-    useListEnabled = CFG.readBool(optSec(L"UseList"), L"UseList", true);
-    keepListVisible = CFG.readBool(optSec(L"KeepListVisible"), L"KeepListVisible", false);
-    listDimIntensity = CFG.readInt(optSec(L"DimIntensity"), L"DimIntensity", 50);
-    tabMaxLength = std::clamp(CFG.readInt(optSec(L"TabMaxLength"), L"TabMaxLength", 15), 4, 60);
+    _useListEnabled = CFG.readBool(optSec(L"UseList"), L"UseList", true);
+    _keepListVisible = CFG.readBool(optSec(L"KeepListVisible"), L"KeepListVisible", false);
+    _listDimIntensity = CFG.readInt(optSec(L"DimIntensity"), L"DimIntensity", 50);
+    _tabMaxLength = std::clamp(CFG.readInt(optSec(L"TabMaxLength"), L"TabMaxLength", 15), 4, 60);
     {
         // DefaultEngine drives the engine choice for newly created tabs.
         // It is only updated by deliberate engine-selector clicks; loading
@@ -469,39 +469,39 @@ void MultiReplace::loadUIConfigFromIni()
     if (ratio != 1.0f) {
         savedWidth = static_cast<int>(savedWidth * ratio);
     }
-    int width = (savedWidth < MIN_WIDTH_scaled) ? MIN_WIDTH_scaled : savedWidth;
+    int width = (savedWidth < _minWidthScaled) ? _minWidthScaled : savedWidth;
 
-    useListOnHeight = CFG.readInt(L"Window", L"Height", sy(INIT_HEIGHT));
+    _useListOnHeight = CFG.readInt(L"Window", L"Height", sy(INIT_HEIGHT));
     // When scaling changed, the config value is at the old scale - rescale it
     if (ratio != 1.0f) {
-        useListOnHeight = static_cast<int>(useListOnHeight * ratio);
+        _useListOnHeight = static_cast<int>(_useListOnHeight * ratio);
     }
-    if (useListOnHeight < MIN_HEIGHT_scaled) useListOnHeight = MIN_HEIGHT_scaled;
+    if (_useListOnHeight < _minHeightScaled) _useListOnHeight = _minHeightScaled;
 
-    int height = (useListEnabled || keepListVisible) ? useListOnHeight : SHRUNK_HEIGHT_scaled;
+    int height = (_useListEnabled || _keepListVisible) ? _useListOnHeight : _shrunkHeightScaled;
 
     // Center over Notepad++ on first run (when no position saved in INI)
     if (savedLeft == CENTER_ON_NPP || savedTop == CENTER_ON_NPP) {
         RECT rcNpp;
-        if (::GetWindowRect(nppData._nppHandle, &rcNpp)) {
+        if (::GetWindowRect(g_nppData._nppHandle, &rcNpp)) {
             int nppW = rcNpp.right - rcNpp.left;
             int nppH = rcNpp.bottom - rcNpp.top;
-            windowRect.left = rcNpp.left + (nppW - width) / 2;
-            windowRect.top = rcNpp.top + (nppH - height) / 2;
+            _windowRect.left = rcNpp.left + (nppW - width) / 2;
+            _windowRect.top = rcNpp.top + (nppH - height) / 2;
         }
         else {
             // Fallback if GetWindowRect fails
-            windowRect.left = 100;
-            windowRect.top = 100;
+            _windowRect.left = 100;
+            _windowRect.top = 100;
         }
     }
     else {
-        windowRect.left = savedLeft;
-        windowRect.top = savedTop;
+        _windowRect.left = savedLeft;
+        _windowRect.top = savedTop;
     }
 
-    windowRect.right = windowRect.left + width;
-    windowRect.bottom = windowRect.top + height;
+    _windowRect.right = _windowRect.left + width;
+    _windowRect.bottom = _windowRect.top + height;
 
     // Per-tab column state (widths, visibility, locks, order) is no
     // longer read from the legacy [ListColumns] section. It lives in
@@ -509,17 +509,17 @@ void MultiReplace::loadUIConfigFromIni()
     // restoreStateFromTab when a tab is activated. Reading these here
     // would clobber the active tab's state on every Settings Apply.
 
-    foregroundTransparency = readTransparency(L"ForegroundTransparency", DEFAULT_FOREGROUND_TRANSPARENCY);
-    backgroundTransparency = readTransparency(L"BackgroundTransparency", DEFAULT_BACKGROUND_TRANSPARENCY);
+    _foregroundTransparency = readTransparency(L"ForegroundTransparency", DEFAULT_FOREGROUND_TRANSPARENCY);
+    _backgroundTransparency = readTransparency(L"BackgroundTransparency", DEFAULT_BACKGROUND_TRANSPARENCY);
 
-    tooltipsEnabled = CFG.readBool(optSec(L"Tooltips"), L"Tooltips", true);
-    isHoverTextEnabled = CFG.readBool(optSec(L"HoverText"), L"HoverText", true);
+    _tooltipsEnabled = CFG.readBool(optSec(L"Tooltips"), L"Tooltips", true);
+    _isHoverTextEnabled = CFG.readBool(optSec(L"HoverText"), L"HoverText", true);
 
-    resultDockPerEntryColorsEnabled = CFG.readBool(optSec(L"ResultDockPerEntryColors"), L"ResultDockPerEntryColors", true);
-    useListColorsForMarking = CFG.readBool(optSec(L"UseListColorsForMarking"), L"UseListColorsForMarking", true);
-    pickupSelection = CFG.readBool(optSec(L"PickupSelection"), L"PickupSelection", true);
-    autoEscapeForFindInput = CFG.readBool(optSec(L"AutoEscapeForFindInput"), L"AutoEscapeForFindInput", false);
-    ResultDock::setPerEntryColorsEnabled(resultDockPerEntryColorsEnabled);
+    _resultDockPerEntryColorsEnabled = CFG.readBool(optSec(L"ResultDockPerEntryColors"), L"ResultDockPerEntryColors", true);
+    _useListColorsForMarking = CFG.readBool(optSec(L"UseListColorsForMarking"), L"UseListColorsForMarking", true);
+    _pickupSelection = CFG.readBool(optSec(L"PickupSelection"), L"PickupSelection", true);
+    _autoEscapeForFindInput = CFG.readBool(optSec(L"AutoEscapeForFindInput"), L"AutoEscapeForFindInput", false);
+    ResultDock::setPerEntryColorsEnabled(_resultDockPerEntryColorsEnabled);
 
     if (_replaceListView)
     {
@@ -531,7 +531,7 @@ void MultiReplace::loadUIConfigFromIni()
         if (ratio != 1.0f) {
             SendMessage(_replaceListView, WM_SETREDRAW, FALSE, 0);
             createListViewColumns(WidthMode::UseStored);
-            ListView_SetItemCountEx(_replaceListView, replaceListData.size(), LVSICF_NOINVALIDATEALL);
+            ListView_SetItemCountEx(_replaceListView, _replaceListData.size(), LVSICF_NOINVALIDATEALL);
             SendMessage(_replaceListView, WM_SETREDRAW, TRUE, 0);
             InvalidateRect(_replaceListView, nullptr, TRUE);
         }
@@ -544,12 +544,12 @@ void MultiReplace::loadUIConfigFromIni()
     }
 
     if (_hSelf)
-        setWindowTransparency(_hSelf, foregroundTransparency);
+        setWindowTransparency(_hSelf, _foregroundTransparency);
 }
 
 const wchar_t* MultiReplace::optSec(const std::wstring& key)
 {
-    static const std::unordered_map<std::wstring, const wchar_t*> kSectionOf = {
+    static const std::unordered_map<std::wstring, const wchar_t*> SECTION_OF = {
         { L"StayAfterReplace",         L"SearchAndReplace" },
         { L"AllFromCursor",            L"SearchAndReplace" },
         { L"MuteSounds",               L"SearchAndReplace" },
@@ -581,8 +581,8 @@ const wchar_t* MultiReplace::optSec(const std::wstring& key)
         { L"BookmarkMatches",          L"Interface" },
         { L"TabMaxLength",             L"Interface" },
     };
-    auto it = kSectionOf.find(key);
-    return it != kSectionOf.end() ? it->second : L"Options";
+    auto it = SECTION_OF.find(key);
+    return it != SECTION_OF.end() ? it->second : L"Options";
 }
 
 MultiReplace::Settings MultiReplace::getSettings()
@@ -664,27 +664,27 @@ void MultiReplace::writeStructToConfig(const Settings& s)
 // Auto-reopen fires only when both are set. All reads and writes
 // go through the CFG cache, which setInfo() populates before the
 // first menu interaction or NPPN_READY.
-static const wchar_t kGeneralIniSection[] = L"General";
-static const wchar_t kGeneralIniKeyReopenOnStartup[] = L"ReopenOnStartup";
-static const wchar_t kGeneralIniKeyPanelWasVisible[] = L"PanelWasVisible";
+static const wchar_t GENERAL_INI_SECTION[] = L"General";
+static const wchar_t GENERAL_INI_KEY_REOPEN_ON_STARTUP[] = L"ReopenOnStartup";
+static const wchar_t GENERAL_INI_KEY_PANEL_WAS_VISIBLE[] = L"PanelWasVisible";
 
 void MultiReplace::migrateLegacyStartupKeys()
 {
     // Rename [General]/RestoreOnStartup -> ReopenOnStartup, preserving the
     // value. Guard avoids clobbering a value the new key may already hold.
-    const wchar_t kLegacyReopenKey[] = L"RestoreOnStartup";
+    const wchar_t LEGACY_REOPEN_KEY[] = L"RestoreOnStartup";
 
     const bool hasLegacy = !CFG.readString(
-        kGeneralIniSection, kLegacyReopenKey, L"").empty();
+        GENERAL_INI_SECTION, LEGACY_REOPEN_KEY, L"").empty();
     const bool hasCurrent = !CFG.readString(
-        kGeneralIniSection, kGeneralIniKeyReopenOnStartup, L"").empty();
+        GENERAL_INI_SECTION, GENERAL_INI_KEY_REOPEN_ON_STARTUP, L"").empty();
 
     if (hasLegacy && !hasCurrent) {
         const bool val = CFG.readBool(
-            kGeneralIniSection, kLegacyReopenKey, false);
-        CFG.writeBool(kGeneralIniSection, kGeneralIniKeyReopenOnStartup, val);
+            GENERAL_INI_SECTION, LEGACY_REOPEN_KEY, false);
+        CFG.writeBool(GENERAL_INI_SECTION, GENERAL_INI_KEY_REOPEN_ON_STARTUP, val);
     }
-    CFG.eraseKey(kGeneralIniSection, kLegacyReopenKey);
+    CFG.eraseKey(GENERAL_INI_SECTION, LEGACY_REOPEN_KEY);
 }
 
 void MultiReplace::migrateOptionsLayout()
@@ -693,8 +693,8 @@ void MultiReplace::migrateOptionsLayout()
     // function-based sections. Runs only while the INI still carries the
     // old schema (IniSchemaVersion < 2). save() then writes the new layout,
     // so this is a no-op on every subsequent start.
-    const wchar_t kSchemaKey[] = L"IniSchemaVersion";
-    const int schema = CFG.readInt(kGeneralIniSection, kSchemaKey, 1);
+    const wchar_t SCHEMA_KEY[] = L"IniSchemaVersion";
+    const int schema = CFG.readInt(GENERAL_INI_SECTION, SCHEMA_KEY, 1);
     if (schema >= 2) return;
 
     // The 29 categorized keys. optSec() is the single source of truth for
@@ -714,7 +714,7 @@ void MultiReplace::migrateOptionsLayout()
         CFG.moveKey(L"Options", k, optSec(k));
     }
 
-    CFG.writeInt(kGeneralIniSection, kSchemaKey, 2);
+    CFG.writeInt(GENERAL_INI_SECTION, SCHEMA_KEY, 2);
 }
 
 void MultiReplace::loadConfigOnce()
@@ -730,7 +730,7 @@ void MultiReplace::loadConfigOnce()
     migrateOptionsLayout();
 }
 
-void MultiReplace::syncUIToCache()
+void MultiReplace::syncUiToCache()
 {
     // Window Position & Size
     RECT currentRect;
@@ -740,21 +740,21 @@ void MultiReplace::syncUIToCache()
     CFG.writeInt(L"Window", L"Width", currentRect.right - currentRect.left);
 
     int height = currentRect.bottom - currentRect.top;
-    if (useListEnabled) {
-        useListOnHeight = height;
+    if (_useListEnabled) {
+        _useListOnHeight = height;
     }
-    CFG.writeInt(L"Window", L"Height", useListOnHeight);
+    CFG.writeInt(L"Window", L"Height", _useListOnHeight);
 
     // ScaleFactor: truncate to 1 decimal place like original code
-    std::wstring scaleStr = std::to_wstring(dpiMgr->getCustomScaleFactor());
+    std::wstring scaleStr = std::to_wstring(_dpiMgr->getCustomScaleFactor());
     size_t dotPos = scaleStr.find(L'.');
     if (dotPos != std::wstring::npos && dotPos + 2 < scaleStr.length()) {
         scaleStr = scaleStr.substr(0, dotPos + 2);
     }
     CFG.writeString(L"Window", L"ScaleFactor", scaleStr);
 
-    CFG.writeInt(L"Window", L"ForegroundTransparency", foregroundTransparency);
-    CFG.writeInt(L"Window", L"BackgroundTransparency", backgroundTransparency);
+    CFG.writeInt(L"Window", L"ForegroundTransparency", _foregroundTransparency);
+    CFG.writeInt(L"Window", L"BackgroundTransparency", _backgroundTransparency);
 
     // Column Widths are read from the live ListView into the global
     // members so captureStateIntoTab (called via writeTabsToConfig)
@@ -768,25 +768,25 @@ void MultiReplace::syncUIToCache()
 
     CFG.writeBool(optSec(L"ButtonsMode"), L"ButtonsMode", IsDlgButtonChecked(_hSelf, IDC_2_BUTTONS_MODE) == BST_CHECKED);
     CFG.writeBool(optSec(L"BookmarkMatches"), L"BookmarkMatches", IsDlgButtonChecked(_hSelf, IDC_BOOKMARK_MATCHES_CHECKBOX) == BST_CHECKED);
-    CFG.writeBool(optSec(L"UseList"), L"UseList", useListEnabled);
+    CFG.writeBool(optSec(L"UseList"), L"UseList", _useListEnabled);
 
     // Config-managed Options
-    CFG.writeBool(optSec(L"Tooltips"), L"Tooltips", tooltipsEnabled);
-    CFG.writeBool(optSec(L"HighlightMatch"), L"HighlightMatch", highlightMatchEnabled);
-    CFG.writeBool(optSec(L"FlowTabsIntroDontShow"), L"FlowTabsIntroDontShow", flowTabsIntroDontShowEnabled);
-    CFG.writeBool(optSec(L"FlowTabsNumericAlign"), L"FlowTabsNumericAlign", flowTabsNumericAlignEnabled);
-    CFG.writeBool(optSec(L"MuteSounds"), L"MuteSounds", muteSounds);
-    CFG.writeBool(optSec(L"DoubleClickEdits"), L"DoubleClickEdits", doubleClickEditsEnabled);
-    CFG.writeBool(optSec(L"HoverText"), L"HoverText", isHoverTextEnabled);
-    CFG.writeInt(optSec(L"EditFieldSize"), L"EditFieldSize", editFieldSize);
-    CFG.writeBool(optSec(L"StayAfterReplace"), L"StayAfterReplace", stayAfterReplaceEnabled);
-    CFG.writeBool(optSec(L"AllFromCursor"), L"AllFromCursor", allFromCursorEnabled);
-    CFG.writeBool(optSec(L"GroupResults"), L"GroupResults", groupResultsEnabled);
-    CFG.writeBool(optSec(L"KeepListVisible"), L"KeepListVisible", keepListVisible);
-    CFG.writeBool(optSec(L"NewEntriesAtTop"), L"NewEntriesAtTop", newEntriesAtTop);
-    CFG.writeBool(optSec(L"ScrollToNewEntries"), L"ScrollToNewEntries", scrollToNewEntries);
-    CFG.writeInt(optSec(L"DimIntensity"), L"DimIntensity", listDimIntensity);
-    CFG.writeInt(optSec(L"TabMaxLength"), L"TabMaxLength", tabMaxLength);
+    CFG.writeBool(optSec(L"Tooltips"), L"Tooltips", _tooltipsEnabled);
+    CFG.writeBool(optSec(L"HighlightMatch"), L"HighlightMatch", _highlightMatchEnabled);
+    CFG.writeBool(optSec(L"FlowTabsIntroDontShow"), L"FlowTabsIntroDontShow", _flowTabsIntroDontShowEnabled);
+    CFG.writeBool(optSec(L"FlowTabsNumericAlign"), L"FlowTabsNumericAlign", _flowTabsNumericAlignEnabled);
+    CFG.writeBool(optSec(L"MuteSounds"), L"MuteSounds", _muteSounds);
+    CFG.writeBool(optSec(L"DoubleClickEdits"), L"DoubleClickEdits", _doubleClickEditsEnabled);
+    CFG.writeBool(optSec(L"HoverText"), L"HoverText", _isHoverTextEnabled);
+    CFG.writeInt(optSec(L"EditFieldSize"), L"EditFieldSize", _editFieldSize);
+    CFG.writeBool(optSec(L"StayAfterReplace"), L"StayAfterReplace", _stayAfterReplaceEnabled);
+    CFG.writeBool(optSec(L"AllFromCursor"), L"AllFromCursor", _allFromCursorEnabled);
+    CFG.writeBool(optSec(L"GroupResults"), L"GroupResults", _groupResultsEnabled);
+    CFG.writeBool(optSec(L"KeepListVisible"), L"KeepListVisible", _keepListVisible);
+    CFG.writeBool(optSec(L"NewEntriesAtTop"), L"NewEntriesAtTop", _newEntriesAtTop);
+    CFG.writeBool(optSec(L"ScrollToNewEntries"), L"ScrollToNewEntries", _scrollToNewEntries);
+    CFG.writeInt(optSec(L"DimIntensity"), L"DimIntensity", _listDimIntensity);
+    CFG.writeInt(optSec(L"TabMaxLength"), L"TabMaxLength", _tabMaxLength);
     CFG.writeString(optSec(L"DefaultEngine"), L"DefaultEngine",
         MultiReplaceEngine::engineTypeToString(_defaultEngine));
     CFG.writeBool(optSec(L"DockWrap"), L"DockWrap", ResultDock::wrapEnabled());
@@ -802,30 +802,30 @@ void MultiReplace::syncUIToCache()
     CFG.writeBool(L"Engines", L"ShowErrorDialogs", _formulaErrorDialogEnabled);
 
     // Scope - only HeaderLines is global (settings-dialog)
-    CFG.writeInt(L"Scope", L"HeaderLines", static_cast<int>(CSVheaderLinesCount));
+    CFG.writeInt(L"Scope", L"HeaderLines", static_cast<int>(_csvHeaderLinesCount));
 
     // Persist the current filter edit field into the active mode's member variable
-    const bool savingDocsMode = (isReplaceAllInDocs || isFindAllInDocs);
+    const bool savingDocsMode = (_isReplaceAllInDocs || _isFindAllInDocs);
     if (savingDocsMode)
         _docsFilter = getTextFromDialogItem(_hSelf, IDC_FILTER_EDIT);
     else
         _filesFilter = getTextFromDialogItem(_hSelf, IDC_FILTER_EDIT);
 
     // Replace in Files - only settings-dialog keys remain global
-    CFG.writeBool(L"ReplaceInFiles", L"LimitFileSize", limitFileSizeEnabled);
-    CFG.writeInt(L"ReplaceInFiles", L"MaxFileSizeMB", static_cast<int>(maxFileSizeMB));
-    CFG.writeBool(L"ReplaceInFiles", L"SkipBinaryFiles", skipBinaryFilesEnabled);
-    CFG.writeBool(L"ReplaceInFiles", L"SearchOpenDocs", searchOpenDocsEnabled);
+    CFG.writeBool(L"ReplaceInFiles", L"LimitFileSize", _limitFileSizeEnabled);
+    CFG.writeInt(L"ReplaceInFiles", L"MaxFileSizeMB", static_cast<int>(_maxFileSizeMB));
+    CFG.writeBool(L"ReplaceInFiles", L"SkipBinaryFiles", _skipBinaryFilesEnabled);
+    CFG.writeBool(L"ReplaceInFiles", L"SearchOpenDocs", _searchOpenDocsEnabled);
 
     // INI only; "auto" is written too, so the switch can be found
-    CFG.writeString(L"ReplaceInFiles", L"LoadThreads", (loadThreads < 0) ? L"auto" : std::to_wstring(loadThreads));
+    CFG.writeString(L"ReplaceInFiles", L"LoadThreads", (_loadThreads < 0) ? L"auto" : std::to_wstring(_loadThreads));
 
     // Open Documents - the tab color is panel-wide, not per list tab
     CFG.writeInt(L"OpenDocs", L"TabColorMask", static_cast<int>(_docsTabColorMask));
 
     // [File]/ListFilePath and [File]/OriginalListHash are no longer
     // written - per-tab equivalents are under [Tabs]. Legacy reads
-    // remain in loadSettingsToPanelUI for one-time migration.
+    // remain in loadSettingsToPanelUi for one-time migration.
 
     // History
     syncHistoryToCache(GetDlgItem(_hSelf, IDC_FIND_EDIT), L"FindTextHistory");
@@ -837,7 +837,7 @@ void MultiReplace::syncUIToCache()
 void MultiReplace::syncHistoryToCache(HWND hComboBox, const std::wstring& keyPrefix)
 {
     LRESULT count = SendMessage(hComboBox, CB_GETCOUNT, 0, 0);
-    int itemsToSave = std::min(static_cast<int>(count), maxHistoryItems);
+    int itemsToSave = std::min(static_cast<int>(count), _maxHistoryItems);
 
     CFG.writeInt(L"History", keyPrefix + L"Count", itemsToSave);
 
@@ -854,30 +854,30 @@ void MultiReplace::applyConfigSettingsOnly()
 {
     // Tooltip
     bool newTooltips = CFG.readBool(optSec(L"Tooltips"), L"Tooltips", true);
-    if (tooltipsEnabled != newTooltips) {
-        tooltipsEnabled = newTooltips;
-        onTooltipsToggled(tooltipsEnabled);
+    if (_tooltipsEnabled != newTooltips) {
+        _tooltipsEnabled = newTooltips;
+        onTooltipsToggled(_tooltipsEnabled);
     }
 
     // Boolean Options
-    muteSounds = CFG.readBool(optSec(L"MuteSounds"), L"MuteSounds", false);
-    doubleClickEditsEnabled = CFG.readBool(optSec(L"DoubleClickEdits"), L"DoubleClickEdits", true);
-    highlightMatchEnabled = CFG.readBool(optSec(L"HighlightMatch"), L"HighlightMatch", true);
-    newEntriesAtTop = CFG.readBool(optSec(L"NewEntriesAtTop"), L"NewEntriesAtTop", false);
-    scrollToNewEntries = CFG.readBool(optSec(L"ScrollToNewEntries"), L"ScrollToNewEntries", true);
-    stayAfterReplaceEnabled = CFG.readBool(optSec(L"StayAfterReplace"), L"StayAfterReplace", false);
-    allFromCursorEnabled = CFG.readBool(optSec(L"AllFromCursor"), L"AllFromCursor", false);
-    groupResultsEnabled = CFG.readBool(optSec(L"GroupResults"), L"GroupResults", false);
-    flowTabsIntroDontShowEnabled = CFG.readBool(optSec(L"FlowTabsIntroDontShow"), L"FlowTabsIntroDontShow", false);
-    flowTabsNumericAlignEnabled = CFG.readBool(optSec(L"FlowTabsNumericAlign"), L"FlowTabsNumericAlign", true);
+    _muteSounds = CFG.readBool(optSec(L"MuteSounds"), L"MuteSounds", false);
+    _doubleClickEditsEnabled = CFG.readBool(optSec(L"DoubleClickEdits"), L"DoubleClickEdits", true);
+    _highlightMatchEnabled = CFG.readBool(optSec(L"HighlightMatch"), L"HighlightMatch", true);
+    _newEntriesAtTop = CFG.readBool(optSec(L"NewEntriesAtTop"), L"NewEntriesAtTop", false);
+    _scrollToNewEntries = CFG.readBool(optSec(L"ScrollToNewEntries"), L"ScrollToNewEntries", true);
+    _stayAfterReplaceEnabled = CFG.readBool(optSec(L"StayAfterReplace"), L"StayAfterReplace", false);
+    _allFromCursorEnabled = CFG.readBool(optSec(L"AllFromCursor"), L"AllFromCursor", false);
+    _groupResultsEnabled = CFG.readBool(optSec(L"GroupResults"), L"GroupResults", false);
+    _flowTabsIntroDontShowEnabled = CFG.readBool(optSec(L"FlowTabsIntroDontShow"), L"FlowTabsIntroDontShow", false);
+    _flowTabsNumericAlignEnabled = CFG.readBool(optSec(L"FlowTabsNumericAlign"), L"FlowTabsNumericAlign", true);
     _luaSafeModeEnabled = CFG.readBool(L"Lua", L"SafeMode", false);
     _formulaErrorDialogEnabled = CFG.readBool(L"Engines", L"ShowErrorDialogs", true);
-    limitFileSizeEnabled = CFG.readBool(L"ReplaceInFiles", L"LimitFileSize", false);
-    maxFileSizeMB = CFG.readInt(L"ReplaceInFiles", L"MaxFileSizeMB", 100);
-    skipBinaryFilesEnabled = CFG.readBool(L"ReplaceInFiles", L"SkipBinaryFiles", true);
-    searchOpenDocsEnabled = CFG.readBool(L"ReplaceInFiles", L"SearchOpenDocs", true);
-    pickupSelection = CFG.readBool(optSec(L"PickupSelection"), L"PickupSelection", true);
-    autoEscapeForFindInput = CFG.readBool(optSec(L"AutoEscapeForFindInput"), L"AutoEscapeForFindInput", false);
+    _limitFileSizeEnabled = CFG.readBool(L"ReplaceInFiles", L"LimitFileSize", false);
+    _maxFileSizeMB = CFG.readInt(L"ReplaceInFiles", L"MaxFileSizeMB", 100);
+    _skipBinaryFilesEnabled = CFG.readBool(L"ReplaceInFiles", L"SkipBinaryFiles", true);
+    _searchOpenDocsEnabled = CFG.readBool(L"ReplaceInFiles", L"SearchOpenDocs", true);
+    _pickupSelection = CFG.readBool(optSec(L"PickupSelection"), L"PickupSelection", true);
+    _autoEscapeForFindInput = CFG.readBool(optSec(L"AutoEscapeForFindInput"), L"AutoEscapeForFindInput", false);
 
     // Library Mode: keep list visible
     setKeepListVisible(CFG.readBool(optSec(L"KeepListVisible"), L"KeepListVisible", false));
@@ -885,44 +885,44 @@ void MultiReplace::applyConfigSettingsOnly()
     // Dim intensity (0..100). A value change only affects the next
     // repaint of the dimmed list; no explicit refresh is needed here.
     int newDimIntensity = CFG.readInt(optSec(L"DimIntensity"), L"DimIntensity", 50);
-    if (listDimIntensity != newDimIntensity) {
-        listDimIntensity = newDimIntensity;
+    if (_listDimIntensity != newDimIntensity) {
+        _listDimIntensity = newDimIntensity;
         // Repaint if the list is currently dimmed so the change is
         // visible immediately; otherwise it will naturally pick up
         // the new value at the next dim event.
-        if (_replaceListView && (_altBypassActive || (!useListEnabled && keepListVisible))) {
+        if (_replaceListView && (_altBypassActive || (!_useListEnabled && _keepListVisible))) {
             InvalidateRect(_replaceListView, nullptr, TRUE);
         }
     }
 
-    resultDockPerEntryColorsEnabled = CFG.readBool(optSec(L"ResultDockPerEntryColors"), L"ResultDockPerEntryColors", true);
-    useListColorsForMarking = CFG.readBool(optSec(L"UseListColorsForMarking"), L"UseListColorsForMarking", true);
-    ResultDock::setPerEntryColorsEnabled(resultDockPerEntryColorsEnabled);
+    _resultDockPerEntryColorsEnabled = CFG.readBool(optSec(L"ResultDockPerEntryColors"), L"ResultDockPerEntryColors", true);
+    _useListColorsForMarking = CFG.readBool(optSec(L"UseListColorsForMarking"), L"UseListColorsForMarking", true);
+    ResultDock::setPerEntryColorsEnabled(_resultDockPerEntryColorsEnabled);
 
     // Hover Text
     bool newHover = CFG.readBool(optSec(L"HoverText"), L"HoverText", true);
-    if (isHoverTextEnabled != newHover) {
-        isHoverTextEnabled = newHover;
+    if (_isHoverTextEnabled != newHover) {
+        _isHoverTextEnabled = newHover;
         if (_replaceListView) {
             DWORD ex = ListView_GetExtendedListViewStyle(_replaceListView);
-            if (isHoverTextEnabled) ex |= LVS_EX_INFOTIP; else ex &= ~LVS_EX_INFOTIP;
+            if (_isHoverTextEnabled) ex |= LVS_EX_INFOTIP; else ex &= ~LVS_EX_INFOTIP;
             ListView_SetExtendedListViewStyle(_replaceListView, ex);
         }
     }
 
     // Integer Options
-    editFieldSize = CFG.readInt(optSec(L"EditFieldSize"), L"EditFieldSize", 5);
-    editFieldSize = std::clamp(editFieldSize, MIN_EDIT_FIELD_SIZE, MAX_EDIT_FIELD_SIZE);
+    _editFieldSize = CFG.readInt(optSec(L"EditFieldSize"), L"EditFieldSize", 5);
+    _editFieldSize = std::clamp(_editFieldSize, MIN_EDIT_FIELD_SIZE, MAX_EDIT_FIELD_SIZE);
 
     // Tab label length. On change, rebuild the tab strip so existing
     // labels pick up the new truncation immediately.
     int newTabMaxLength = std::clamp(CFG.readInt(optSec(L"TabMaxLength"), L"TabMaxLength", 15), 4, 60);
-    if (tabMaxLength != newTabMaxLength) {
-        tabMaxLength = newTabMaxLength;
+    if (_tabMaxLength != newTabMaxLength) {
+        _tabMaxLength = newTabMaxLength;
         rebuildTabControl();
     }
 
-    CSVheaderLinesCount = CFG.readInt(L"Scope", L"HeaderLines", 1);
+    _csvHeaderLinesCount = CFG.readInt(L"Scope", L"HeaderLines", 1);
 
     // Column visibility used to live in [ListColumns] globals. It is
     // now per-tab and maintained via restoreStateFromTab on tab
@@ -931,15 +931,15 @@ void MultiReplace::applyConfigSettingsOnly()
     // dialog, so the block is intentionally gone.
 
     // Transparency
-    foregroundTransparency = readTransparency(L"ForegroundTransparency", DEFAULT_FOREGROUND_TRANSPARENCY);
-    backgroundTransparency = readTransparency(L"BackgroundTransparency", DEFAULT_BACKGROUND_TRANSPARENCY);
-    if (_hSelf) setWindowTransparency(_hSelf, foregroundTransparency);
+    _foregroundTransparency = readTransparency(L"ForegroundTransparency", DEFAULT_FOREGROUND_TRANSPARENCY);
+    _backgroundTransparency = readTransparency(L"BackgroundTransparency", DEFAULT_BACKGROUND_TRANSPARENCY);
+    if (_hSelf) setWindowTransparency(_hSelf, _foregroundTransparency);
 
     updateUseListState(false);
 
     // Sync toolbar icon button and tab row visibility with list state
     {
-        const bool listShown = useListEnabled || keepListVisible;
+        const bool listShown = _useListEnabled || _keepListVisible;
         for (int id : { IDC_LOAD_FROM_CSV_BUTTON, IDC_SAVE_TO_CSV_BUTTON, IDC_UP_BUTTON, IDC_DOWN_BUTTON }) {
             ShowWindow(GetDlgItem(_hSelf, id), listShown ? SW_SHOW : SW_HIDE);
         }
@@ -963,10 +963,10 @@ void MultiReplace::signalShutdown() {
     // is a startup snapshot and would clobber direct INI edits the user
     // made during this session; the reload pulls those in before
     // PanelWasVisible is updated and saved.
-    const bool panelVisible = instance && IsWindowVisible(instance->_hSelf);
+    const bool panelVisible = _instance && IsWindowVisible(_instance->_hSelf);
 
     if (panelVisible) {
-        CFG.writeBool(kGeneralIniSection, kGeneralIniKeyPanelWasVisible, true);
+        CFG.writeBool(GENERAL_INI_SECTION, GENERAL_INI_KEY_PANEL_WAS_VISIBLE, true);
     }
     else {
         const auto settingsPath = configFilePath();
@@ -975,15 +975,15 @@ void MultiReplace::signalShutdown() {
         // also revives dead legacy entries. Once the workspace is on the
         // V6 layout (snapshots dir exists, migration long done) those are
         // pure leftovers - drop them so the panel-closed save stays clean.
-        if (instance && snapshotsDirExists())
-            instance->dropLegacyConfigEntries();
-        CFG.writeBool(kGeneralIniSection, kGeneralIniKeyPanelWasVisible, false);
+        if (_instance && snapshotsDirExists())
+            _instance->dropLegacyConfigEntries();
+        CFG.writeBool(GENERAL_INI_SECTION, GENERAL_INI_KEY_PANEL_WAS_VISIBLE, false);
         CFG.save(settingsPath);
     }
 
-    if (instance) {
-        instance->_isShuttingDown = true;
-        instance->_isCancelRequested = true; // Also trigger the cancel flag
+    if (_instance) {
+        _instance->_isShuttingDown = true;
+        _instance->_isCancelRequested = true; // Also trigger the cancel flag
     }
 }
 
@@ -991,14 +991,14 @@ bool MultiReplace::shouldReopenPanelOnStartup() {
     // Called from beNotified on NPPN_READY. Auto-reopen only when
     // both flags are set: the user opted in, and the panel was open
     // at the last shutdown.
-    if (!CFG.readBool(kGeneralIniSection, kGeneralIniKeyReopenOnStartup, false))
+    if (!CFG.readBool(GENERAL_INI_SECTION, GENERAL_INI_KEY_REOPEN_ON_STARTUP, false))
         return false;
-    return CFG.readBool(kGeneralIniSection, kGeneralIniKeyPanelWasVisible, false);
+    return CFG.readBool(GENERAL_INI_SECTION, GENERAL_INI_KEY_PANEL_WAS_VISIBLE, false);
 }
 
 bool MultiReplace::isReopenOnStartupEnabled() {
     // Menu-checkmark query. Works before and after the panel exists.
-    return CFG.readBool(kGeneralIniSection, kGeneralIniKeyReopenOnStartup, false);
+    return CFG.readBool(GENERAL_INI_SECTION, GENERAL_INI_KEY_REOPEN_ON_STARTUP, false);
 }
 
 void MultiReplace::toggleReopenOnStartup() {
@@ -1007,7 +1007,7 @@ void MultiReplace::toggleReopenOnStartup() {
     // not open the panel afterwards (in which case WM_DESTROY would
     // not fire and saveSettings() would never run).
     const bool newValue = !isReopenOnStartupEnabled();
-    CFG.writeBool(kGeneralIniSection, kGeneralIniKeyReopenOnStartup, newValue);
+    CFG.writeBool(GENERAL_INI_SECTION, GENERAL_INI_KEY_REOPEN_ON_STARTUP, newValue);
 
     const auto settingsPath = configFilePath();
     CFG.save(settingsPath);

@@ -34,7 +34,7 @@ namespace NumberRanges {
         int to = 0;     // below from for a range typed downwards
     };
 
-    constexpr int noLimit = (std::numeric_limits<int>::max)();
+    constexpr int NO_LIMIT = (std::numeric_limits<int>::max)();
 
     // Each part between commas is a number or a range, read like std::stoi; empty parts are skipped.
     // False if a part is neither, or holds a number below 1 or above maxValue

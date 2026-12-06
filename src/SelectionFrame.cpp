@@ -45,8 +45,8 @@ namespace SelectionFrame {
 
     void Frame::applyStyle(const Send& view, const EditorPalette::Theme& theme) const
     {
-        if (id_ < 0) return;
-        const auto id = static_cast<std::uintptr_t>(id_);
+        if (_id < 0) return;
+        const auto id = static_cast<std::uintptr_t>(_id);
         const EditorPalette::Color color = EditorPalette::visible(theme.dark ? DARK_COLOR : LIGHT_COLOR, theme);
         view(SCI_INDICSETSTYLE, id, INDIC_STRAIGHTBOX);
         view(SCI_INDICSETFORE, id, static_cast<std::intptr_t>(color));
@@ -58,11 +58,11 @@ namespace SelectionFrame {
 
     void Frame::draw(const Send& doc, const std::vector<Span>& spans)
     {
-        deleted_ = {};
-        if (id_ < 0) return;
+        _deleted = {};
+        if (_id < 0) return;
         const KeepCurrent keep(doc);
-        clearAll(doc, id_);
-        doc(SCI_SETINDICATORVALUE, static_cast<std::uintptr_t>(generation_), 0);
+        clearAll(doc, _id);
+        doc(SCI_SETINDICATORVALUE, static_cast<std::uintptr_t>(_generation), 0);
         for (const Span& span : spans) {
             if (span.end > span.start) doc(SCI_INDICATORFILLRANGE, static_cast<std::uintptr_t>(span.start), span.end - span.start);
         }
@@ -70,32 +70,32 @@ namespace SelectionFrame {
 
     void Frame::erase(const Send& doc)
     {
-        deleted_ = {};
-        if (id_ < 0) return;
+        _deleted = {};
+        if (_id < 0) return;
         const KeepCurrent keep(doc);
-        clearAll(doc, id_);
+        clearAll(doc, _id);
     }
 
     std::vector<Span> Frame::read(const Send& doc) const
     {
         std::vector<Span> spans;
-        if (id_ < 0) return spans;
-        forEachRun(doc, id_, [&](std::intptr_t start, std::intptr_t end, std::intptr_t value) {
-            if (value == generation_) spans.push_back({ start, end });
+        if (_id < 0) return spans;
+        forEachRun(doc, _id, [&](std::intptr_t start, std::intptr_t end, std::intptr_t value) {
+            if (value == _generation) spans.push_back({ start, end });
             });
         return spans;
     }
 
     void Frame::dropStale(const Send& doc) const
     {
-        if (id_ < 0) return;
+        if (_id < 0) return;
         std::vector<Span> stale;
-        forEachRun(doc, id_, [&](std::intptr_t start, std::intptr_t end, std::intptr_t value) {
-            if (value != 0 && value != generation_) stale.push_back({ start, end });
+        forEachRun(doc, _id, [&](std::intptr_t start, std::intptr_t end, std::intptr_t value) {
+            if (value != 0 && value != _generation) stale.push_back({ start, end });
             });
         if (stale.empty()) return;
         const KeepCurrent keep(doc);
-        doc(SCI_SETINDICATORCURRENT, static_cast<std::uintptr_t>(id_), 0);
+        doc(SCI_SETINDICATORCURRENT, static_cast<std::uintptr_t>(_id), 0);
         for (const Span& span : stale) {
             doc(SCI_INDICATORCLEARRANGE, static_cast<std::uintptr_t>(span.start), span.end - span.start);
         }
@@ -103,29 +103,29 @@ namespace SelectionFrame {
 
     void Frame::noteDelete(const Send& doc, std::intptr_t pos, std::intptr_t length)
     {
-        deleted_ = {};
-        if (id_ < 0 || length <= 0) return;
-        const auto id = static_cast<std::uintptr_t>(id_);
-        if (doc(SCI_INDICATORVALUEAT, id, pos) == generation_ && doc(SCI_INDICATOREND, id, pos) >= pos + length) {
-            deleted_ = { doc(SCI_GETDOCPOINTER, 0, 0), pos, doc(SCI_GETLENGTH, 0, 0) - length };
+        _deleted = {};
+        if (_id < 0 || length <= 0) return;
+        const auto id = static_cast<std::uintptr_t>(_id);
+        if (doc(SCI_INDICATORVALUEAT, id, pos) == _generation && doc(SCI_INDICATOREND, id, pos) >= pos + length) {
+            _deleted = { doc(SCI_GETDOCPOINTER, 0, 0), pos, doc(SCI_GETLENGTH, 0, 0) - length };
         }
     }
 
     void Frame::keepInsert(const Send& doc, std::intptr_t pos, std::intptr_t length)
     {
-        const Deleted deleted = deleted_;
-        deleted_ = {};
-        if (id_ < 0 || length <= 0 || deleted.pos != pos || deleted.doc != doc(SCI_GETDOCPOINTER, 0, 0)
+        const Deleted deleted = _deleted;
+        _deleted = {};
+        if (_id < 0 || length <= 0 || deleted.pos != pos || deleted.doc != doc(SCI_GETDOCPOINTER, 0, 0)
             || deleted.docLength != doc(SCI_GETLENGTH, 0, 0) - length) return;
         const KeepCurrent keep(doc);
-        doc(SCI_SETINDICATORCURRENT, static_cast<std::uintptr_t>(id_), 0);
-        doc(SCI_SETINDICATORVALUE, static_cast<std::uintptr_t>(generation_), 0);
+        doc(SCI_SETINDICATORCURRENT, static_cast<std::uintptr_t>(_id), 0);
+        doc(SCI_SETINDICATORVALUE, static_cast<std::uintptr_t>(_generation), 0);
         doc(SCI_INDICATORFILLRANGE, static_cast<std::uintptr_t>(pos), length);
     }
 
     void Frame::retire() noexcept
     {
-        generation_ = (generation_ >= GENERATION_LIMIT) ? 1 : generation_ + 1;
-        deleted_ = {};
+        _generation = (_generation >= GENERATION_LIMIT) ? 1 : _generation + 1;
+        _deleted = {};
     }
 }

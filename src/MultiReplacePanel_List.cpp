@@ -46,8 +46,8 @@ static inline bool pathsEqualUtf8(const std::string& a, const std::string& b) {
 
 void MultiReplace::addItemsToReplaceList(const std::vector<ReplaceItemData>& items, size_t insertPosition) {
     // Determine the insert position
-    if (insertPosition > replaceListData.size()) {
-        insertPosition = replaceListData.size();
+    if (insertPosition > _replaceListData.size()) {
+        insertPosition = _replaceListData.size();
     }
 
     size_t startIndex = insertPosition;
@@ -55,13 +55,13 @@ void MultiReplace::addItemsToReplaceList(const std::vector<ReplaceItemData>& ite
 
     // The entries are new to the list and get their ids here; redo brings back the same ones
     std::vector<ReplaceItemData> added(items);
-    for (ReplaceItemData& item : added) item.id = generateUniqueID();
+    for (ReplaceItemData& item : added) item.id = generateUniqueId();
 
     // Insert items at the specified position
-    replaceListData.insert(replaceListData.begin() + insertPosition, added.begin(), added.end());
+    _replaceListData.insert(_replaceListData.begin() + insertPosition, added.begin(), added.end());
 
     // Update the ListView
-    ListView_SetItemCountEx(_replaceListView, static_cast<int>(replaceListData.size()), LVSICF_NOINVALIDATEALL);
+    ListView_SetItemCountEx(_replaceListView, static_cast<int>(_replaceListData.size()), LVSICF_NOINVALIDATEALL);
     InvalidateRect(_replaceListView, nullptr, TRUE);
 
     markActiveTabDirty();
@@ -72,10 +72,10 @@ void MultiReplace::addItemsToReplaceList(const std::vector<ReplaceItemData>& ite
     // Undo action: Remove the added items
     action.undoAction = [this, startIndex, endIndex]() {
         // Remove items from the replace list
-        replaceListData.erase(replaceListData.begin() + startIndex, replaceListData.begin() + endIndex + 1);
+        _replaceListData.erase(_replaceListData.begin() + startIndex, _replaceListData.begin() + endIndex + 1);
 
         // Update the ListView
-        ListView_SetItemCountEx(_replaceListView, static_cast<int>(replaceListData.size()), LVSICF_NOINVALIDATEALL);
+        ListView_SetItemCountEx(_replaceListView, static_cast<int>(_replaceListData.size()), LVSICF_NOINVALIDATEALL);
         InvalidateRect(_replaceListView, nullptr, TRUE);
 
         // Deselect all items
@@ -89,10 +89,10 @@ void MultiReplace::addItemsToReplaceList(const std::vector<ReplaceItemData>& ite
 
     // Redo action: Re-insert the items
     action.redoAction = [this, added, startIndex, endIndex]() {
-        replaceListData.insert(replaceListData.begin() + startIndex, added.begin(), added.end());
+        _replaceListData.insert(_replaceListData.begin() + startIndex, added.begin(), added.end());
 
         // Update the ListView
-        ListView_SetItemCountEx(_replaceListView, static_cast<int>(replaceListData.size()), LVSICF_NOINVALIDATEALL);
+        ListView_SetItemCountEx(_replaceListView, static_cast<int>(_replaceListData.size()), LVSICF_NOINVALIDATEALL);
         InvalidateRect(_replaceListView, nullptr, TRUE);
 
         // Deselect all items
@@ -121,14 +121,14 @@ void MultiReplace::removeItemsFromReplaceList(const std::vector<size_t>& indices
     // Store removed items along with their indices for undo purposes
     std::vector<std::pair<size_t, ReplaceItemData>> removedItemsWithIndices;
     for (size_t index : sortedIndices) {
-        if (index < replaceListData.size()) {
-            removedItemsWithIndices.emplace_back(index, replaceListData[index]);
-            replaceListData.erase(replaceListData.begin() + index);
+        if (index < _replaceListData.size()) {
+            removedItemsWithIndices.emplace_back(index, _replaceListData[index]);
+            _replaceListData.erase(_replaceListData.begin() + index);
         }
     }
 
     // Update the ListView to reflect changes
-    ListView_SetItemCountEx(_replaceListView, static_cast<int>(replaceListData.size()), LVSICF_NOINVALIDATEALL);
+    ListView_SetItemCountEx(_replaceListView, static_cast<int>(_replaceListData.size()), LVSICF_NOINVALIDATEALL);
     InvalidateRect(_replaceListView, nullptr, TRUE);
 
     markActiveTabDirty();
@@ -140,13 +140,13 @@ void MultiReplace::removeItemsFromReplaceList(const std::vector<size_t>& indices
     action.undoAction = [this, removedItemsWithIndices]() {
         for (auto it = removedItemsWithIndices.rbegin(); it != removedItemsWithIndices.rend(); ++it) {
             const auto& [index, item] = *it;
-            if (index <= replaceListData.size()) {
-                replaceListData.insert(replaceListData.begin() + index, item);
+            if (index <= _replaceListData.size()) {
+                _replaceListData.insert(_replaceListData.begin() + index, item);
             }
         }
 
         // Update the ListView to include restored items
-        ListView_SetItemCountEx(_replaceListView, static_cast<int>(replaceListData.size()), LVSICF_NOINVALIDATEALL);
+        ListView_SetItemCountEx(_replaceListView, static_cast<int>(_replaceListData.size()), LVSICF_NOINVALIDATEALL);
         InvalidateRect(_replaceListView, nullptr, TRUE);
 
         // Deselect all items
@@ -154,7 +154,7 @@ void MultiReplace::removeItemsFromReplaceList(const std::vector<size_t>& indices
 
         // Select restored rows
         for (const auto& [index, _] : removedItemsWithIndices) {
-            if (index < replaceListData.size()) {
+            if (index < _replaceListData.size()) {
                 ListView_SetItemState(_replaceListView, static_cast<int>(index), LVIS_SELECTED, LVIS_SELECTED);
             }
         }
@@ -181,13 +181,13 @@ void MultiReplace::removeItemsFromReplaceList(const std::vector<size_t>& indices
         std::sort(sortedIndices.rbegin(), sortedIndices.rend());
 
         for (size_t index : sortedIndices) {
-            if (index < replaceListData.size()) {
-                replaceListData.erase(replaceListData.begin() + index);
+            if (index < _replaceListData.size()) {
+                _replaceListData.erase(_replaceListData.begin() + index);
             }
         }
 
         // Update the ListView to reflect removal
-        ListView_SetItemCountEx(_replaceListView, static_cast<int>(replaceListData.size()), LVSICF_NOINVALIDATEALL);
+        ListView_SetItemCountEx(_replaceListView, static_cast<int>(_replaceListData.size()), LVSICF_NOINVALIDATEALL);
         InvalidateRect(_replaceListView, nullptr, TRUE);
 
         // Deselect all items
@@ -208,10 +208,10 @@ void MultiReplace::removeItemsFromReplaceList(const std::vector<size_t>& indices
 
 void MultiReplace::modifyItemInReplaceList(size_t index, const ReplaceItemData& newData) {
     // Store the original data
-    ReplaceItemData originalData = replaceListData[index];
+    ReplaceItemData originalData = _replaceListData[index];
 
     // Modify the item
-    replaceListData[index] = newData;
+    _replaceListData[index] = newData;
 
     // Mark dirty only for content changes (not enable/disable toggle)
     bool contentChanged = originalData.findText != newData.findText ||
@@ -223,8 +223,8 @@ void MultiReplace::modifyItemInReplaceList(size_t index, const ReplaceItemData& 
         originalData.regex != newData.regex ||
         originalData.comments != newData.comments;
     if (contentChanged) {
-        replaceListData[index].isDirty = true;
-        replaceListData[index].lastModified = getCurrentTimestamp();
+        _replaceListData[index].isDirty = true;
+        _replaceListData[index].lastModified = getCurrentTimestamp();
     }
 
     // Tab-level dirty. Any modification (including isEnabled toggle)
@@ -240,7 +240,7 @@ void MultiReplace::modifyItemInReplaceList(size_t index, const ReplaceItemData& 
 
     // Undo action: Restore the original data
     action.undoAction = [this, index, originalData]() {
-        replaceListData[index] = originalData;
+        _replaceListData[index] = originalData;
         updateListViewItem(index);
 
         // Deselect all items
@@ -258,7 +258,7 @@ void MultiReplace::modifyItemInReplaceList(size_t index, const ReplaceItemData& 
 
     // Redo action: Apply the new data again
     action.redoAction = [this, index, newData]() {
-        replaceListData[index] = newData;
+        _replaceListData[index] = newData;
         updateListViewItem(index);
 
         // Deselect all items
@@ -285,7 +285,7 @@ bool MultiReplace::moveItemsInReplaceList(std::vector<size_t>& indices, Directio
 
     // Check the bounds
     if ((direction == Direction::Up && indices.front() == 0) ||
-        (direction == Direction::Down && indices.back() == replaceListData.size() - 1)) {
+        (direction == Direction::Down && indices.back() == _replaceListData.size() - 1)) {
         return false; // Out of bounds, do nothing
     }
 
@@ -310,17 +310,17 @@ bool MultiReplace::moveItemsInReplaceList(std::vector<size_t>& indices, Directio
     bool reverseIterate = (direction == Direction::Down);
     if (reverseIterate) {
         for (size_t i = preMoveIndices.size(); i-- > 0;) {
-            std::swap(replaceListData[preMoveIndices[i]], replaceListData[indices[i]]);
+            std::swap(_replaceListData[preMoveIndices[i]], _replaceListData[indices[i]]);
         }
     }
     else {
         for (size_t i = 0; i < preMoveIndices.size(); ++i) {
-            std::swap(replaceListData[preMoveIndices[i]], replaceListData[indices[i]]);
+            std::swap(_replaceListData[preMoveIndices[i]], _replaceListData[indices[i]]);
         }
     }
 
     // Update the ListView
-    ListView_SetItemCountEx(_replaceListView, static_cast<int>(replaceListData.size()), LVSICF_NOINVALIDATEALL);
+    ListView_SetItemCountEx(_replaceListView, static_cast<int>(_replaceListData.size()), LVSICF_NOINVALIDATEALL);
     InvalidateRect(_replaceListView, nullptr, TRUE);
 
     markActiveTabDirty();
@@ -332,17 +332,17 @@ bool MultiReplace::moveItemsInReplaceList(std::vector<size_t>& indices, Directio
         // Undo uses the opposite iteration direction
         if (!reverseIterate) {
             for (size_t i = preMoveIndices.size(); i-- > 0;) {
-                std::swap(replaceListData[preMoveIndices[i]], replaceListData[indices[i]]);
+                std::swap(_replaceListData[preMoveIndices[i]], _replaceListData[indices[i]]);
             }
         }
         else {
             for (size_t i = 0; i < preMoveIndices.size(); ++i) {
-                std::swap(replaceListData[preMoveIndices[i]], replaceListData[indices[i]]);
+                std::swap(_replaceListData[preMoveIndices[i]], _replaceListData[indices[i]]);
             }
         }
 
         // Update the ListView
-        ListView_SetItemCountEx(_replaceListView, static_cast<int>(replaceListData.size()), LVSICF_NOINVALIDATEALL);
+        ListView_SetItemCountEx(_replaceListView, static_cast<int>(_replaceListData.size()), LVSICF_NOINVALIDATEALL);
         InvalidateRect(_replaceListView, nullptr, TRUE);
 
         // Deselect all items
@@ -364,17 +364,17 @@ bool MultiReplace::moveItemsInReplaceList(std::vector<size_t>& indices, Directio
     action.redoAction = [this, preMoveIndices, indices, reverseIterate]() {
         if (reverseIterate) {
             for (size_t i = preMoveIndices.size(); i-- > 0;) {
-                std::swap(replaceListData[preMoveIndices[i]], replaceListData[indices[i]]);
+                std::swap(_replaceListData[preMoveIndices[i]], _replaceListData[indices[i]]);
             }
         }
         else {
             for (size_t i = 0; i < preMoveIndices.size(); ++i) {
-                std::swap(replaceListData[preMoveIndices[i]], replaceListData[indices[i]]);
+                std::swap(_replaceListData[preMoveIndices[i]], _replaceListData[indices[i]]);
             }
         }
 
         // Update the ListView
-        ListView_SetItemCountEx(_replaceListView, static_cast<int>(replaceListData.size()), LVSICF_NOINVALIDATEALL);
+        ListView_SetItemCountEx(_replaceListView, static_cast<int>(_replaceListData.size()), LVSICF_NOINVALIDATEALL);
         InvalidateRect(_replaceListView, nullptr, TRUE);
 
         // Deselect all items
@@ -428,17 +428,17 @@ static std::vector<size_t> entryIds(const std::vector<ReplaceItemData>& list) {
 }
 
 MultiReplace::ListSort MultiReplace::listSort() const {
-    return { entryIds(replaceListData), columnSortOrder, unsortedOrder };
+    return { entryIds(_replaceListData), _columnSortOrder, _unsortedOrder };
 }
 
 // The list takes a recorded order with the sort state that went with it
 void MultiReplace::applyListSort(const ListSort& sort) {
-    arrangeReplaceList(ListOrder::arranged(sort.order, entryIds(replaceListData), false));
-    columnSortOrder = sort.columns;
-    unsortedOrder = sort.unsorted;
+    arrangeReplaceList(ListOrder::arranged(sort.order, entryIds(_replaceListData), false));
+    _columnSortOrder = sort.columns;
+    _unsortedOrder = sort.unsorted;
 
     updateHeaderSortDirection();
-    ListView_SetItemCountEx(_replaceListView, static_cast<int>(replaceListData.size()), LVSICF_NOINVALIDATEALL);
+    ListView_SetItemCountEx(_replaceListView, static_cast<int>(_replaceListData.size()), LVSICF_NOINVALIDATEALL);
     InvalidateRect(_replaceListView, nullptr, TRUE);
 
     markActiveTabDirty();
@@ -448,16 +448,16 @@ void MultiReplace::applyListSort(const ListSort& sort) {
 void MultiReplace::arrangeReplaceList(const std::vector<size_t>& from) {
     std::vector<ReplaceItemData> arranged;
     arranged.reserve(from.size());
-    for (size_t row : from) arranged.push_back(std::move(replaceListData[row]));
-    replaceListData = std::move(arranged);
+    for (size_t row : from) arranged.push_back(std::move(_replaceListData[row]));
+    _replaceListData = std::move(arranged);
 }
 
 void MultiReplace::scrollToIndices(size_t firstIndex, size_t lastIndex) {
     if (firstIndex > lastIndex) {
         std::swap(firstIndex, lastIndex);
     }
-    if (lastIndex >= replaceListData.size()) {
-        lastIndex = replaceListData.empty() ? 0 : replaceListData.size() - 1;
+    if (lastIndex >= _replaceListData.size()) {
+        lastIndex = _replaceListData.empty() ? 0 : _replaceListData.size() - 1;
     }
 
     // Get the client area of the ListView
@@ -480,8 +480,8 @@ void MultiReplace::scrollToIndices(size_t firstIndex, size_t lastIndex) {
     if (desiredTopIndex < 0) {
         desiredTopIndex = 0;
     }
-    else if (desiredTopIndex + visibleItemCount > static_cast<int>(replaceListData.size())) {
-        desiredTopIndex = static_cast<int>(replaceListData.size()) - visibleItemCount;
+    else if (desiredTopIndex + visibleItemCount > static_cast<int>(_replaceListData.size())) {
+        desiredTopIndex = static_cast<int>(_replaceListData.size()) - visibleItemCount;
         if (desiredTopIndex < 0) {
             desiredTopIndex = 0;
         }
@@ -561,9 +561,9 @@ void MultiReplace::copyReportToClipboard() {
 
     // Process each item
     for (size_t idx : selectedIndices) {
-        if (idx >= replaceListData.size()) continue;
+        if (idx >= _replaceListData.size()) continue;
 
-        const ReplaceItemData& item = replaceListData[idx];
+        const ReplaceItemData& item = _replaceListData[idx];
         std::wstring line = processedTemplate;  // Use already-processed template
 
         // Excel-style quoting: doubles embedded quotes, keeps real
@@ -668,50 +668,50 @@ void MultiReplace::addHeaderTooltip(HWND hwndTT, HWND hwndHeader, int columnInde
 }
 
 // Default column order - used for initialization and reset
-const std::vector<ColumnID> MultiReplace::defaultColumnOrder = {
-    ColumnID::FIND_COUNT,
-    ColumnID::REPLACE_COUNT,
-    ColumnID::SELECTION,
-    ColumnID::FIND_TEXT,
-    ColumnID::REPLACE_TEXT,
-    ColumnID::WHOLE_WORD,
-    ColumnID::MATCH_CASE,
-    ColumnID::FORMULA_SUPPORT,
-    ColumnID::EXTENDED,
-    ColumnID::REGEX,
-    ColumnID::COMMENTS,
-    ColumnID::LAST_MODIFIED,
-    ColumnID::DELETE_BUTTON
+const std::vector<ColumnId> MultiReplace::DEFAULT_COLUMN_ORDER = {
+    ColumnId::FindCount,
+    ColumnId::ReplaceCount,
+    ColumnId::Selection,
+    ColumnId::Find,
+    ColumnId::Replace,
+    ColumnId::WholeWord,
+    ColumnId::MatchCase,
+    ColumnId::FormulaSupport,
+    ColumnId::Extended,
+    ColumnId::Regex,
+    ColumnId::Comments,
+    ColumnId::LastModified,
+    ColumnId::DeleteButton
 };
 
-bool MultiReplace::isColumnVisible(ColumnID id) const {
+bool MultiReplace::isColumnVisible(ColumnId id) const {
     switch (id) {
-    case ColumnID::FIND_COUNT:    return isFindCountVisible;
-    case ColumnID::REPLACE_COUNT: return isReplaceCountVisible;
-    case ColumnID::COMMENTS:      return isCommentsColumnVisible;
-    case ColumnID::LAST_MODIFIED: return isTimestampColumnVisible;
-    case ColumnID::DELETE_BUTTON: return isDeleteButtonVisible;
+    case ColumnId::FindCount:    return _isFindCountVisible;
+    case ColumnId::ReplaceCount: return _isReplaceCountVisible;
+    case ColumnId::Comments:      return _isCommentsColumnVisible;
+    case ColumnId::LastModified: return _isTimestampColumnVisible;
+    case ColumnId::DeleteButton: return _isDeleteButtonVisible;
         // Always-visible columns
-    case ColumnID::SELECTION:
-    case ColumnID::FIND_TEXT:
-    case ColumnID::REPLACE_TEXT:
-    case ColumnID::WHOLE_WORD:
-    case ColumnID::MATCH_CASE:
-    case ColumnID::FORMULA_SUPPORT:
-    case ColumnID::EXTENDED:
-    case ColumnID::REGEX:
+    case ColumnId::Selection:
+    case ColumnId::Find:
+    case ColumnId::Replace:
+    case ColumnId::WholeWord:
+    case ColumnId::MatchCase:
+    case ColumnId::FormulaSupport:
+    case ColumnId::Extended:
+    case ColumnId::Regex:
         return true;
     default:
         return false;
     }
 }
 
-bool MultiReplace::validateColumnOrder(const std::vector<ColumnID>& order) const {
+bool MultiReplace::validateColumnOrder(const std::vector<ColumnId>& order) const {
     // Must contain all ColumnIDs - no duplicates, no missing
-    if (order.size() != defaultColumnOrder.size()) return false;
+    if (order.size() != DEFAULT_COLUMN_ORDER.size()) return false;
 
-    std::set<ColumnID> seen(order.begin(), order.end());
-    std::set<ColumnID> expected(defaultColumnOrder.begin(), defaultColumnOrder.end());
+    std::set<ColumnId> seen(order.begin(), order.end());
+    std::set<ColumnId> expected(DEFAULT_COLUMN_ORDER.begin(), DEFAULT_COLUMN_ORDER.end());
     return seen == expected;
 }
 
@@ -726,20 +726,20 @@ void MultiReplace::syncColumnOrderFromHeader() {
     std::vector<int> visualOrder(colCount);
     ListView_GetColumnOrderArray(_replaceListView, colCount, visualOrder.data());
 
-    // Build new columnOrder from visual positions
-    std::vector<ColumnID> newOrder;
+    // Build new _columnOrder from visual positions
+    std::vector<ColumnId> newOrder;
     for (int visualIdx : visualOrder) {
-        ColumnID id = getColumnIDFromIndex(visualIdx);
-        if (id != ColumnID::INVALID) {
+        ColumnId id = getColumnIdFromIndex(visualIdx);
+        if (id != ColumnId::Invalid) {
             newOrder.push_back(id);
         }
     }
 
     // Re-add hidden columns at their original relative positions
-    // (hidden columns are not in the ListView but must stay in columnOrder)
-    std::vector<ColumnID> fullOrder;
+    // (hidden columns are not in the ListView but must stay in _columnOrder)
+    std::vector<ColumnId> fullOrder;
     size_t visIdx = 0;
-    for (ColumnID id : columnOrder) {
+    for (ColumnId id : _columnOrder) {
         if (!isColumnVisible(id)) {
             fullOrder.push_back(id);
         }
@@ -754,83 +754,83 @@ void MultiReplace::syncColumnOrderFromHeader() {
     }
 
     if (validateColumnOrder(fullOrder)) {
-        columnOrder = fullOrder;
+        _columnOrder = fullOrder;
     }
 }
 
 void MultiReplace::initColumnOrder() {
-    if (columnOrder.empty() || !validateColumnOrder(columnOrder)) {
-        columnOrder = defaultColumnOrder;
+    if (_columnOrder.empty() || !validateColumnOrder(_columnOrder)) {
+        _columnOrder = DEFAULT_COLUMN_ORDER;
     }
 }
 
-void MultiReplace::insertSingleColumn(ColumnID id, int& currentIndex, int perColumnWidth, LVCOLUMN& lvc) {
+void MultiReplace::insertSingleColumn(ColumnId id, int& currentIndex, int perColumnWidth, LVCOLUMN& lvc) {
     lvc.iSubItem = currentIndex;
 
     switch (id) {
-    case ColumnID::FIND_COUNT:
+    case ColumnId::FindCount:
         lvc.pszText = LM.getW(L"header_find_count");
-        lvc.cx = findCountColumnWidth;
+        lvc.cx = _findCountColumnWidth;
         lvc.fmt = LVCFMT_LEFT;
         break;
-    case ColumnID::REPLACE_COUNT:
+    case ColumnId::ReplaceCount:
         lvc.pszText = LM.getW(L"header_replace_count");
-        lvc.cx = replaceCountColumnWidth;
+        lvc.cx = _replaceCountColumnWidth;
         lvc.fmt = LVCFMT_LEFT;
         break;
-    case ColumnID::SELECTION:
+    case ColumnId::Selection:
         lvc.pszText = const_cast<LPWSTR>(L"\u2610");
-        lvc.cx = getColumnWidth(ColumnID::SELECTION);
+        lvc.cx = getColumnWidth(ColumnId::Selection);
         lvc.fmt = LVCFMT_CENTER | LVCFMT_FIXED_WIDTH;
         break;
-    case ColumnID::FIND_TEXT:
+    case ColumnId::Find:
         lvc.pszText = LM.getW(L"header_find");
-        lvc.cx = (findColumnLockedEnabled ? findColumnWidth : perColumnWidth);
+        lvc.cx = (_findColumnLockedEnabled ? _findColumnWidth : perColumnWidth);
         lvc.fmt = LVCFMT_LEFT;
         break;
-    case ColumnID::REPLACE_TEXT:
+    case ColumnId::Replace:
         lvc.pszText = LM.getW(L"header_replace");
-        lvc.cx = (replaceColumnLockedEnabled ? replaceColumnWidth : perColumnWidth);
+        lvc.cx = (_replaceColumnLockedEnabled ? _replaceColumnWidth : perColumnWidth);
         lvc.fmt = LVCFMT_LEFT;
         break;
-    case ColumnID::WHOLE_WORD:
+    case ColumnId::WholeWord:
         lvc.pszText = LM.getW(L"header_whole_word");
-        lvc.cx = checkMarkWidth_scaled;
+        lvc.cx = _checkMarkWidthScaled;
         lvc.fmt = LVCFMT_CENTER | LVCFMT_FIXED_WIDTH;
         break;
-    case ColumnID::MATCH_CASE:
+    case ColumnId::MatchCase:
         lvc.pszText = LM.getW(L"header_match_case");
-        lvc.cx = checkMarkWidth_scaled;
+        lvc.cx = _checkMarkWidthScaled;
         lvc.fmt = LVCFMT_CENTER | LVCFMT_FIXED_WIDTH;
         break;
-    case ColumnID::FORMULA_SUPPORT:
+    case ColumnId::FormulaSupport:
         lvc.pszText = LM.getW(L"header_formula_support");
-        lvc.cx = checkMarkWidth_scaled;
+        lvc.cx = _checkMarkWidthScaled;
         lvc.fmt = LVCFMT_CENTER | LVCFMT_FIXED_WIDTH;
         break;
-    case ColumnID::EXTENDED:
+    case ColumnId::Extended:
         lvc.pszText = LM.getW(L"header_extended");
-        lvc.cx = checkMarkWidth_scaled;
+        lvc.cx = _checkMarkWidthScaled;
         lvc.fmt = LVCFMT_CENTER | LVCFMT_FIXED_WIDTH;
         break;
-    case ColumnID::REGEX:
+    case ColumnId::Regex:
         lvc.pszText = LM.getW(L"header_regex");
-        lvc.cx = checkMarkWidth_scaled;
+        lvc.cx = _checkMarkWidthScaled;
         lvc.fmt = LVCFMT_CENTER | LVCFMT_FIXED_WIDTH;
         break;
-    case ColumnID::COMMENTS:
+    case ColumnId::Comments:
         lvc.pszText = LM.getW(L"header_comments");
-        lvc.cx = (commentsColumnLockedEnabled ? commentsColumnWidth : perColumnWidth);
+        lvc.cx = (_commentsColumnLockedEnabled ? _commentsColumnWidth : perColumnWidth);
         lvc.fmt = LVCFMT_LEFT;
         break;
-    case ColumnID::LAST_MODIFIED:
+    case ColumnId::LastModified:
         lvc.pszText = LM.getW(L"header_timestamp");
-        lvc.cx = timestampWidth_scaled;
+        lvc.cx = _timestampWidthScaled;
         lvc.fmt = LVCFMT_LEFT | LVCFMT_FIXED_WIDTH;
         break;
-    case ColumnID::DELETE_BUTTON:
+    case ColumnId::DeleteButton:
         lvc.pszText = const_cast<LPWSTR>(L"");
-        lvc.cx = crossWidth_scaled;
+        lvc.cx = _crossWidthScaled;
         lvc.fmt = LVCFMT_CENTER | LVCFMT_FIXED_WIDTH;
         break;
     default:
@@ -838,7 +838,7 @@ void MultiReplace::insertSingleColumn(ColumnID id, int& currentIndex, int perCol
     }
 
     ListView_InsertColumn(_replaceListView, currentIndex, &lvc);
-    columnIndices[id] = currentIndex;
+    _columnIndices[id] = currentIndex;
     ++currentIndex;
 }
 
@@ -853,12 +853,12 @@ void MultiReplace::createListViewColumns(WidthMode mode) {
     // incoming widths are already in the globals from
     // restoreStateFromTab. Reading them here would cross-contaminate.
     if (!_suppressLiveWidthSync) {
-        findCountColumnWidth = getColumnWidth(ColumnID::FIND_COUNT);
-        replaceCountColumnWidth = getColumnWidth(ColumnID::REPLACE_COUNT);
-        findColumnWidth = getColumnWidth(ColumnID::FIND_TEXT);
-        replaceColumnWidth = getColumnWidth(ColumnID::REPLACE_TEXT);
-        commentsColumnWidth = getColumnWidth(ColumnID::COMMENTS);
-        deleteButtonColumnWidth = getColumnWidth(ColumnID::DELETE_BUTTON);
+        _findCountColumnWidth = getColumnWidth(ColumnId::FindCount);
+        _replaceCountColumnWidth = getColumnWidth(ColumnId::ReplaceCount);
+        _findColumnWidth = getColumnWidth(ColumnId::Find);
+        _replaceColumnWidth = getColumnWidth(ColumnId::Replace);
+        _commentsColumnWidth = getColumnWidth(ColumnId::Comments);
+        _deleteButtonColumnWidth = getColumnWidth(ColumnId::DeleteButton);
     }
 
     // Delete all existing columns
@@ -866,12 +866,12 @@ void MultiReplace::createListViewColumns(WidthMode mode) {
     for (int i = columnCount - 1; i >= 0; --i) {
         ListView_DeleteColumn(_replaceListView, i);
     }
-    columnIndices.clear();
+    _columnIndices.clear();
 
     // Ensure column order is valid
     initColumnOrder();
 
-    const ControlInfo& listCtrlInfo = ctrlMap[IDC_REPLACE_LIST];
+    const ControlInfo& listCtrlInfo = _ctrlMap[IDC_REPLACE_LIST];
 
     // Resolve the per-column width for the three dynamic columns.
     // Redistribute: all unlocked columns share an even perColumnWidth.
@@ -885,27 +885,27 @@ void MultiReplace::createListViewColumns(WidthMode mode) {
         ResizableColWidths widths = {
             _replaceListView,
             listCtrlInfo.cx,
-            (isFindCountVisible) ? findCountColumnWidth : 0,
-            (isReplaceCountVisible) ? replaceCountColumnWidth : 0,
-            findColumnWidth,
-            replaceColumnWidth,
-            (isCommentsColumnVisible) ? commentsColumnWidth : 0,
-            (isTimestampColumnVisible) ? timestampWidth_scaled : 0,
-            (isDeleteButtonVisible) ? deleteButtonColumnWidth : 0,
+            (_isFindCountVisible) ? _findCountColumnWidth : 0,
+            (_isReplaceCountVisible) ? _replaceCountColumnWidth : 0,
+            _findColumnWidth,
+            _replaceColumnWidth,
+            (_isCommentsColumnVisible) ? _commentsColumnWidth : 0,
+            (_isTimestampColumnVisible) ? _timestampWidthScaled : 0,
+            (_isDeleteButtonVisible) ? _deleteButtonColumnWidth : 0,
             GetSystemMetrics(SM_CXVSCROLL),
-            findColumnLockedEnabled,
-            replaceColumnLockedEnabled,
-            commentsColumnLockedEnabled,
-            isCommentsColumnVisible
+            _findColumnLockedEnabled,
+            _replaceColumnLockedEnabled,
+            _commentsColumnLockedEnabled,
+            _isCommentsColumnVisible
         };
         perColumnWidth = calcDynamicColWidth(widths);
     }
 
     // Create columns in user-defined order
     int currentIndex = 0;
-    for (ColumnID id : columnOrder) {
+    for (ColumnId id : _columnOrder) {
         if (!isColumnVisible(id)) {
-            columnIndices[id] = -1;  // Mark as not visible
+            _columnIndices[id] = -1;  // Mark as not visible
             continue;
         }
 
@@ -917,9 +917,9 @@ void MultiReplace::createListViewColumns(WidthMode mode) {
             // width regardless of the argument), so passing the
             // stored value is safe for all three.
             switch (id) {
-            case ColumnID::FIND_TEXT:    width = findColumnWidth;    break;
-            case ColumnID::REPLACE_TEXT: width = replaceColumnWidth; break;
-            case ColumnID::COMMENTS:     width = commentsColumnWidth; break;
+            case ColumnId::Find:    width = _findColumnWidth;    break;
+            case ColumnId::Replace: width = _replaceColumnWidth; break;
+            case ColumnId::Comments:     width = _commentsColumnWidth; break;
             default: break;
             }
         }
@@ -944,7 +944,7 @@ void MultiReplace::insertReplaceListItem(const ReplaceItemData& itemData) {
 
     // Check if itemData is already in the vector
     bool isDuplicate = false;
-    for (const auto& existingItem : replaceListData) {
+    for (const auto& existingItem : _replaceListData) {
         if (existingItem.isDuplicateOf(itemData)) {
             isDuplicate = true;
             break;
@@ -955,10 +955,10 @@ void MultiReplace::insertReplaceListItem(const ReplaceItemData& itemData) {
     itemsToAdd[0].isDirty = true;
     itemsToAdd[0].lastModified = getCurrentTimestamp();
     // The list order is the processing order: new entries go last unless the user wants them first
-    const size_t newItemIndex = newEntriesAtTop ? 0 : replaceListData.size();
+    const size_t newItemIndex = _newEntriesAtTop ? 0 : _replaceListData.size();
 
     // Without scrolling, an insert at the top carries selection and view one row down with the entries
-    const bool shiftRows = !scrollToNewEntries && newItemIndex == 0;
+    const bool shiftRows = !_scrollToNewEntries && newItemIndex == 0;
     std::vector<int> selectedRows;
     int focusedRow = -1;
     if (shiftRows) {
@@ -973,12 +973,12 @@ void MultiReplace::insertReplaceListItem(const ReplaceItemData& itemData) {
 
     // The entry count changes with every add, so the message is feedback even when the list does not scroll
     const std::wstring messageId = isDuplicate ? L"status_duplicate_entry" : L"status_value_added";
-    showStatusMessage(LM.get(messageId, { std::to_wstring(replaceListData.size()) }), MessageStatus::Success);
+    showStatusMessage(LM.get(messageId, { std::to_wstring(_replaceListData.size()) }), MessageStatus::Success);
 
     // Update the item count in the ListView
-    ListView_SetItemCountEx(_replaceListView, replaceListData.size(), LVSICF_NOINVALIDATEALL);
+    ListView_SetItemCountEx(_replaceListView, _replaceListData.size(), LVSICF_NOINVALIDATEALL);
 
-    if (scrollToNewEntries) {
+    if (_scrollToNewEntries) {
         // Select and focus the new entry, so a following paste or Add lands below it
         ListView_SetItemState(_replaceListView, -1, 0, LVIS_SELECTED); // Delete previous selection
         ListView_SetItemState(_replaceListView, static_cast<int>(newItemIndex), LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
@@ -1002,28 +1002,28 @@ void MultiReplace::insertReplaceListItem(const ReplaceItemData& itemData) {
     updateHeaderSelection();
 }
 
-int MultiReplace::getColumnWidth(ColumnID columnID) {
+int MultiReplace::getColumnWidth(ColumnId columnID) {
 
     int width = 0;
 
     switch (columnID) {
-    case ColumnID::DELETE_BUTTON:
-        width = crossWidth_scaled;
+    case ColumnId::DeleteButton:
+        width = _crossWidthScaled;
         break;
-    case ColumnID::SELECTION:
-        width = boxWidth_scaled;
+    case ColumnId::Selection:
+        width = _boxWidthScaled;
         break;
-    case ColumnID::WHOLE_WORD:
-    case ColumnID::MATCH_CASE:
-    case ColumnID::FORMULA_SUPPORT:
-    case ColumnID::EXTENDED:
-    case ColumnID::REGEX:
-        width = checkMarkWidth_scaled;
+    case ColumnId::WholeWord:
+    case ColumnId::MatchCase:
+    case ColumnId::FormulaSupport:
+    case ColumnId::Extended:
+    case ColumnId::Regex:
+        width = _checkMarkWidthScaled;
         break;
     default:
         // For dynamic columns (Find, Replace, Comments, Find Count, Replace Count)
-        auto it = columnIndices.find(columnID);
-        if (it != columnIndices.end() && it->second != -1) {
+        auto it = _columnIndices.find(columnID);
+        if (it != _columnIndices.end() && it->second != -1) {
             // Column exists, get width from ListView
             int index = it->second;
             width = ListView_GetColumnWidth(_replaceListView, index);
@@ -1031,32 +1031,32 @@ int MultiReplace::getColumnWidth(ColumnID columnID) {
         else {
             // Column does not exist, use default column width
             switch (columnID) {
-            case ColumnID::FIND_COUNT:
-                width = findCountColumnWidth;
+            case ColumnId::FindCount:
+                width = _findCountColumnWidth;
                 break;
-            case ColumnID::REPLACE_COUNT:
-                width = replaceCountColumnWidth;
+            case ColumnId::ReplaceCount:
+                width = _replaceCountColumnWidth;
                 break;
-            case ColumnID::FIND_TEXT:
-                width = findColumnWidth;
+            case ColumnId::Find:
+                width = _findColumnWidth;
                 break;
-            case ColumnID::REPLACE_TEXT:
-                width = replaceColumnWidth;
+            case ColumnId::Replace:
+                width = _replaceColumnWidth;
                 break;
-            case ColumnID::COMMENTS:
-                width = commentsColumnWidth;
+            case ColumnId::Comments:
+                width = _commentsColumnWidth;
                 break;
-            case ColumnID::LAST_MODIFIED:
-                width = timestampWidth_scaled;
+            case ColumnId::LastModified:
+                width = _timestampWidthScaled;
                 break;
             default:
-                width = MIN_GENERAL_WIDTH_scaled; // Fallback to minimum width
+                width = _minGeneralWidthScaled; // Fallback to minimum width
                 break;
             }
         }
 
-        // Ensure the width is at least MIN_GENERAL_WIDTH_scaled
-        width = std::max(width, MIN_GENERAL_WIDTH_scaled);
+        // Ensure the width is at least _minGeneralWidthScaled
+        width = std::max(width, _minGeneralWidthScaled);
 
         break;
     }
@@ -1065,7 +1065,7 @@ int MultiReplace::getColumnWidth(ColumnID columnID) {
 }
 
 int MultiReplace::calcDynamicColWidth(const ResizableColWidths& widths) {
-    int totalWidthFixedColumns = boxWidth_scaled + (checkMarkWidth_scaled * 5)
+    int totalWidthFixedColumns = _boxWidthScaled + (_checkMarkWidthScaled * 5)
         + widths.findCountWidth
         + widths.replaceCountWidth
         + widths.timestampWidth
@@ -1073,7 +1073,7 @@ int MultiReplace::calcDynamicColWidth(const ResizableColWidths& widths) {
 
     // WS_BORDER on the ListView reserves a few pixels per side that are
     // not part of the usable client area. widths.listViewWidth is the
-    // frame width from ctrlMap, so the inner content area is narrower
+    // frame width from _ctrlMap, so the inner content area is narrower
     // by roughly this amount. Deducting it here prevents the rightmost
     // column from slipping behind the scrollbar after a redistribute
     // pass (tab switch, resize, visibility toggle, ...). The value covers
@@ -1094,7 +1094,7 @@ int MultiReplace::calcDynamicColWidth(const ResizableColWidths& widths) {
         + (!widths.commentsLocked && widths.commentsVisible);
     dynamicColumnCount = std::max(dynamicColumnCount, 1);
 
-    return std::max(totalRemainingWidth / dynamicColumnCount, MIN_GENERAL_WIDTH_scaled);
+    return std::max(totalRemainingWidth / dynamicColumnCount, _minGeneralWidthScaled);
 }
 
 // Redistribute widths for flagged tabs before persisting.
@@ -1107,7 +1107,7 @@ void MultiReplace::recomputeStoredWidthsForLazyTabs()
     // session, until the user touches each tab manually.
     if (_tabs.empty()) return;
 
-    const ControlInfo& listCtrlInfo = ctrlMap[IDC_REPLACE_LIST];
+    const ControlInfo& listCtrlInfo = _ctrlMap[IDC_REPLACE_LIST];
     const int margin = GetSystemMetrics(SM_CXVSCROLL);
 
     for (auto& tabPtr : _tabs) {
@@ -1122,8 +1122,8 @@ void MultiReplace::recomputeStoredWidthsForLazyTabs()
             t.findWidth,
             t.replaceWidth,
             t.commentsVisible ? t.commentsWidth : 0,
-            t.timestampVisible ? timestampWidth_scaled : 0,
-            t.deleteButtonVisible ? deleteButtonColumnWidth : 0,
+            t.timestampVisible ? _timestampWidthScaled : 0,
+            t.deleteButtonVisible ? _deleteButtonColumnWidth : 0,
             margin,
             t.findLocked,
             t.replaceLocked,
@@ -1143,36 +1143,36 @@ void MultiReplace::recomputeStoredWidthsForLazyTabs()
 
 void MultiReplace::updateListViewAndColumns() {
     // Retrieve control information
-    const ControlInfo& listCtrlInfo = ctrlMap[IDC_REPLACE_LIST];
+    const ControlInfo& listCtrlInfo = _ctrlMap[IDC_REPLACE_LIST];
     HWND listView = GetDlgItem(_hSelf, IDC_REPLACE_LIST);
 
     // Retrieve column widths - skip during tab-switch refreshes for
     // the same reason as in createListViewColumns.
     if (!_suppressLiveWidthSync) {
-        findCountColumnWidth = getColumnWidth(ColumnID::FIND_COUNT);
-        replaceCountColumnWidth = getColumnWidth(ColumnID::REPLACE_COUNT);
-        commentsColumnWidth = getColumnWidth(ColumnID::COMMENTS);
-        deleteButtonColumnWidth = getColumnWidth(ColumnID::DELETE_BUTTON);
-        findColumnWidth = getColumnWidth(ColumnID::FIND_TEXT);
-        replaceColumnWidth = getColumnWidth(ColumnID::REPLACE_TEXT);
+        _findCountColumnWidth = getColumnWidth(ColumnId::FindCount);
+        _replaceCountColumnWidth = getColumnWidth(ColumnId::ReplaceCount);
+        _commentsColumnWidth = getColumnWidth(ColumnId::Comments);
+        _deleteButtonColumnWidth = getColumnWidth(ColumnId::DeleteButton);
+        _findColumnWidth = getColumnWidth(ColumnId::Find);
+        _replaceColumnWidth = getColumnWidth(ColumnId::Replace);
     }
 
     // Prepare the ResizableColWidths struct for dynamic width calculations
     ResizableColWidths widths = {
         listView,
         listCtrlInfo.cx,
-        (isFindCountVisible) ? findCountColumnWidth : 0,
-        (isReplaceCountVisible) ? replaceCountColumnWidth : 0,
-        findColumnWidth,
-        replaceColumnWidth,
-        (isCommentsColumnVisible) ? commentsColumnWidth : 0,
-        (isTimestampColumnVisible) ? timestampWidth_scaled : 0,
-        (isDeleteButtonVisible) ? deleteButtonColumnWidth : 0,
+        (_isFindCountVisible) ? _findCountColumnWidth : 0,
+        (_isReplaceCountVisible) ? _replaceCountColumnWidth : 0,
+        _findColumnWidth,
+        _replaceColumnWidth,
+        (_isCommentsColumnVisible) ? _commentsColumnWidth : 0,
+        (_isTimestampColumnVisible) ? _timestampWidthScaled : 0,
+        (_isDeleteButtonVisible) ? _deleteButtonColumnWidth : 0,
         GetSystemMetrics(SM_CXVSCROLL),
-        findColumnLockedEnabled,
-        replaceColumnLockedEnabled,
-        commentsColumnLockedEnabled,
-        isCommentsColumnVisible
+        _findColumnLockedEnabled,
+        _replaceColumnLockedEnabled,
+        _commentsColumnLockedEnabled,
+        _isCommentsColumnVisible
     };
 
     // Calculate dynamic column width
@@ -1182,24 +1182,24 @@ void MultiReplace::updateListViewAndColumns() {
     SendMessage(listView, WM_SETREDRAW, FALSE, 0);
 
     // Update widths of dynamic columns
-    if (columnIndices[ColumnID::FIND_TEXT] != -1) {
-        int width = findColumnLockedEnabled ? findColumnWidth : perColumnWidth;
-        ListView_SetColumnWidth(listView, columnIndices[ColumnID::FIND_TEXT], width);
+    if (_columnIndices[ColumnId::Find] != -1) {
+        int width = _findColumnLockedEnabled ? _findColumnWidth : perColumnWidth;
+        ListView_SetColumnWidth(listView, _columnIndices[ColumnId::Find], width);
     }
-    if (columnIndices[ColumnID::REPLACE_TEXT] != -1) {
-        int width = replaceColumnLockedEnabled ? replaceColumnWidth : perColumnWidth;
-        ListView_SetColumnWidth(listView, columnIndices[ColumnID::REPLACE_TEXT], width);
+    if (_columnIndices[ColumnId::Replace] != -1) {
+        int width = _replaceColumnLockedEnabled ? _replaceColumnWidth : perColumnWidth;
+        ListView_SetColumnWidth(listView, _columnIndices[ColumnId::Replace], width);
     }
-    if (columnIndices[ColumnID::COMMENTS] != -1) {
-        int width = commentsColumnLockedEnabled ? commentsColumnWidth : perColumnWidth;
-        ListView_SetColumnWidth(listView, columnIndices[ColumnID::COMMENTS], width);
+    if (_columnIndices[ColumnId::Comments] != -1) {
+        int width = _commentsColumnLockedEnabled ? _commentsColumnWidth : perColumnWidth;
+        ListView_SetColumnWidth(listView, _columnIndices[ColumnId::Comments], width);
     }
 
-    if (columnIndices[ColumnID::FIND_COUNT] != -1) {
-        ListView_SetColumnWidth(listView, columnIndices[ColumnID::FIND_COUNT], findCountColumnWidth);
+    if (_columnIndices[ColumnId::FindCount] != -1) {
+        ListView_SetColumnWidth(listView, _columnIndices[ColumnId::FindCount], _findCountColumnWidth);
     }
-    if (columnIndices[ColumnID::REPLACE_COUNT] != -1) {
-        ListView_SetColumnWidth(listView, columnIndices[ColumnID::REPLACE_COUNT], replaceCountColumnWidth);
+    if (_columnIndices[ColumnId::ReplaceCount] != -1) {
+        ListView_SetColumnWidth(listView, _columnIndices[ColumnId::ReplaceCount], _replaceCountColumnWidth);
     }
 
     // Resize the ListView control to the updated width and height
@@ -1210,21 +1210,21 @@ void MultiReplace::updateListViewAndColumns() {
 }
 
 void MultiReplace::updateListViewItem(size_t index) {
-    if (index >= replaceListData.size()) return;
+    if (index >= _replaceListData.size()) return;
 
-    const ReplaceItemData& item = replaceListData[index];
+    const ReplaceItemData& item = _replaceListData[index];
 
-    ListView_SetItemText(_replaceListView, static_cast<int>(index), columnIndices[ColumnID::FIND_TEXT], const_cast<LPWSTR>(item.findText.c_str()));
-    ListView_SetItemText(_replaceListView, static_cast<int>(index), columnIndices[ColumnID::REPLACE_TEXT], const_cast<LPWSTR>(item.replaceText.c_str()));
-    ListView_SetItemText(_replaceListView, static_cast<int>(index), columnIndices[ColumnID::COMMENTS], const_cast<LPWSTR>(item.comments.c_str()));
-    ListView_SetItemText(_replaceListView, static_cast<int>(index), columnIndices[ColumnID::LAST_MODIFIED], const_cast<LPWSTR>(item.lastModified.c_str()));
+    ListView_SetItemText(_replaceListView, static_cast<int>(index), _columnIndices[ColumnId::Find], const_cast<LPWSTR>(item.findText.c_str()));
+    ListView_SetItemText(_replaceListView, static_cast<int>(index), _columnIndices[ColumnId::Replace], const_cast<LPWSTR>(item.replaceText.c_str()));
+    ListView_SetItemText(_replaceListView, static_cast<int>(index), _columnIndices[ColumnId::Comments], const_cast<LPWSTR>(item.comments.c_str()));
+    ListView_SetItemText(_replaceListView, static_cast<int>(index), _columnIndices[ColumnId::LastModified], const_cast<LPWSTR>(item.lastModified.c_str()));
 
-    ListView_SetItemText(_replaceListView, static_cast<int>(index), columnIndices[ColumnID::WHOLE_WORD], item.wholeWord ? const_cast<LPWSTR>(L"\u2714") : const_cast<LPWSTR>(L""));
-    ListView_SetItemText(_replaceListView, static_cast<int>(index), columnIndices[ColumnID::MATCH_CASE], item.matchCase ? const_cast<LPWSTR>(L"\u2714") : const_cast<LPWSTR>(L""));
-    ListView_SetItemText(_replaceListView, static_cast<int>(index), columnIndices[ColumnID::FORMULA_SUPPORT], item.formulaSupport ? const_cast<LPWSTR>(L"\u2714") : const_cast<LPWSTR>(L""));
-    ListView_SetItemText(_replaceListView, static_cast<int>(index), columnIndices[ColumnID::EXTENDED], item.extended ? const_cast<LPWSTR>(L"\u2714") : const_cast<LPWSTR>(L""));
-    ListView_SetItemText(_replaceListView, static_cast<int>(index), columnIndices[ColumnID::REGEX], item.regex ? const_cast<LPWSTR>(L"\u2714") : const_cast<LPWSTR>(L""));
-    ListView_SetItemText(_replaceListView, static_cast<int>(index), columnIndices[ColumnID::SELECTION], item.isEnabled ? const_cast<LPWSTR>(L"\u25A0") : const_cast<LPWSTR>(L"\u2610"));
+    ListView_SetItemText(_replaceListView, static_cast<int>(index), _columnIndices[ColumnId::WholeWord], item.wholeWord ? const_cast<LPWSTR>(L"\u2714") : const_cast<LPWSTR>(L""));
+    ListView_SetItemText(_replaceListView, static_cast<int>(index), _columnIndices[ColumnId::MatchCase], item.matchCase ? const_cast<LPWSTR>(L"\u2714") : const_cast<LPWSTR>(L""));
+    ListView_SetItemText(_replaceListView, static_cast<int>(index), _columnIndices[ColumnId::FormulaSupport], item.formulaSupport ? const_cast<LPWSTR>(L"\u2714") : const_cast<LPWSTR>(L""));
+    ListView_SetItemText(_replaceListView, static_cast<int>(index), _columnIndices[ColumnId::Extended], item.extended ? const_cast<LPWSTR>(L"\u2714") : const_cast<LPWSTR>(L""));
+    ListView_SetItemText(_replaceListView, static_cast<int>(index), _columnIndices[ColumnId::Regex], item.regex ? const_cast<LPWSTR>(L"\u2714") : const_cast<LPWSTR>(L""));
+    ListView_SetItemText(_replaceListView, static_cast<int>(index), _columnIndices[ColumnId::Selection], item.isEnabled ? const_cast<LPWSTR>(L"\u25A0") : const_cast<LPWSTR>(L"\u2610"));
 
     ListView_RedrawItems(_replaceListView, static_cast<int>(index), static_cast<int>(index));
 }
@@ -1246,7 +1246,7 @@ void MultiReplace::updateListViewTooltips() {
     if (!_replaceListView) return;
 
     // when disabled: ensure header tooltip is gone
-    if (!tooltipsEnabled) {
+    if (!_tooltipsEnabled) {
         if (_hHeaderTooltip) { DestroyWindow(_hHeaderTooltip); _hHeaderTooltip = nullptr; }
         return;
     }
@@ -1258,21 +1258,21 @@ void MultiReplace::updateListViewTooltips() {
 
     _hHeaderTooltip = createHeaderTooltip(hwndHeader);
 
-    addHeaderTooltip(_hHeaderTooltip, hwndHeader, columnIndices[ColumnID::WHOLE_WORD], LM.getW(L"tooltip_header_whole_word"));
-    addHeaderTooltip(_hHeaderTooltip, hwndHeader, columnIndices[ColumnID::MATCH_CASE], LM.getW(L"tooltip_header_match_case"));
-    addHeaderTooltip(_hHeaderTooltip, hwndHeader, columnIndices[ColumnID::FORMULA_SUPPORT], LM.getW(L"tooltip_header_formula_support"));
-    addHeaderTooltip(_hHeaderTooltip, hwndHeader, columnIndices[ColumnID::EXTENDED], LM.getW(L"tooltip_header_extended"));
-    addHeaderTooltip(_hHeaderTooltip, hwndHeader, columnIndices[ColumnID::REGEX], LM.getW(L"tooltip_header_regex"));
+    addHeaderTooltip(_hHeaderTooltip, hwndHeader, _columnIndices[ColumnId::WholeWord], LM.getW(L"tooltip_header_whole_word"));
+    addHeaderTooltip(_hHeaderTooltip, hwndHeader, _columnIndices[ColumnId::MatchCase], LM.getW(L"tooltip_header_match_case"));
+    addHeaderTooltip(_hHeaderTooltip, hwndHeader, _columnIndices[ColumnId::FormulaSupport], LM.getW(L"tooltip_header_formula_support"));
+    addHeaderTooltip(_hHeaderTooltip, hwndHeader, _columnIndices[ColumnId::Extended], LM.getW(L"tooltip_header_extended"));
+    addHeaderTooltip(_hHeaderTooltip, hwndHeader, _columnIndices[ColumnId::Regex], LM.getW(L"tooltip_header_regex"));
 }
 
 void MultiReplace::handleCopyBack(NMITEMACTIVATE* pnmia) {
 
-    if (pnmia == nullptr || static_cast<size_t>(pnmia->iItem) >= replaceListData.size()) {
+    if (pnmia == nullptr || static_cast<size_t>(pnmia->iItem) >= _replaceListData.size()) {
         return;
     }
 
     // Copy the data from the selected item back to the source interfaces
-    ReplaceItemData& itemData = replaceListData[pnmia->iItem];
+    ReplaceItemData& itemData = _replaceListData[pnmia->iItem];
 
     // Update the controls directly
     SetWindowTextW(GetDlgItem(_hSelf, IDC_FIND_EDIT), itemData.findText.c_str());
@@ -1289,7 +1289,7 @@ void MultiReplace::handleCopyBack(NMITEMACTIVATE* pnmia) {
         SendMessageW(GetDlgItem(_hSelf, IDC_WHOLE_WORD_CHECKBOX), BM_SETCHECK, BST_UNCHECKED, 0);
     }
     // Apply enable/disable rules (disables the checkbox if regex is on)
-    setUIElementVisibility();
+    setUiElementVisibility();
 }
 
 void MultiReplace::handleUpdateFromFields() {
@@ -1319,12 +1319,12 @@ void MultiReplace::handleUpdateFromFields() {
     // Store original data for undo
     std::vector<std::pair<size_t, ReplaceItemData>> originalItems;
     for (size_t i : selectedIndices) {
-        originalItems.emplace_back(i, replaceListData[i]);
+        originalItems.emplace_back(i, _replaceListData[i]);
     }
 
     // Apply new data to all selected rows
     for (size_t i : selectedIndices) {
-        ReplaceItemData& item = replaceListData[i];
+        ReplaceItemData& item = _replaceListData[i];
         item.findText = newData.findText;
         item.replaceText = newData.replaceText;
         item.wholeWord = newData.wholeWord;
@@ -1347,7 +1347,7 @@ void MultiReplace::handleUpdateFromFields() {
     action.undoAction = [this, originalItems]() {
         ListView_SetItemState(_replaceListView, -1, 0, LVIS_SELECTED);
         for (const auto& [index, origData] : originalItems) {
-            replaceListData[index] = origData;
+            _replaceListData[index] = origData;
             updateListViewItem(index);
             ListView_SetItemState(_replaceListView, static_cast<int>(index), LVIS_SELECTED, LVIS_SELECTED);
         }
@@ -1362,7 +1362,7 @@ void MultiReplace::handleUpdateFromFields() {
     action.redoAction = [this, selectedIndices, newData]() {
         ListView_SetItemState(_replaceListView, -1, 0, LVIS_SELECTED);
         for (size_t i : selectedIndices) {
-            ReplaceItemData& item = replaceListData[i];
+            ReplaceItemData& item = _replaceListData[i];
             item.findText = newData.findText;
             item.replaceText = newData.replaceText;
             item.wholeWord = newData.wholeWord;
@@ -1430,7 +1430,7 @@ void MultiReplace::shiftListItem(const Direction& direction) {
 
 void MultiReplace::handleDeletion(NMITEMACTIVATE* pnmia) {
 
-    if (pnmia == nullptr || static_cast<size_t>(pnmia->iItem) >= replaceListData.size()) {
+    if (pnmia == nullptr || static_cast<size_t>(pnmia->iItem) >= _replaceListData.size()) {
         return;
     }
     // Store the index of the item to be deleted
@@ -1465,7 +1465,7 @@ void MultiReplace::deleteSelectedRows() {
 
     // Ensure indices are valid before calling removeItemsFromReplaceList
     for (size_t index : selectedIndices) {
-        if (index >= replaceListData.size()) {
+        if (index >= _replaceListData.size()) {
             showStatusMessage(LM.get(L"status_invalid_indices"), MessageStatus::Error);
             return;
         }
@@ -1478,10 +1478,10 @@ void MultiReplace::deleteSelectedRows() {
     ListView_SetItemState(_replaceListView, -1, 0, LVIS_SELECTED);
 
     // Select the next available line
-    size_t nextIndexToSelect = selectedIndices.back() < replaceListData.size()
+    size_t nextIndexToSelect = selectedIndices.back() < _replaceListData.size()
         ? selectedIndices.back()
-        : replaceListData.size() - 1;
-    if (nextIndexToSelect < replaceListData.size()) {
+        : _replaceListData.size() - 1;
+    if (nextIndexToSelect < _replaceListData.size()) {
         ListView_SetItemState(_replaceListView, static_cast<int>(nextIndexToSelect), LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
     }
 
@@ -1492,14 +1492,14 @@ void MultiReplace::deleteSelectedRows() {
     showStatusMessage(LM.get(L"status_rows_deleted", { std::to_wstring(selectedIndices.size()) }), MessageStatus::Success);
 }
 
-void MultiReplace::sortReplaceListData(int columnID) {
+void MultiReplace::sortReplaceListData(ColumnId columnID) {
     // Check if the column is sortable
-    if (columnID != ColumnID::FIND_COUNT &&
-        columnID != ColumnID::REPLACE_COUNT &&
-        columnID != ColumnID::FIND_TEXT &&
-        columnID != ColumnID::REPLACE_TEXT &&
-        columnID != ColumnID::COMMENTS &&
-        columnID != ColumnID::LAST_MODIFIED) {
+    if (columnID != ColumnId::FindCount &&
+        columnID != ColumnId::ReplaceCount &&
+        columnID != ColumnId::Find &&
+        columnID != ColumnId::Replace &&
+        columnID != ColumnId::Comments &&
+        columnID != ColumnId::LastModified) {
         return;
     }
 
@@ -1509,8 +1509,8 @@ void MultiReplace::sortReplaceListData(int columnID) {
 
     // Determine the new sort direction (3-state cycle)
     SortDirection direction = SortDirection::Ascending;
-    auto it = columnSortOrder.find(columnID);
-    if (it != columnSortOrder.end()) {
+    auto it = _columnSortOrder.find(columnID);
+    if (it != _columnSortOrder.end()) {
         if (it->second == SortDirection::Ascending) {
             direction = SortDirection::Descending;
         }
@@ -1520,49 +1520,49 @@ void MultiReplace::sortReplaceListData(int columnID) {
     }
 
     // Sorting the unsorted list remembers its order, the third click brings it back
-    const bool wasUnsorted = std::none_of(columnSortOrder.begin(), columnSortOrder.end(),
+    const bool wasUnsorted = std::none_of(_columnSortOrder.begin(), _columnSortOrder.end(),
         [](const auto& column) { return column.second != SortDirection::Unsorted; });
     if (wasUnsorted) {
-        unsortedOrder = before.order;
+        _unsortedOrder = before.order;
     }
 
     // Update the column sort order
-    columnSortOrder.clear();
+    _columnSortOrder.clear();
     if (direction != SortDirection::Unsorted) {
-        columnSortOrder[columnID] = direction;
+        _columnSortOrder[columnID] = direction;
     }
 
     if (direction == SortDirection::Unsorted) {
         // Entries added since then go where new entries go
-        arrangeReplaceList(ListOrder::arranged(unsortedOrder, before.order, newEntriesAtTop));
+        arrangeReplaceList(ListOrder::arranged(_unsortedOrder, before.order, _newEntriesAtTop));
     }
     else {
         // Equal entries keep their order
-        std::stable_sort(replaceListData.begin(), replaceListData.end(),
+        std::stable_sort(_replaceListData.begin(), _replaceListData.end(),
             [columnID, direction](const ReplaceItemData& a, const ReplaceItemData& b) -> bool
             {
                 switch (columnID)
                 {
-                case ColumnID::FIND_COUNT:
+                case ColumnId::FindCount:
                     return direction == SortDirection::Ascending ? a.findCount < b.findCount : a.findCount > b.findCount;
-                case ColumnID::REPLACE_COUNT:
+                case ColumnId::ReplaceCount:
                     return direction == SortDirection::Ascending ? a.replaceCount < b.replaceCount : a.replaceCount > b.replaceCount;
-                case ColumnID::FIND_TEXT:
+                case ColumnId::Find:
                 {
                     int cmp = lstrcmpiW(a.findText.c_str(), b.findText.c_str());
                     return direction == SortDirection::Ascending ? (cmp < 0) : (cmp > 0);
                 }
-                case ColumnID::REPLACE_TEXT:
+                case ColumnId::Replace:
                 {
                     int cmp = lstrcmpiW(a.replaceText.c_str(), b.replaceText.c_str());
                     return direction == SortDirection::Ascending ? (cmp < 0) : (cmp > 0);
                 }
-                case ColumnID::COMMENTS:
+                case ColumnId::Comments:
                 {
                     int cmp = lstrcmpiW(a.comments.c_str(), b.comments.c_str());
                     return direction == SortDirection::Ascending ? (cmp < 0) : (cmp > 0);
                 }
-                case ColumnID::LAST_MODIFIED:
+                case ColumnId::LastModified:
                 {
                     // YYYY-MM-DD HH:MM format sorts correctly lexicographically
                     int cmp = lstrcmpW(a.lastModified.c_str(), b.lastModified.c_str());
@@ -1576,7 +1576,7 @@ void MultiReplace::sortReplaceListData(int columnID) {
 
     // Update the UI and restore the selection
     updateHeaderSortDirection();
-    ListView_SetItemCountEx(_replaceListView, static_cast<int>(replaceListData.size()), LVSICF_NOINVALIDATEALL);
+    ListView_SetItemCountEx(_replaceListView, static_cast<int>(_replaceListData.size()), LVSICF_NOINVALIDATEALL);
     InvalidateRect(_replaceListView, nullptr, TRUE);
     selectRows(selectedIDs);
 
@@ -1590,15 +1590,15 @@ std::vector<size_t> MultiReplace::getSelectedRows() {
     std::vector<size_t> selectedIDs;
     int index = -1; // Use int to properly handle -1 case
     while ((index = ListView_GetNextItem(_replaceListView, index, LVNI_SELECTED)) != -1) {
-        if (index >= 0 && static_cast<size_t>(index) < replaceListData.size()) {
-            selectedIDs.push_back(replaceListData[index].id);
+        if (index >= 0 && static_cast<size_t>(index) < _replaceListData.size()) {
+            selectedIDs.push_back(_replaceListData[index].id);
         }
     }
     return selectedIDs;
 }
 
 // Ids of list entries: unique for the session, growing with every new entry, never 0
-size_t MultiReplace::generateUniqueID() {
+size_t MultiReplace::generateUniqueId() {
     static size_t currentID = 0;
     return ++currentID;
 }
@@ -1608,8 +1608,8 @@ void MultiReplace::selectRows(const std::vector<size_t>& selectedIDs) {
     ListView_SetItemState(_replaceListView, -1, 0, LVIS_SELECTED);
 
     // Reselect rows based on IDs
-    for (size_t i = 0; i < replaceListData.size(); ++i) {
-        if (std::find(selectedIDs.begin(), selectedIDs.end(), replaceListData[i].id) != selectedIDs.end()) {
+    for (size_t i = 0; i < _replaceListData.size(); ++i) {
+        if (std::find(selectedIDs.begin(), selectedIDs.end(), _replaceListData[i].id) != selectedIDs.end()) {
             ListView_SetItemState(_replaceListView, i, LVIS_SELECTED, LVIS_SELECTED);
         }
     }
@@ -1647,27 +1647,27 @@ void MultiReplace::handleCopyToListButton() {
 
     // Classic Mode: auto-expand so the user sees the insert took effect.
     // Library Mode: keep disabled state - list is visible (dimmed) anyway.
-    if (!useListEnabled && !keepListVisible) {
+    if (!_useListEnabled && !_keepListVisible) {
         expandReplaceList();
     }
 }
 
 void MultiReplace::resetCountColumns() {
     // Reset the find and replace count columns in the list data
-    for (auto& itemData : replaceListData) {
+    for (auto& itemData : _replaceListData) {
         itemData.findCount = -1;
         itemData.replaceCount = -1;
     }
 
     // Update the list view to immediately reflect the changes
-    ListView_SetItemCountEx(_replaceListView, replaceListData.size(), LVSICF_NOINVALIDATEALL);
+    ListView_SetItemCountEx(_replaceListView, _replaceListData.size(), LVSICF_NOINVALIDATEALL);
     InvalidateRect(_replaceListView, nullptr, TRUE);
 }
 
 void MultiReplace::updateCountColumns(const size_t itemIndex, const int findCount, int replaceCount)
 {
-    if (itemIndex >= replaceListData.size()) return;
-    ReplaceItemData& itemData = replaceListData[itemIndex];
+    if (itemIndex >= _replaceListData.size()) return;
+    ReplaceItemData& itemData = _replaceListData[itemIndex];
 
     if (findCount == -2) {
         itemData.findCount = -1;
@@ -1681,9 +1681,9 @@ void MultiReplace::updateCountColumns(const size_t itemIndex, const int findCoun
     }
 }
 
-void MultiReplace::refreshUIListView()
+void MultiReplace::refreshUiListView()
 {
-    ListView_SetItemCountEx(_replaceListView, replaceListData.size(), LVSICF_NOINVALIDATEALL);
+    ListView_SetItemCountEx(_replaceListView, _replaceListData.size(), LVSICF_NOINVALIDATEALL);
     InvalidateRect(_replaceListView, nullptr, TRUE);
 }
 
@@ -1693,19 +1693,19 @@ void MultiReplace::handleColumnVisibilityToggle(UINT menuId) {
     // is needed because these flags are per-tab now.
     switch (menuId) {
     case IDM_TOGGLE_FIND_COUNT:
-        isFindCountVisible = !isFindCountVisible;
+        _isFindCountVisible = !_isFindCountVisible;
         break;
     case IDM_TOGGLE_REPLACE_COUNT:
-        isReplaceCountVisible = !isReplaceCountVisible;
+        _isReplaceCountVisible = !_isReplaceCountVisible;
         break;
     case IDM_TOGGLE_COMMENTS:
-        isCommentsColumnVisible = !isCommentsColumnVisible;
+        _isCommentsColumnVisible = !_isCommentsColumnVisible;
         break;
     case IDM_TOGGLE_TIMESTAMP:
-        isTimestampColumnVisible = !isTimestampColumnVisible;
+        _isTimestampColumnVisible = !_isTimestampColumnVisible;
         break;
     case IDM_TOGGLE_DELETE:
-        isDeleteButtonVisible = !isDeleteButtonVisible;
+        _isDeleteButtonVisible = !_isDeleteButtonVisible;
         break;
     default:
         return; // Unhandled menu ID
@@ -1719,35 +1719,35 @@ void MultiReplace::handleColumnVisibilityToggle(UINT menuId) {
     InvalidateRect(listView, nullptr, TRUE);
 }
 
-ColumnID MultiReplace::getColumnIDFromIndex(int columnIndex) const {
+ColumnId MultiReplace::getColumnIdFromIndex(int columnIndex) const {
     auto it = std::find_if(
-        columnIndices.begin(),
-        columnIndices.end(),
+        _columnIndices.begin(),
+        _columnIndices.end(),
         [columnIndex](const auto& pair) { return pair.second == columnIndex; });
 
-    return (it != columnIndices.end()) ? it->first : ColumnID::INVALID;
+    return (it != _columnIndices.end()) ? it->first : ColumnId::Invalid;
 }
 
-int MultiReplace::getColumnIndexFromID(ColumnID columnID) const {
+int MultiReplace::getColumnIndexFromId(ColumnId columnID) const {
     auto it = std::find_if(
-        columnIndices.begin(),
-        columnIndices.end(),
+        _columnIndices.begin(),
+        _columnIndices.end(),
         [columnID](const auto& pair) { return pair.first == columnID; });
 
-    return (it != columnIndices.end()) ? it->second : -1; // Return -1 if not found
+    return (it != _columnIndices.end()) ? it->second : -1; // Return -1 if not found
 }
 
 void MultiReplace::updateHeaderSelection() {
     bool anySelected = false;
-    allSelected = !replaceListData.empty();
+    _allSelected = !_replaceListData.empty();
 
-    // Check if any or all items in the replaceListData vector are selected
-    for (const auto& itemData : replaceListData) {
+    // Check if any or all items in the _replaceListData vector are selected
+    for (const auto& itemData : _replaceListData) {
         if (itemData.isEnabled) {
             anySelected = true;
         }
         else {
-            allSelected = false;
+            _allSelected = false;
         }
     }
 
@@ -1756,7 +1756,7 @@ void MultiReplace::updateHeaderSelection() {
     lvc.mask = LVCF_TEXT;
 
     // Determine the symbol to show in the header
-    if (allSelected) {
+    if (_allSelected) {
         lvc.pszText = const_cast<LPWSTR>(L"\u25A0"); // Ballot box with check
     }
     else if (anySelected) {
@@ -1767,8 +1767,8 @@ void MultiReplace::updateHeaderSelection() {
     }
 
     // Update the Selection column header dynamically, if it's enabled
-    if (columnIndices[ColumnID::SELECTION] != -1) {
-        ListView_SetColumn(_replaceListView, columnIndices[ColumnID::SELECTION], &lvc);
+    if (_columnIndices[ColumnId::Selection] != -1) {
+        ListView_SetColumn(_replaceListView, _columnIndices[ColumnId::Selection], &lvc);
     }
 
 }
@@ -1778,53 +1778,53 @@ void MultiReplace::updateHeaderSortDirection() {
     const wchar_t* descendingSymbol = L" ▼";
     const wchar_t* lockedSymbol = L" 🔒"; // Lock symbol for locked columns
 
-    // Iterate through all columns in columnIndices
-    for (const auto& [columnID, columnIndex] : columnIndices) {
+    // Iterate through all columns in _columnIndices
+    for (const auto& [columnID, columnIndex] : _columnIndices) {
         // Skip columns that are not visible (columnIndex == -1)
         if (columnIndex == -1) {
             continue;
         }
 
         // Only update headers for sortable columns
-        if (columnID != ColumnID::FIND_COUNT &&
-            columnID != ColumnID::REPLACE_COUNT &&
-            columnID != ColumnID::FIND_TEXT &&
-            columnID != ColumnID::REPLACE_TEXT &&
-            columnID != ColumnID::COMMENTS &&
-            columnID != ColumnID::LAST_MODIFIED) {
+        if (columnID != ColumnId::FindCount &&
+            columnID != ColumnId::ReplaceCount &&
+            columnID != ColumnId::Find &&
+            columnID != ColumnId::Replace &&
+            columnID != ColumnId::Comments &&
+            columnID != ColumnId::LastModified) {
             continue;
         }
 
         // Get the base header text
         std::wstring headerText;
         switch (columnID) {
-        case ColumnID::FIND_COUNT:
+        case ColumnId::FindCount:
             headerText = LM.get(L"header_find_count");
             break;
-        case ColumnID::REPLACE_COUNT:
+        case ColumnId::ReplaceCount:
             headerText = LM.get(L"header_replace_count");
             break;
-        case ColumnID::FIND_TEXT:
+        case ColumnId::Find:
             headerText = LM.get(L"header_find");
-            // Append lock symbol if the FIND_TEXT column is locked
-            if (findColumnLockedEnabled) {
+            // Append lock symbol if the Find column is locked
+            if (_findColumnLockedEnabled) {
                 headerText += lockedSymbol;
             }
             break;
-        case ColumnID::REPLACE_TEXT:
+        case ColumnId::Replace:
             headerText = LM.get(L"header_replace");
-            // Append lock symbol if the REPLACE_TEXT column is locked
-            if (replaceColumnLockedEnabled) {
+            // Append lock symbol if the Replace column is locked
+            if (_replaceColumnLockedEnabled) {
                 headerText += lockedSymbol;
             }
             break;
-        case ColumnID::COMMENTS:
+        case ColumnId::Comments:
             headerText = LM.get(L"header_comments");
-            if (commentsColumnLockedEnabled) {
+            if (_commentsColumnLockedEnabled) {
                 headerText += lockedSymbol;
             }
             break;
-        case ColumnID::LAST_MODIFIED:
+        case ColumnId::LastModified:
             headerText = LM.get(L"header_timestamp");
             break;
         default:
@@ -1832,8 +1832,8 @@ void MultiReplace::updateHeaderSortDirection() {
         }
 
         // Append sort symbol if the column is currently sorted
-        auto sortIt = columnSortOrder.find(columnID);
-        if (sortIt != columnSortOrder.end()) {
+        auto sortIt = _columnSortOrder.find(columnID);
+        if (sortIt != _columnSortOrder.end()) {
             SortDirection direction = sortIt->second;
             if (direction == SortDirection::Ascending) {
                 headerText += ascendingSymbol;
@@ -1865,17 +1865,17 @@ INT_PTR MultiReplace::onListNotify(LPARAM lParam)
         int itemIndex = pnmia->iItem;
 
         // Guard against subItem 0 ambiguity (first column vs. invalid click area).
-        if (itemIndex >= 0 && itemIndex < static_cast<int>(replaceListData.size())) {
-            ColumnID columnID = getColumnIDFromIndex(subItem);
+        if (itemIndex >= 0 && itemIndex < static_cast<int>(_replaceListData.size())) {
+            ColumnId columnID = getColumnIdFromIndex(subItem);
 
             switch (columnID) {
-            case ColumnID::DELETE_BUTTON:
+            case ColumnId::DeleteButton:
                 handleDeletion(pnmia);
                 break;
 
-            case ColumnID::SELECTION:
+            case ColumnId::Selection:
             {
-                bool currentSelectionStatus = replaceListData[itemIndex].isEnabled;
+                bool currentSelectionStatus = _replaceListData[itemIndex].isEnabled;
                 setSelections(!currentSelectionStatus, true);
             }
             break;
@@ -1895,8 +1895,8 @@ INT_PTR MultiReplace::onListNotify(LPARAM lParam)
         int clickedColumn = pnmia->iSubItem;
 
         if (itemIndex != -1 && clickedColumn != -1) {
-            if (doubleClickEditsEnabled) {
-                ColumnID columnID = getColumnIDFromIndex(clickedColumn);
+            if (_doubleClickEditsEnabled) {
+                ColumnId columnID = getColumnIdFromIndex(clickedColumn);
                 handleEditOnDoubleClick(itemIndex, columnID);
             }
             else {
@@ -1916,59 +1916,59 @@ INT_PTR MultiReplace::onListNotify(LPARAM lParam)
         if ((plvdi->item.mask & LVIF_TEXT) == 0)
             return TRUE;
 
-        if (itemIndex < 0 || itemIndex >= static_cast<int>(replaceListData.size()))
+        if (itemIndex < 0 || itemIndex >= static_cast<int>(_replaceListData.size()))
         {
             if (plvdi->item.pszText && plvdi->item.cchTextMax > 0)
                 plvdi->item.pszText[0] = L'\0';
             return TRUE;
         }
 
-        const ReplaceItemData& d = replaceListData[itemIndex];
+        const ReplaceItemData& d = _replaceListData[itemIndex];
 
         // Fill text depending on which column is asking
-        if (columnIndices[ColumnID::FIND_COUNT] != -1 && subItem == columnIndices[ColumnID::FIND_COUNT]) {
+        if (_columnIndices[ColumnId::FindCount] != -1 && subItem == _columnIndices[ColumnId::FindCount]) {
             if (d.findCount >= 0)
                 (void)lstrcpynW(plvdi->item.pszText, std::to_wstring(d.findCount).c_str(), plvdi->item.cchTextMax);
             else
                 plvdi->item.pszText[0] = L'\0';
         }
-        else if (columnIndices[ColumnID::REPLACE_COUNT] != -1 && subItem == columnIndices[ColumnID::REPLACE_COUNT]) {
+        else if (_columnIndices[ColumnId::ReplaceCount] != -1 && subItem == _columnIndices[ColumnId::ReplaceCount]) {
             if (d.replaceCount >= 0)
                 (void)lstrcpynW(plvdi->item.pszText, std::to_wstring(d.replaceCount).c_str(), plvdi->item.cchTextMax);
             else
                 plvdi->item.pszText[0] = L'\0';
         }
-        else if (columnIndices[ColumnID::SELECTION] != -1 && subItem == columnIndices[ColumnID::SELECTION]) {
+        else if (_columnIndices[ColumnId::Selection] != -1 && subItem == _columnIndices[ColumnId::Selection]) {
             (void)lstrcpynW(plvdi->item.pszText, d.isEnabled ? L"\u25A0" : L"\u2610", plvdi->item.cchTextMax);
         }
-        else if (columnIndices[ColumnID::FIND_TEXT] != -1 && subItem == columnIndices[ColumnID::FIND_TEXT]) {
+        else if (_columnIndices[ColumnId::Find] != -1 && subItem == _columnIndices[ColumnId::Find]) {
             (void)lstrcpynW(plvdi->item.pszText, d.findText.c_str(), plvdi->item.cchTextMax);
         }
-        else if (columnIndices[ColumnID::REPLACE_TEXT] != -1 && subItem == columnIndices[ColumnID::REPLACE_TEXT]) {
+        else if (_columnIndices[ColumnId::Replace] != -1 && subItem == _columnIndices[ColumnId::Replace]) {
             (void)lstrcpynW(plvdi->item.pszText, d.replaceText.c_str(), plvdi->item.cchTextMax);
         }
-        else if (columnIndices[ColumnID::WHOLE_WORD] != -1 && subItem == columnIndices[ColumnID::WHOLE_WORD]) {
+        else if (_columnIndices[ColumnId::WholeWord] != -1 && subItem == _columnIndices[ColumnId::WholeWord]) {
             (void)lstrcpynW(plvdi->item.pszText, d.wholeWord ? L"\u2714" : L"", plvdi->item.cchTextMax);
         }
-        else if (columnIndices[ColumnID::MATCH_CASE] != -1 && subItem == columnIndices[ColumnID::MATCH_CASE]) {
+        else if (_columnIndices[ColumnId::MatchCase] != -1 && subItem == _columnIndices[ColumnId::MatchCase]) {
             (void)lstrcpynW(plvdi->item.pszText, d.matchCase ? L"\u2714" : L"", plvdi->item.cchTextMax);
         }
-        else if (columnIndices[ColumnID::FORMULA_SUPPORT] != -1 && subItem == columnIndices[ColumnID::FORMULA_SUPPORT]) {
+        else if (_columnIndices[ColumnId::FormulaSupport] != -1 && subItem == _columnIndices[ColumnId::FormulaSupport]) {
             (void)lstrcpynW(plvdi->item.pszText, d.formulaSupport ? L"\u2714" : L"", plvdi->item.cchTextMax);
         }
-        else if (columnIndices[ColumnID::EXTENDED] != -1 && subItem == columnIndices[ColumnID::EXTENDED]) {
+        else if (_columnIndices[ColumnId::Extended] != -1 && subItem == _columnIndices[ColumnId::Extended]) {
             (void)lstrcpynW(plvdi->item.pszText, d.extended ? L"\u2714" : L"", plvdi->item.cchTextMax);
         }
-        else if (columnIndices[ColumnID::REGEX] != -1 && subItem == columnIndices[ColumnID::REGEX]) {
+        else if (_columnIndices[ColumnId::Regex] != -1 && subItem == _columnIndices[ColumnId::Regex]) {
             (void)lstrcpynW(plvdi->item.pszText, d.regex ? L"\u2714" : L"", plvdi->item.cchTextMax);
         }
-        else if (columnIndices[ColumnID::COMMENTS] != -1 && subItem == columnIndices[ColumnID::COMMENTS]) {
+        else if (_columnIndices[ColumnId::Comments] != -1 && subItem == _columnIndices[ColumnId::Comments]) {
             (void)lstrcpynW(plvdi->item.pszText, d.comments.c_str(), plvdi->item.cchTextMax);
         }
-        else if (columnIndices[ColumnID::LAST_MODIFIED] != -1 && subItem == columnIndices[ColumnID::LAST_MODIFIED]) {
+        else if (_columnIndices[ColumnId::LastModified] != -1 && subItem == _columnIndices[ColumnId::LastModified]) {
             (void)lstrcpynW(plvdi->item.pszText, d.lastModified.c_str(), plvdi->item.cchTextMax);
         }
-        else if (columnIndices[ColumnID::DELETE_BUTTON] != -1 && subItem == columnIndices[ColumnID::DELETE_BUTTON]) {
+        else if (_columnIndices[ColumnId::DeleteButton] != -1 && subItem == _columnIndices[ColumnId::DeleteButton]) {
             (void)lstrcpynW(plvdi->item.pszText, L"\u2716", plvdi->item.cchTextMax);
         }
         else {
@@ -1984,16 +1984,16 @@ INT_PTR MultiReplace::onListNotify(LPARAM lParam)
 
         int clickedColumn = pnmv->iSubItem;
 
-        // Map the clicked column index to ColumnID
-        int columnID = getColumnIDFromIndex(clickedColumn);
+        // Map the clicked column index to ColumnId
+        ColumnId columnID = getColumnIdFromIndex(clickedColumn);
 
-        if (columnID == ColumnID::INVALID) {
+        if (columnID == ColumnId::Invalid) {
             // If no valid column is found, ignore the click
             return TRUE;
         }
 
-        if (columnID == ColumnID::SELECTION) {
-            setSelections(!allSelected);
+        if (columnID == ColumnId::Selection) {
+            setSelections(!_allSelected);
         }
         else {
             sortReplaceListData(columnID);
@@ -2053,14 +2053,14 @@ INT_PTR MultiReplace::onListNotify(LPARAM lParam)
                 break;
             case VK_F12: // F12 key
             {
-                showDPIAndFontInfo();  // Show the DPI and font information
+                showDpiAndFontInfo();  // Show the DPI and font information
                 break;
             }
             case VK_SPACE: // Spacebar key
                 iItem = ListView_GetNextItem(_replaceListView, -1, LVNI_SELECTED);
                 if (iItem >= 0) {
                     // Get current selection status of the item
-                    bool currentSelectionStatus = replaceListData[iItem].isEnabled;
+                    bool currentSelectionStatus = _replaceListData[iItem].isEnabled;
                     // Set the selection status to its opposite
                     setSelections(!currentSelectionStatus, true);
                 }
@@ -2084,7 +2084,7 @@ INT_PTR MultiReplace::onListCustomDraw(LPARAM lParam)
     case CDDS_ITEMPREPAINT:
     {
         int idx = static_cast<int>(lvcd->nmcd.dwItemSpec);
-        const bool validIdx = idx >= 0 && idx < static_cast<int>(replaceListData.size());
+        const bool validIdx = idx >= 0 && idx < static_cast<int>(_replaceListData.size());
         const COLORREF listText = ListView_GetTextColor(_replaceListView);
         COLORREF rowBack = ListView_GetBkColor(_replaceListView);
         LRESULT result = CDRF_DODEFAULT;
@@ -2092,7 +2092,7 @@ INT_PTR MultiReplace::onListCustomDraw(LPARAM lParam)
         // Without the focus, Notepad++'s dark mode fills selected rows nearly in the list's color: lay a band over it
         if (validIdx && GetFocus() != _replaceListView
             && ListView_GetItemState(_replaceListView, idx, LVIS_SELECTED) == LVIS_SELECTED
-            && NppStyleKit::ThemeUtils::isDarkMode(nppData._nppHandle)) {
+            && NppStyleKit::ThemeUtils::isDarkMode(g_nppData._nppHandle)) {
             rowBack = EditorPalette::band(rowBack, listText);
             HBRUSH hBand = CreateSolidBrush(rowBack);
             FillRect(lvcd->nmcd.hdc, &lvcd->nmcd.rc, hBand);
@@ -2106,25 +2106,25 @@ INT_PTR MultiReplace::onListCustomDraw(LPARAM lParam)
         // Visual dimming: Library Mode inactive permanently dims;
         // Ctrl+Shift bypass flips the dim state (active list dims,
         // inactive list un-dims). A disabled list always dims.
-        bool dimList = !useListEnabled && keepListVisible;
-        if (_altBypassActive && (useListEnabled || keepListVisible)) {
+        bool dimList = !_useListEnabled && _keepListVisible;
+        if (_altBypassActive && (_useListEnabled || _keepListVisible)) {
             dimList = !dimList;
         }
         if (!IsWindowEnabled(_replaceListView)) {
             dimList = true;
         }
         if (dimList) {
-            lvcd->clrText = dimmedListTextColor(listDimIntensity);
+            lvcd->clrText = dimmedListTextColor(_listDimIntensity);
             lvcd->clrTextBk = rowBack;
             SetWindowLongPtr(_hSelf, DWLP_MSGRESULT, CDRF_NEWFONT | CDRF_NOTIFYPOSTPAINT);
             return TRUE;
         }
 
-        if (validIdx && replaceListData[idx].isDirty) {
+        if (validIdx && _replaceListData[idx].isDirty) {
             result |= CDRF_NOTIFYPOSTPAINT;
         }
         // Disabled entries are dimmed cell by cell, selected or not; the delete button keeps the row's color
-        if (validIdx && !replaceListData[idx].isEnabled) {
+        if (validIdx && !_replaceListData[idx].isEnabled) {
             _disabledRow = { lvcd->clrText, lvcd->clrTextBk, EditorPalette::dimmed(listText, rowBack) };
             result |= CDRF_NOTIFYSUBITEMDRAW;
         }
@@ -2133,7 +2133,7 @@ INT_PTR MultiReplace::onListCustomDraw(LPARAM lParam)
     }
     case CDDS_ITEMPREPAINT | CDDS_SUBITEM:
     {
-        const bool deleteButton = lvcd->iSubItem == columnIndices[ColumnID::DELETE_BUTTON];
+        const bool deleteButton = lvcd->iSubItem == _columnIndices[ColumnId::DeleteButton];
         lvcd->clrText = deleteButton ? _disabledRow.text : _disabledRow.dimmed;
         lvcd->clrTextBk = _disabledRow.back;
         SetWindowLongPtr(_hSelf, DWLP_MSGRESULT, CDRF_NEWFONT);
@@ -2142,7 +2142,7 @@ INT_PTR MultiReplace::onListCustomDraw(LPARAM lParam)
     case CDDS_ITEMPOSTPAINT:
     {
         int idx = static_cast<int>(lvcd->nmcd.dwItemSpec);
-        if (idx >= 0 && idx < static_cast<int>(replaceListData.size()) && replaceListData[idx].isDirty) {
+        if (idx >= 0 && idx < static_cast<int>(_replaceListData.size()) && _replaceListData[idx].isDirty) {
             RECT rcItem;
             ListView_GetItemRect(_replaceListView, idx, &rcItem, LVIR_BOUNDS);
             RECT rcStripe = { rcItem.left, rcItem.top, rcItem.left + sx(2), rcItem.bottom };
@@ -2165,7 +2165,7 @@ void MultiReplace::showColumnVisibilityMenu(HWND hWnd, POINT pt) {
     // Figure out which header column was right-clicked so the menu
     // can offer a context-sensitive Lock/Unlock entry. _targetedLockColumn
     // is stashed for the command handler to pick up.
-    _targetedLockColumn = ColumnID::INVALID;
+    _targetedLockColumn = ColumnId::Invalid;
     HWND hHeader = ListView_GetHeader(_replaceListView);
     if (hHeader) {
         HDHITTESTINFO hti = {};
@@ -2173,7 +2173,7 @@ void MultiReplace::showColumnVisibilityMenu(HWND hWnd, POINT pt) {
         ScreenToClient(hHeader, &hti.pt);
         const int itemIdx = static_cast<int>(SendMessage(hHeader, HDM_HITTEST, 0, (LPARAM)&hti));
         if (itemIdx >= 0) {
-            _targetedLockColumn = getColumnIDFromIndex(itemIdx);
+            _targetedLockColumn = getColumnIdFromIndex(itemIdx);
         }
     }
 
@@ -2181,11 +2181,11 @@ void MultiReplace::showColumnVisibilityMenu(HWND hWnd, POINT pt) {
     HMENU hMenu = CreatePopupMenu();
 
     // Add menu items with checkmarks based on current visibility
-    AppendMenu(hMenu, MF_STRING | (isFindCountVisible ? MF_CHECKED : MF_UNCHECKED), IDM_TOGGLE_FIND_COUNT, LM.getLPCW(L"header_find_count"));
-    AppendMenu(hMenu, MF_STRING | (isReplaceCountVisible ? MF_CHECKED : MF_UNCHECKED), IDM_TOGGLE_REPLACE_COUNT, LM.getLPCW(L"header_replace_count"));
-    AppendMenu(hMenu, MF_STRING | (isCommentsColumnVisible ? MF_CHECKED : MF_UNCHECKED), IDM_TOGGLE_COMMENTS, LM.getLPCW(L"header_comments"));
-    AppendMenu(hMenu, MF_STRING | (isTimestampColumnVisible ? MF_CHECKED : MF_UNCHECKED), IDM_TOGGLE_TIMESTAMP, LM.getLPCW(L"header_timestamp"));
-    AppendMenu(hMenu, MF_STRING | (isDeleteButtonVisible ? MF_CHECKED : MF_UNCHECKED), IDM_TOGGLE_DELETE, LM.getLPCW(L"header_delete_button"));
+    AppendMenu(hMenu, MF_STRING | (_isFindCountVisible ? MF_CHECKED : MF_UNCHECKED), IDM_TOGGLE_FIND_COUNT, LM.getLpcw(L"header_find_count"));
+    AppendMenu(hMenu, MF_STRING | (_isReplaceCountVisible ? MF_CHECKED : MF_UNCHECKED), IDM_TOGGLE_REPLACE_COUNT, LM.getLpcw(L"header_replace_count"));
+    AppendMenu(hMenu, MF_STRING | (_isCommentsColumnVisible ? MF_CHECKED : MF_UNCHECKED), IDM_TOGGLE_COMMENTS, LM.getLpcw(L"header_comments"));
+    AppendMenu(hMenu, MF_STRING | (_isTimestampColumnVisible ? MF_CHECKED : MF_UNCHECKED), IDM_TOGGLE_TIMESTAMP, LM.getLpcw(L"header_timestamp"));
+    AppendMenu(hMenu, MF_STRING | (_isDeleteButtonVisible ? MF_CHECKED : MF_UNCHECKED), IDM_TOGGLE_DELETE, LM.getLpcw(L"header_delete_button"));
     AppendMenu(hMenu, MF_SEPARATOR, 0, NULL);
 
     // Context-sensitive Lock entry. Only shown when the right-clicked
@@ -2196,19 +2196,19 @@ void MultiReplace::showColumnVisibilityMenu(HWND hWnd, POINT pt) {
     bool isLocked = false;
     std::wstring columnName;
     switch (_targetedLockColumn) {
-    case ColumnID::FIND_TEXT:
+    case ColumnId::Find:
         isLockable = true;
-        isLocked = findColumnLockedEnabled;
+        isLocked = _findColumnLockedEnabled;
         columnName = LM.get(L"header_find");
         break;
-    case ColumnID::REPLACE_TEXT:
+    case ColumnId::Replace:
         isLockable = true;
-        isLocked = replaceColumnLockedEnabled;
+        isLocked = _replaceColumnLockedEnabled;
         columnName = LM.get(L"header_replace");
         break;
-    case ColumnID::COMMENTS:
+    case ColumnId::Comments:
         isLockable = true;
-        isLocked = commentsColumnLockedEnabled;
+        isLocked = _commentsColumnLockedEnabled;
         columnName = LM.get(L"header_comments");
         break;
     default:
@@ -2224,7 +2224,7 @@ void MultiReplace::showColumnVisibilityMenu(HWND hWnd, POINT pt) {
         AppendMenu(hMenu, MF_SEPARATOR, 0, NULL);
     }
 
-    AppendMenu(hMenu, MF_STRING, IDM_RESET_COLUMN_ORDER, LM.getLPCW(L"ctxmenu_reset_column_order"));
+    AppendMenu(hMenu, MF_STRING, IDM_RESET_COLUMN_ORDER, LM.getLpcw(L"ctxmenu_reset_column_order"));
 
     // Display the menu at the specified location
     TrackPopupMenu(hMenu, TPM_LEFTALIGN | TPM_TOPALIGN, pt.x, pt.y, 0, hWnd, NULL);
@@ -2262,9 +2262,9 @@ void MultiReplace::showEngineSelectorMenu()
     // Two engines as radio-style entries. Engine names are proper
     // nouns - they live in language_mapping but never get translated.
     AppendMenuW(hMenu, MF_STRING, IDM_ENGINE_LUA,
-        LM.getLPCW(L"engine_name_lua"));
+        LM.getLpcw(L"engine_name_lua"));
     AppendMenuW(hMenu, MF_STRING, IDM_ENGINE_EXPRTK,
-        LM.getLPCW(L"engine_name_exprtk"));
+        LM.getLpcw(L"engine_name_exprtk"));
 
     // Bullet the currently active engine so the user sees the state
     // before clicking.
@@ -2372,20 +2372,20 @@ void MultiReplace::syncEngineSelectorLabel()
 
 #pragma region Contextmenu List
 
-void MultiReplace::toggleBooleanAt(int itemIndex, ColumnID columnID) {
-    if (itemIndex < 0 || itemIndex >= static_cast<int>(replaceListData.size())) {
+void MultiReplace::toggleBooleanAt(int itemIndex, ColumnId columnID) {
+    if (itemIndex < 0 || itemIndex >= static_cast<int>(_replaceListData.size())) {
         return; // invalid row
     }
 
-    ReplaceItemData originalData = replaceListData[itemIndex];
+    ReplaceItemData originalData = _replaceListData[itemIndex];
     ReplaceItemData newData = originalData;
 
     switch (columnID) {
-    case ColumnID::SELECTION:
+    case ColumnId::Selection:
         newData.isEnabled = !newData.isEnabled;
         break;
 
-    case ColumnID::WHOLE_WORD:
+    case ColumnId::WholeWord:
         // Ping-pong: if regex is on, turn it off, then toggle whole-word
         if (originalData.regex) {
             newData.regex = false;
@@ -2393,15 +2393,15 @@ void MultiReplace::toggleBooleanAt(int itemIndex, ColumnID columnID) {
         newData.wholeWord = !originalData.wholeWord;
         break;
 
-    case ColumnID::MATCH_CASE:
+    case ColumnId::MatchCase:
         newData.matchCase = !newData.matchCase;
         break;
 
-    case ColumnID::FORMULA_SUPPORT:
+    case ColumnId::FormulaSupport:
         newData.formulaSupport = !newData.formulaSupport;
         break;
 
-    case ColumnID::EXTENDED:
+    case ColumnId::Extended:
         newData.extended = !newData.extended;
         if (newData.extended) {
             // Extended and Regex are mutually exclusive
@@ -2409,7 +2409,7 @@ void MultiReplace::toggleBooleanAt(int itemIndex, ColumnID columnID) {
         }
         break;
 
-    case ColumnID::REGEX:
+    case ColumnId::Regex:
         newData.regex = !newData.regex;
         if (newData.regex) {
             // Regex disables Whole Word and excludes Extended
@@ -2425,25 +2425,25 @@ void MultiReplace::toggleBooleanAt(int itemIndex, ColumnID columnID) {
     // Apply change (keeps Undo/Redo behavior)
     modifyItemInReplaceList(static_cast<size_t>(itemIndex), newData);
 
-    if (columnID == ColumnID::SELECTION)
+    if (columnID == ColumnId::Selection)
         updateHeaderSelection();
 }
 
-void MultiReplace::editTextAt(int itemIndex, ColumnID columnID) {
+void MultiReplace::editTextAt(int itemIndex, ColumnId columnID) {
     // Determine column index and validate
-    int column = getColumnIndexFromID(columnID);
+    int column = getColumnIndexFromId(columnID);
     if (column == -1)
         return;
 
     // Suppress hover text and disable tooltips
-    isHoverTextSuppressed = true;
+    _isHoverTextSuppressed = true;
     DWORD extendedStyle = ListView_GetExtendedListViewStyle(_replaceListView);
     extendedStyle &= ~LVS_EX_INFOTIP;
     ListView_SetExtendedListViewStyle(_replaceListView, extendedStyle);
 
     // Subitem rect from ListView (scroll position handled automatically)
     // Note: ListView_GetSubItemRect works correctly for column >= 1
-    // Editable columns (FIND_TEXT, REPLACE_TEXT, COMMENTS) are always at index >= 1
+    // Editable columns (Find, Replace, Comments) are always at index >= 1
     RECT subItemRect;
     ListView_GetSubItemRect(_replaceListView, itemIndex, column, LVIR_BOUNDS, &subItemRect);
 
@@ -2464,7 +2464,7 @@ void MultiReplace::editTextAt(int itemIndex, ColumnID columnID) {
     int editWidth = columnWidth - buttonWidth;
 
     // Create multi-line edit control with vertical scrollbar
-    hwndEdit = CreateWindowEx(
+    _hwndEdit = CreateWindowEx(
         0,
         L"EDIT",
         L"",
@@ -2480,7 +2480,7 @@ void MultiReplace::editTextAt(int itemIndex, ColumnID columnID) {
     );
 
     // Create an expand/collapse toggle button next to the edit control
-    hwndExpandBtn = CreateWindowEx(
+    _hwndExpandBtn = CreateWindowEx(
         0,
         L"BUTTON",
         L"↓", // Indicator for expand/collapse
@@ -2497,69 +2497,69 @@ void MultiReplace::editTextAt(int itemIndex, ColumnID columnID) {
 
     // Set the _hBoldFont2 to the expand/collapse button
     if (font(FontRole::Bold2)) {
-        SendMessage(hwndExpandBtn, WM_SETFONT, reinterpret_cast<WPARAM>(font(FontRole::Bold2)), TRUE);
+        SendMessage(_hwndExpandBtn, WM_SETFONT, reinterpret_cast<WPARAM>(font(FontRole::Bold2)), TRUE);
     }
 
     // Set the initial text of the edit control
     const std::wstring* src = nullptr;
-    if (itemIndex >= 0 && itemIndex < static_cast<int>(replaceListData.size())) {
+    if (itemIndex >= 0 && itemIndex < static_cast<int>(_replaceListData.size())) {
         switch (columnID) {
-        case ColumnID::FIND_TEXT:    src = &replaceListData[itemIndex].findText;    break;
-        case ColumnID::REPLACE_TEXT: src = &replaceListData[itemIndex].replaceText; break;
-        case ColumnID::COMMENTS:     src = &replaceListData[itemIndex].comments;    break;
+        case ColumnId::Find:    src = &_replaceListData[itemIndex].findText;    break;
+        case ColumnId::Replace: src = &_replaceListData[itemIndex].replaceText; break;
+        case ColumnId::Comments:     src = &_replaceListData[itemIndex].comments;    break;
         default: break;
         }
     }
-    SetWindowTextW(hwndEdit, (src ? src->c_str() : L""));
+    SetWindowTextW(_hwndEdit, (src ? src->c_str() : L""));
 
     // Get the ListView font and set it for the Edit control
     HFONT hListViewFont = reinterpret_cast<HFONT>(SendMessage(_replaceListView, WM_GETFONT, 0, 0));
     if (hListViewFont) {
-        SendMessage(hwndEdit, WM_SETFONT, reinterpret_cast<WPARAM>(hListViewFont), TRUE);
+        SendMessage(_hwndEdit, WM_SETFONT, reinterpret_cast<WPARAM>(hListViewFont), TRUE);
     }
 
     // Focus the edit control and select all its text
-    SetFocus(hwndEdit);
-    SendMessage(hwndEdit, EM_SETSEL, 0, -1);
+    SetFocus(_hwndEdit);
+    SendMessage(_hwndEdit, EM_SETSEL, 0, -1);
 
     // Subclass the edit control for custom keyboard handling
-    SetWindowSubclass(hwndEdit, editControlSubclassProc, 1, (DWORD_PTR)this);
+    SetWindowSubclass(_hwndEdit, editControlSubclassProc, 1, (DWORD_PTR)this);
 
     // Store the editing state
     _editingItemIndex = itemIndex;
     _editingColumnIndex = column;
-    _editingColumnID = columnID;
+    _editingColumnId = columnID;
     _editIsExpanded = false; // Initial state is collapsed
 }
 
 void MultiReplace::closeEditField(bool commitChanges)
 {
-    // Reentrancy guard: DestroyWindow(hwndEdit) can re-enter via WM_KILLFOCUS
-    // before hwndEdit is cleared, so this check must precede the hwndEdit test.
+    // Reentrancy guard: DestroyWindow(_hwndEdit) can re-enter via WM_KILLFOCUS
+    // before _hwndEdit is cleared, so this check must precede the _hwndEdit test.
     if (_isClosingEdit) return;
 
-    if (!hwndEdit) return;
+    if (!_hwndEdit) return;
 
     // RAII: clear the guard on every exit path.
     struct ClosingGuard {
-        bool& flag;
-        explicit ClosingGuard(bool& f) : flag(f) { flag = true; }
-        ~ClosingGuard() { flag = false; }
+        bool& _flag;
+        explicit ClosingGuard(bool& f) : _flag(f) { _flag = true; }
+        ~ClosingGuard() { _flag = false; }
         ClosingGuard(const ClosingGuard&) = delete;
         ClosingGuard& operator=(const ClosingGuard&) = delete;
     } closingGuard(_isClosingEdit);
 
     if (commitChanges &&
-        _editingColumnID != ColumnID::INVALID &&
+        _editingColumnId != ColumnId::Invalid &&
         _editingItemIndex >= 0 &&
-        _editingItemIndex < static_cast<int>(replaceListData.size()))
+        _editingItemIndex < static_cast<int>(_replaceListData.size()))
     {
         // Read edited text dynamically
-        int len = GetWindowTextLengthW(hwndEdit);
+        int len = GetWindowTextLengthW(_hwndEdit);
         std::wstring newText;
         if (len > 0) {
             newText.resize(static_cast<size_t>(len) + 1, L'\0');
-            int written = GetWindowTextW(hwndEdit, &newText[0], len + 1);
+            int written = GetWindowTextW(_hwndEdit, &newText[0], len + 1);
             if (written < 0) written = 0;
             if (!newText.empty() && newText.back() == L'\0') newText.pop_back();
             newText.resize(static_cast<size_t>(written));
@@ -2569,26 +2569,26 @@ void MultiReplace::closeEditField(bool commitChanges)
         }
 
         // Prepare old/new data
-        ReplaceItemData originalData = replaceListData[_editingItemIndex];
+        ReplaceItemData originalData = _replaceListData[_editingItemIndex];
         ReplaceItemData newData = originalData;
         bool hasChanged = false;
 
-        switch (_editingColumnID) {
-        case ColumnID::FIND_TEXT:
+        switch (_editingColumnId) {
+        case ColumnId::Find:
             if (originalData.findText != newText) {
                 newData.findText = std::move(newText);
                 hasChanged = true;
             }
             break;
 
-        case ColumnID::REPLACE_TEXT:
+        case ColumnId::Replace:
             if (originalData.replaceText != newText) {
                 newData.replaceText = std::move(newText);
                 hasChanged = true;
             }
             break;
 
-        case ColumnID::COMMENTS:
+        case ColumnId::Comments:
             if (originalData.comments != newText) {
                 newData.comments = std::move(newText);
                 hasChanged = true;
@@ -2605,20 +2605,20 @@ void MultiReplace::closeEditField(bool commitChanges)
     }
 
     // Tear down edit controls
-    DestroyWindow(hwndEdit);
-    hwndEdit = nullptr;
-    if (hwndExpandBtn && IsWindow(hwndExpandBtn)) {
-        DestroyWindow(hwndExpandBtn);
-        hwndExpandBtn = nullptr;
+    DestroyWindow(_hwndEdit);
+    _hwndEdit = nullptr;
+    if (_hwndExpandBtn && IsWindow(_hwndExpandBtn)) {
+        DestroyWindow(_hwndExpandBtn);
+        _hwndExpandBtn = nullptr;
     }
     _editIsExpanded = false;
     _editingItemIndex = -1;
     _editingColumnIndex = -1;
-    _editingColumnID = ColumnID::INVALID;
+    _editingColumnId = ColumnId::Invalid;
 
-    if (isHoverTextSuppressed) {
-        isHoverTextSuppressed = false;
-        if (isHoverTextEnabled) {
+    if (_isHoverTextSuppressed) {
+        _isHoverTextSuppressed = false;
+        if (_isHoverTextEnabled) {
             DWORD es = ListView_GetExtendedListViewStyle(_replaceListView);
             es |= LVS_EX_INFOTIP;
             ListView_SetExtendedListViewStyle(_replaceListView, es);
@@ -2642,7 +2642,7 @@ LRESULT CALLBACK MultiReplace::editControlSubclassProc(HWND hwnd, UINT msg, WPAR
     case WM_KILLFOCUS:
     {
         HWND newFocus = GetFocus();
-        if (newFocus == hwndExpandBtn) {
+        if (newFocus == _hwndExpandBtn) {
             return 0;
         }
 
@@ -2680,7 +2680,7 @@ LRESULT CALLBACK MultiReplace::listViewSubclassProc(HWND hwnd, UINT msg, WPARAM 
     case WM_MOUSEWHEEL:
     case WM_HSCROLL: {
         // The cell editor would stay behind while its row scrolls away: take over its input and close it
-        if (pThis->hwndEdit) {
+        if (pThis->_hwndEdit) {
             pThis->closeEditField(true);
         }
         // Allow the default list view procedure to handle standard scrolling
@@ -2703,15 +2703,15 @@ LRESULT CALLBACK MultiReplace::listViewSubclassProc(HWND hwnd, UINT msg, WPARAM 
     }
     case WM_APP + 100: {
         // Deferred column order sync after header drag-and-drop
-        std::vector<ColumnID> previousOrder = pThis->columnOrder;
+        std::vector<ColumnId> previousOrder = pThis->_columnOrder;
         pThis->syncColumnOrderFromHeader();
-        if (!pThis->validateColumnOrder(pThis->columnOrder)) {
+        if (!pThis->validateColumnOrder(pThis->_columnOrder)) {
             // Invalid order - revert and rebuild. Widths are stable
             // across column-order changes, so keep the stored values.
-            pThis->columnOrder = previousOrder;
+            pThis->_columnOrder = previousOrder;
             pThis->createListViewColumns(WidthMode::UseStored);
             ListView_SetItemCountEx(pThis->_replaceListView,
-                static_cast<int>(pThis->replaceListData.size()), LVSICF_NOINVALIDATEALL);
+                static_cast<int>(pThis->_replaceListData.size()), LVSICF_NOINVALIDATEALL);
         }
         // Always force full redraw after column reorder
         InvalidateRect(pThis->_replaceListView, nullptr, TRUE);
@@ -2726,7 +2726,7 @@ LRESULT CALLBACK MultiReplace::listViewSubclassProc(HWND hwnd, UINT msg, WPARAM 
 
             // The header takes no focus, so the cell editor stays open while a click sorts the rows or a drag
             // moves the columns: it is closed first, else its input would land in the row that moved under it
-            if (pThis->hwndEdit && (code == HDN_ITEMCLICKW || code == HDN_ITEMCLICKA
+            if (pThis->_hwndEdit && (code == HDN_ITEMCLICKW || code == HDN_ITEMCLICKA
                 || code == HDN_BEGINTRACKW || code == HDN_BEGINTRACKA || code == HDN_BEGINDRAG
                 || code == HDN_DIVIDERDBLCLICKW || code == HDN_DIVIDERDBLCLICKA || code == NM_RCLICK)) {
                 pThis->closeEditField(true);
@@ -2759,16 +2759,16 @@ LRESULT CALLBACK MultiReplace::listViewSubclassProc(HWND hwnd, UINT msg, WPARAM 
             // Block manual resize on fixed-width columns
             if (code == HDN_BEGINTRACKW || code == HDN_BEGINTRACKA) {
                 NMHEADER* phdn = reinterpret_cast<NMHEADER*>(lParam);
-                ColumnID id = pThis->getColumnIDFromIndex(phdn->iItem);
+                ColumnId id = pThis->getColumnIdFromIndex(phdn->iItem);
                 switch (id) {
-                case ColumnID::SELECTION:
-                case ColumnID::WHOLE_WORD:
-                case ColumnID::MATCH_CASE:
-                case ColumnID::FORMULA_SUPPORT:
-                case ColumnID::EXTENDED:
-                case ColumnID::REGEX:
-                case ColumnID::LAST_MODIFIED:
-                case ColumnID::DELETE_BUTTON:
+                case ColumnId::Selection:
+                case ColumnId::WholeWord:
+                case ColumnId::MatchCase:
+                case ColumnId::FormulaSupport:
+                case ColumnId::Extended:
+                case ColumnId::Regex:
+                case ColumnId::LastModified:
+                case ColumnId::DeleteButton:
                     return TRUE; // Block resize
                 default:
                     break;
@@ -2782,16 +2782,16 @@ LRESULT CALLBACK MultiReplace::listViewSubclassProc(HWND hwnd, UINT msg, WPARAM 
                 int clickedColumn = phdn->iItem;
 
                 // Lock or unlock the column based on the clicked divider
-                if (clickedColumn == pThis->columnIndices[ColumnID::FIND_TEXT]) {
-                    pThis->findColumnLockedEnabled = !pThis->findColumnLockedEnabled;
+                if (clickedColumn == pThis->_columnIndices[ColumnId::Find]) {
+                    pThis->_findColumnLockedEnabled = !pThis->_findColumnLockedEnabled;
                     pThis->updateHeaderSortDirection();
                 }
-                else if (clickedColumn == pThis->columnIndices[ColumnID::REPLACE_TEXT]) {
-                    pThis->replaceColumnLockedEnabled = !pThis->replaceColumnLockedEnabled;
+                else if (clickedColumn == pThis->_columnIndices[ColumnId::Replace]) {
+                    pThis->_replaceColumnLockedEnabled = !pThis->_replaceColumnLockedEnabled;
                     pThis->updateHeaderSortDirection();
                 }
-                else if (clickedColumn == pThis->columnIndices[ColumnID::COMMENTS]) {
-                    pThis->commentsColumnLockedEnabled = !pThis->commentsColumnLockedEnabled;
+                else if (clickedColumn == pThis->_columnIndices[ColumnId::Comments]) {
+                    pThis->_commentsColumnLockedEnabled = !pThis->_commentsColumnLockedEnabled;
                     pThis->updateHeaderSortDirection();
                 }
 
@@ -2804,7 +2804,7 @@ LRESULT CALLBACK MultiReplace::listViewSubclassProc(HWND hwnd, UINT msg, WPARAM 
             // Not used directly to avoid unsigned-overflow warnings.
             if (code == (int(0) - 300 - 21) || code == (int(0) - 300 - 1)) {
                 // Close any active cell editor on header change, keeping its input
-                if (pThis->hwndEdit) {
+                if (pThis->_hwndEdit) {
                     pThis->closeEditField(true);
                 }
 
@@ -2818,7 +2818,7 @@ LRESULT CALLBACK MultiReplace::listViewSubclassProc(HWND hwnd, UINT msg, WPARAM 
 
     case WM_MOUSEMOVE: {
 
-        if (!pThis->isHoverTextEnabled || pThis->isHoverTextSuppressed) {
+        if (!pThis->_isHoverTextEnabled || pThis->_isHoverTextSuppressed) {
             break;
         }
 
@@ -2835,13 +2835,13 @@ LRESULT CALLBACK MultiReplace::listViewSubclassProc(HWND hwnd, UINT msg, WPARAM 
             int currentSubItem = hitTestInfo.iSubItem;
 
             // Update only on significant row/subitem/mouse change
-            if (currentRow != pThis->lastTooltipRow || currentSubItem != pThis->lastTooltipSubItem ||
-                abs(pt.x - pThis->lastMouseX) > 5 || abs(pt.y - pThis->lastMouseY) > 5) {
+            if (currentRow != pThis->_lastTooltipRow || currentSubItem != pThis->_lastTooltipSubItem ||
+                abs(pt.x - pThis->_lastMouseX) > 5 || abs(pt.y - pThis->_lastMouseY) > 5) {
 
-                pThis->lastTooltipRow = currentRow;
-                pThis->lastTooltipSubItem = currentSubItem;
-                pThis->lastMouseX = pt.x;
-                pThis->lastMouseY = pt.y;
+                pThis->_lastTooltipRow = currentRow;
+                pThis->_lastTooltipSubItem = currentSubItem;
+                pThis->_lastMouseX = pt.x;
+                pThis->_lastMouseY = pt.y;
 
                 // Temporarily disable LVS_EX_INFOTIP to force tooltip update
                 DWORD extendedStyle = ListView_GetExtendedListViewStyle(hwnd);
@@ -2868,7 +2868,7 @@ LRESULT CALLBACK MultiReplace::listViewSubclassProc(HWND hwnd, UINT msg, WPARAM 
     case WM_TIMER: {
         if (wParam == 1) { // Tooltip re-enable timer
             KillTimer(hwnd, 1); // Kill the timer first to prevent it from firing again
-            if (!pThis->isHoverTextEnabled || pThis->isHoverTextSuppressed) {
+            if (!pThis->_isHoverTextEnabled || pThis->_isHoverTextSuppressed) {
                 return 0;
             }
             // Re-enable LVS_EX_INFOTIP
@@ -2901,7 +2901,7 @@ LRESULT CALLBACK MultiReplace::listViewSubclassProc(HWND hwnd, UINT msg, WPARAM 
 
 void MultiReplace::toggleEditExpand()
 {
-    if (!hwndEdit || !hwndExpandBtn)
+    if (!_hwndEdit || !_hwndExpandBtn)
         return;
 
     // Button dimensions (must match editTextAt)
@@ -2911,7 +2911,7 @@ void MultiReplace::toggleEditExpand()
 
     // Get current position and size of the edit control in ListView coordinates
     RECT rc;
-    GetWindowRect(hwndEdit, &rc);
+    GetWindowRect(_hwndEdit, &rc);
     POINT ptLT = { rc.left, rc.top };
     POINT ptRB = { rc.right, rc.bottom };
     MapWindowPoints(nullptr, _replaceListView, &ptLT, 1);
@@ -2923,26 +2923,26 @@ void MultiReplace::toggleEditExpand()
     // Calculate new height (expand or collapse)
     int newHeight;
     if (_editIsExpanded) {
-        newHeight = curHeight / editFieldSize; // Collapse
-        SetWindowText(hwndExpandBtn, L"↓");
+        newHeight = curHeight / _editFieldSize; // Collapse
+        SetWindowText(_hwndExpandBtn, L"↓");
     }
     else {
-        newHeight = curHeight * editFieldSize; // Expand
-        SetWindowText(hwndExpandBtn, L"↑");
+        newHeight = curHeight * _editFieldSize; // Expand
+        SetWindowText(_hwndExpandBtn, L"↑");
     }
     _editIsExpanded = !_editIsExpanded;
 
     // Set the _hBoldFont2 to the expand/collapse button
-    SendMessage(hwndExpandBtn, WM_SETFONT, reinterpret_cast<WPARAM>(font(FontRole::Bold2)), TRUE);
+    SendMessage(_hwndExpandBtn, WM_SETFONT, reinterpret_cast<WPARAM>(font(FontRole::Bold2)), TRUE);
 
     // Update position and size of edit control and button
-    MoveWindow(hwndEdit, ptLT.x, ptLT.y, curWidth, newHeight, TRUE);
-    MoveWindow(hwndExpandBtn, ptLT.x + curWidth, ptLT.y + EXPAND_BTN_Y_OFFSET, sx(EXPAND_BTN_WIDTH), newHeight + EXPAND_BTN_HEIGHT_EXTRA, TRUE);
+    MoveWindow(_hwndEdit, ptLT.x, ptLT.y, curWidth, newHeight, TRUE);
+    MoveWindow(_hwndExpandBtn, ptLT.x + curWidth, ptLT.y + EXPAND_BTN_Y_OFFSET, sx(EXPAND_BTN_WIDTH), newHeight + EXPAND_BTN_HEIGHT_EXTRA, TRUE);
 
     // Bring controls to the top and ensure edit has focus
-    SetWindowPos(hwndEdit, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
-    SetWindowPos(hwndExpandBtn, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
-    SetFocus(hwndEdit);
+    SetWindowPos(_hwndEdit, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+    SetWindowPos(_hwndExpandBtn, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+    SetFocus(_hwndEdit);
 }
 
 void MultiReplace::createContextMenu(HWND hwnd, POINT ptScreen, MenuState state) {
@@ -3031,20 +3031,20 @@ MenuState MultiReplace::checkMenuConditions(POINT ptScreen) {
         }
     }
 
-    // Map the clicked column to ColumnID, using a direct lookup in columnIndices
-    int columnID = getColumnIDFromIndex(clickedColumn);
+    // Map the clicked column to ColumnId, using a direct lookup in _columnIndices
+    ColumnId columnID = getColumnIdFromIndex(clickedColumn);
 
     // Enable editing if the clicked column is editable and currently visible
     state.canEdit = state.clickedOnItem && (
-        columnID == ColumnID::SELECTION ||
-        columnID == ColumnID::WHOLE_WORD ||
-        columnID == ColumnID::MATCH_CASE ||
-        columnID == ColumnID::FORMULA_SUPPORT ||
-        columnID == ColumnID::EXTENDED ||
-        columnID == ColumnID::REGEX ||
-        columnID == ColumnID::FIND_TEXT ||
-        columnID == ColumnID::REPLACE_TEXT ||
-        columnID == ColumnID::COMMENTS
+        columnID == ColumnId::Selection ||
+        columnID == ColumnId::WholeWord ||
+        columnID == ColumnId::MatchCase ||
+        columnID == ColumnId::FormulaSupport ||
+        columnID == ColumnId::Extended ||
+        columnID == ColumnId::Regex ||
+        columnID == ColumnId::Find ||
+        columnID == ColumnId::Replace ||
+        columnID == ColumnId::Comments
         );
 
     // Rest of the checks remain the same
@@ -3056,7 +3056,7 @@ MenuState MultiReplace::checkMenuConditions(POINT ptScreen) {
 
     int itemIndex = -1;
     while ((itemIndex = ListView_GetNextItem(_replaceListView, itemIndex, LVNI_SELECTED)) != -1) {
-        auto& itemData = replaceListData[itemIndex];
+        auto& itemData = _replaceListData[itemIndex];
         if (itemData.isEnabled) {
             ++enabledCount;
         }
@@ -3104,8 +3104,8 @@ void MultiReplace::performItemAction(POINT pt, ItemAction action) {
         }
     }
 
-    // Correct mapping from clickedColumn to ColumnID
-    ColumnID columnID = getColumnIDFromIndex(clickedColumn);
+    // Correct mapping from clickedColumn to ColumnId
+    ColumnId columnID = getColumnIdFromIndex(clickedColumn);
 
     switch (action) {
     case ItemAction::Undo:
@@ -3128,17 +3128,17 @@ void MultiReplace::performItemAction(POINT pt, ItemAction action) {
         pasteItemsIntoList();
         break;
     case ItemAction::Edit:
-        if (columnID == ColumnID::FIND_TEXT ||
-            columnID == ColumnID::REPLACE_TEXT ||
-            columnID == ColumnID::COMMENTS) {
+        if (columnID == ColumnId::Find ||
+            columnID == ColumnId::Replace ||
+            columnID == ColumnId::Comments) {
             editTextAt(hitTestResult, columnID);
         }
-        else if (columnID == ColumnID::SELECTION ||
-            columnID == ColumnID::WHOLE_WORD ||
-            columnID == ColumnID::MATCH_CASE ||
-            columnID == ColumnID::FORMULA_SUPPORT ||
-            columnID == ColumnID::EXTENDED ||
-            columnID == ColumnID::REGEX) {
+        else if (columnID == ColumnId::Selection ||
+            columnID == ColumnId::WholeWord ||
+            columnID == ColumnId::MatchCase ||
+            columnID == ColumnId::FormulaSupport ||
+            columnID == ColumnId::Extended ||
+            columnID == ColumnId::Regex) {
             toggleBooleanAt(hitTestResult, columnID);
         }
         break;
@@ -3157,7 +3157,7 @@ void MultiReplace::performItemAction(POINT pt, ItemAction action) {
             confirmationMessage = LM.get(L"msgbox_confirm_delete_multiple", { std::to_wstring(selectedCount) });
         }
 
-        int msgBoxID = MessageBox(nppData._nppHandle, confirmationMessage.c_str(), LM.get(L"msgbox_title_confirm").c_str(), MB_ICONWARNING | MB_YESNO);
+        int msgBoxID = MessageBox(g_nppData._nppHandle, confirmationMessage.c_str(), LM.get(L"msgbox_title_confirm").c_str(), MB_ICONWARNING | MB_YESNO);
         if (msgBoxID == IDYES) {
             deleteSelectedRows();
         }
@@ -3195,7 +3195,7 @@ void MultiReplace::copySelectedItemsToClipboard() {
 
     for (int i = 0; i < itemCount; ++i) {
         if (ListView_GetItemState(_replaceListView, i, LVIS_SELECTED) & LVIS_SELECTED) {
-            const ReplaceItemData& item = replaceListData[i];
+            const ReplaceItemData& item = _replaceListData[i];
             csvData += ListCodec::itemToRow(item, false);
             csvData += L'\n';
         }
@@ -3282,7 +3282,7 @@ void MultiReplace::pasteItemsIntoList() {
 }
 
 void MultiReplace::toggleListSearchBar() {
-    if (!useListEnabled && !keepListVisible) {
+    if (!_useListEnabled && !_keepListVisible) {
         return;
     }
 
@@ -3308,7 +3308,7 @@ void MultiReplace::showListSearchBar() {
     positionAndResizeControls(rc.right, rc.bottom);
 
     // Explicitly shrink ListView
-    const ControlInfo& listInfo = ctrlMap[IDC_REPLACE_LIST];
+    const ControlInfo& listInfo = _ctrlMap[IDC_REPLACE_LIST];
     SetWindowPos(_replaceListView, nullptr,
         listInfo.x, listInfo.y, listInfo.cx, listInfo.cy,
         SWP_NOZORDER | SWP_NOACTIVATE);
@@ -3347,7 +3347,7 @@ void MultiReplace::hideListSearchBar() {
     positionAndResizeControls(rc.right, rc.bottom);
 
     // Explicitly enlarge ListView
-    const ControlInfo& listInfo = ctrlMap[IDC_REPLACE_LIST];
+    const ControlInfo& listInfo = _ctrlMap[IDC_REPLACE_LIST];
     SetWindowPos(_replaceListView, nullptr,
         listInfo.x, listInfo.y, listInfo.cx, listInfo.cy,
         SWP_NOZORDER | SWP_NOACTIVATE);
@@ -3381,7 +3381,7 @@ void MultiReplace::findInList(bool forward) {
     // Entries whose Find, Replace or Comments text contains the search text, case ignored in every script
     const std::wstring needle = ListSearch::fold(searchText);
     auto matches = [this, &needle](int i) {
-        const ReplaceItemData& item = replaceListData[static_cast<size_t>(i)];
+        const ReplaceItemData& item = _replaceListData[static_cast<size_t>(i)];
         return ListSearch::fold(item.findText).find(needle) != std::wstring::npos
             || ListSearch::fold(item.replaceText).find(needle) != std::wstring::npos
             || ListSearch::fold(item.comments).find(needle) != std::wstring::npos;
@@ -3389,7 +3389,7 @@ void MultiReplace::findInList(bool forward) {
 
     // From the selected entry on
     const int startIdx = ListView_GetNextItem(_replaceListView, -1, LVNI_SELECTED);
-    const ListSearch::Found hit = ListSearch::find(static_cast<int>(replaceListData.size()), startIdx, forward, matches);
+    const ListSearch::Found hit = ListSearch::find(static_cast<int>(_replaceListData.size()), startIdx, forward, matches);
 
     if (hit.found()) {
         ListView_SetItemState(_replaceListView, -1, 0, LVIS_SELECTED | LVIS_FOCUSED);
@@ -3452,12 +3452,12 @@ bool MultiReplace::handlePanelSearchKey(WPARAM key, bool shift)
 
 void MultiReplace::jumpToNextMatchInEditor(size_t listIndex) {
     // 1. Basic validation; an init entry (empty Find) never has hits
-    if (listIndex >= replaceListData.size() || replaceListData[listIndex].findText.empty()) return;
+    if (listIndex >= _replaceListData.size() || _replaceListData[listIndex].findText.empty()) return;
 
     // Ensure we read cursor position from the correct editor view
     pointerToScintilla();
 
-    const auto& item = replaceListData[listIndex];
+    const auto& item = _replaceListData[listIndex];
 
     // 2. Collect matching hits from ALL files within the active search block.
     //    Filtered on findText + searchFlags to show only hits for THIS list entry.
@@ -3472,7 +3472,7 @@ void MultiReplace::jumpToNextMatchInEditor(size_t listIndex) {
 
     // Current document path (for same-file vs cross-file distinction)
     wchar_t curPath[MAX_PATH] = {};
-    ::SendMessage(nppData._nppHandle, NPPM_GETFULLCURRENTPATH, MAX_PATH, reinterpret_cast<LPARAM>(curPath));
+    ::SendMessage(g_nppData._nppHandle, NPPM_GETFULLCURRENTPATH, MAX_PATH, reinterpret_cast<LPARAM>(curPath));
     std::string curPathUtf8 = Encoding::wstringToUtf8(curPath);
 
     // Expected item-identity flags for this list entry. We only compare the
@@ -3480,10 +3480,10 @@ void MultiReplace::jumpToNextMatchInEditor(size_t listIndex) {
     // flags Notepad++ adds (POSIX, EMPTYMATCH_*, SKIPCRLFASONE) depend on
     // the operation type (Find All vs Replace All) and are not part of the
     // hit's identity, so we mask them out for the comparison.
-    constexpr int identityMask = SCFIND_WHOLEWORD | SCFIND_MATCHCASE | SCFIND_REGEXP;
+    constexpr int IDENTITY_MASK = SCFIND_WHOLEWORD | SCFIND_MATCHCASE | SCFIND_REGEXP;
     const int itemFlags = buildSearchFlags(item.wholeWord, item.matchCase, item.regex,
         /*dotMatchesNL=*/false, /*isReplaceAll=*/false)
-        & identityMask;
+        & IDENTITY_MASK;
 
     // Determine block scope from dock cursor (independent of which file it points to)
     size_t blockFirst = 0;
@@ -3508,7 +3508,7 @@ void MultiReplace::jumpToNextMatchInEditor(size_t listIndex) {
         {
             if (!m.findTextW || *m.findTextW != item.findText)
                 continue;
-            if ((m.searchFlags & identityMask) != itemFlags)
+            if ((m.searchFlags & IDENTITY_MASK) != itemFlags)
                 continue;
             int line = (hit.docLine >= 0) ? hit.docLine
                 : (isCurDoc ? static_cast<int>(send(SCI_LINEFROMPOSITION, m.pos, 0)) : -1);
@@ -3595,7 +3595,7 @@ void MultiReplace::jumpToNextMatchInEditor(size_t listIndex) {
             target.docLine = r.docLine;
             target.searchFlags = r.flags;
             target.findTextW = item.findText;
-            if (!ResultDock::SwitchAndJump(std::move(target))) {
+            if (!ResultDock::switchAndJump(std::move(target))) {
                 showStatusMessage(LM.get(L"status_unable_to_open_file", { Encoding::utf8ToWString(r.filePathUtf8) }), MessageStatus::Error);
                 return;
             }
@@ -3646,19 +3646,19 @@ void MultiReplace::jumpToNextMatchInEditor(size_t listIndex) {
     }
 }
 
-void MultiReplace::handleEditOnDoubleClick(int itemIndex, ColumnID columnID) {
-    if (columnID == ColumnID::FIND_TEXT || columnID == ColumnID::REPLACE_TEXT || columnID == ColumnID::COMMENTS) {
+void MultiReplace::handleEditOnDoubleClick(int itemIndex, ColumnId columnID) {
+    if (columnID == ColumnId::Find || columnID == ColumnId::Replace || columnID == ColumnId::Comments) {
         editTextAt(itemIndex, columnID);
     }
-    else if (columnID == ColumnID::FIND_COUNT) {
+    else if (columnID == ColumnId::FindCount) {
         jumpToNextMatchInEditor(static_cast<size_t>(itemIndex));
     }
-    else if (columnID == ColumnID::SELECTION ||
-        columnID == ColumnID::WHOLE_WORD ||
-        columnID == ColumnID::MATCH_CASE ||
-        columnID == ColumnID::FORMULA_SUPPORT ||
-        columnID == ColumnID::EXTENDED ||
-        columnID == ColumnID::REGEX) {
+    else if (columnID == ColumnId::Selection ||
+        columnID == ColumnId::WholeWord ||
+        columnID == ColumnId::MatchCase ||
+        columnID == ColumnId::FormulaSupport ||
+        columnID == ColumnId::Extended ||
+        columnID == ColumnId::Regex) {
         toggleBooleanAt(itemIndex, columnID);
     }
 }

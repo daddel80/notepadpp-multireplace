@@ -39,7 +39,7 @@
 #include <sstream>
 #include <windowsx.h> 
 
-extern NppData nppData;
+extern NppData g_nppData;
 
 namespace {
     LanguageManager& LM = LanguageManager::instance();
@@ -49,7 +49,7 @@ namespace {
         return _stricmp(a.c_str(), b.c_str()) == 0;
     }
 
-    // Jump deferred past Notepad++'s view restore after a tab switch (see SwitchAndJump)
+    // Jump deferred past Notepad++'s view restore after a tab switch (see switchAndJump)
     struct PendingJump {
         bool active = false;
         std::wstring path;          // document the jump belongs to
@@ -57,8 +57,8 @@ namespace {
         bool focusEditor = true;
     };
 
-    static PendingJump s_pending;
-    static const UINT s_timerId = 1001;
+    static PendingJump g_pending;
+    static const UINT TIMER_ID = 1001;
 
     // F4 or Shift+F4 typed in the dock, retargeted by keyHookProc; wParam 1 steps forward. 0 when unavailable
     static UINT stepMessage()
@@ -71,8 +71,8 @@ namespace {
     static HWND activeEditor()
     {
         int view = 0;
-        ::SendMessage(nppData._nppHandle, NPPM_GETCURRENTSCINTILLA, 0, reinterpret_cast<LPARAM>(&view));
-        return (view == 0) ? nppData._scintillaMainHandle : nppData._scintillaSecondHandle;
+        ::SendMessage(g_nppData._nppHandle, NPPM_GETCURRENTSCINTILLA, 0, reinterpret_cast<LPARAM>(&view));
+        return (view == 0) ? g_nppData._scintillaMainHandle : g_nppData._scintillaSecondHandle;
     }
 
     // A line of the dock with its line end, as it stands there: a found line may hold NUL characters
@@ -109,9 +109,9 @@ namespace {
 
 ResultDock& ResultDock::instance()
 {
-    // This assumes a global g_inst is defined and set in DllMain.
-    extern HINSTANCE g_inst;
-    static ResultDock s{ g_inst };
+    // g_hInst is set in pluginInit()
+    extern HINSTANCE g_hInst;
+    static ResultDock s{ g_hInst };
     return s;
 }
 
@@ -170,24 +170,24 @@ void ResultDock::clear()
         return;
 
     // ----- Reset Scintilla buffer completely --------------------------
-    S(SCI_SETREADONLY, FALSE);
-    S(SCI_CLEARALL);                                      // Text & styles
-    S(SCI_SETREADONLY, TRUE);
+    send(SCI_SETREADONLY, FALSE);
+    send(SCI_CLEARALL);                                      // Text & styles
+    send(SCI_SETREADONLY, TRUE);
 
     // remove all folding levels → BASE
-    const int lineCount = static_cast<int>(S(SCI_GETLINECOUNT));
+    const int lineCount = static_cast<int>(send(SCI_GETLINECOUNT));
     for (int l = 0; l < lineCount; ++l)
-        S(SCI_SETFOLDLEVEL, l, SC_FOLDLEVELBASE);;
+        send(SCI_SETFOLDLEVEL, l, SC_FOLDLEVELBASE);;
 
     // Clear per-entry background color indicators
     for (int i = 0; i < MAX_ENTRY_COLORS; ++i) {
-        S(SCI_SETINDICATORCURRENT, INDIC_ENTRY_BG_BASE + i);
-        S(SCI_INDICATORCLEARRANGE, 0, S(SCI_GETLENGTH));
+        send(SCI_SETINDICATORCURRENT, INDIC_ENTRY_BG_BASE + i);
+        send(SCI_INDICATORCLEARRANGE, 0, send(SCI_GETLENGTH));
     }
 
     // reset caret/scroll position
-    S(SCI_GOTOPOS, 0);
-    S(SCI_SETFIRSTVISIBLELINE, 0);
+    send(SCI_GOTOPOS, 0);
+    send(SCI_SETFIRSTVISIBLELINE, 0);
 
     // ----- Rebuild Styles & Folding -----------------------------------
     rebuildFolding();
@@ -208,12 +208,12 @@ void ResultDock::rebuildFolding()
 {
     if (!_hSci) return;
 
-    const int lineCount = static_cast<int>(S(SCI_GETLINECOUNT));
+    const int lineCount = static_cast<int>(send(SCI_GETLINECOUNT));
     if (lineCount <= 0) return;
 
     // Ensure folding is enabled; harmless if already set
-    S(SCI_SETPROPERTY, reinterpret_cast<uptr_t>("fold"), reinterpret_cast<sptr_t>("1"));
-    S(SCI_SETPROPERTY, reinterpret_cast<uptr_t>("fold.compact"), reinterpret_cast<sptr_t>("1"));
+    send(SCI_SETPROPERTY, reinterpret_cast<uptr_t>("fold"), reinterpret_cast<sptr_t>("1"));
+    send(SCI_SETPROPERTY, reinterpret_cast<uptr_t>("fold.compact"), reinterpret_cast<sptr_t>("1"));
 
     const int BASE = SC_FOLDLEVELBASE;
 
@@ -242,24 +242,24 @@ void ResultDock::rebuildFolding()
 
     for (int l = 0; l < lineCount; ++l)
     {
-        const int lineLen = static_cast<int>(S(SCI_LINELENGTH, l));
+        const int lineLen = static_cast<int>(send(SCI_LINELENGTH, l));
 
         // True blank or whitespace-only → BASE (non-foldable)
         if (lineLen == 0 || !hasContentBeyondIndent(_hSci, l)) {
-            const int cur = static_cast<int>(S(SCI_GETFOLDLEVEL, l));
-            if (cur != BASE) S(SCI_SETFOLDLEVEL, l, BASE);
+            const int cur = static_cast<int>(send(SCI_GETFOLDLEVEL, l));
+            if (cur != BASE) send(SCI_SETFOLDLEVEL, l, BASE);
             continue;
         }
 
-        const int indent = static_cast<int>(S(SCI_GETLINEINDENTATION, l));
+        const int indent = static_cast<int>(send(SCI_GETLINEINDENTATION, l));
         bool isHdr = false;
         const int level = calcLevel(indent, isHdr);
         const int target = isHdr ? (level | SC_FOLDLEVELHEADERFLAG) : level;
 
         // Only set if value changed to reduce unnecessary messages
-        const int cur = static_cast<int>(S(SCI_GETFOLDLEVEL, l));
+        const int cur = static_cast<int>(send(SCI_GETFOLDLEVEL, l));
         if (cur != target) {
-            S(SCI_SETFOLDLEVEL, l, target);
+            send(SCI_SETFOLDLEVEL, l, target);
         }
     }
 
@@ -272,8 +272,8 @@ void ResultDock::applyStyling() const
 
     // 1) Clear dynamic entry indicators (Range 0 to MAX_ENTRY_COLORS)
     for (int i = 0; i < MAX_ENTRY_COLORS; ++i) {
-        S(SCI_SETINDICATORCURRENT, INDIC_ENTRY_BG_BASE + i);
-        S(SCI_INDICATORCLEARRANGE, 0, S(SCI_GETLENGTH));
+        send(SCI_SETINDICATORCURRENT, INDIC_ENTRY_BG_BASE + i);
+        send(SCI_INDICATORCLEARRANGE, 0, send(SCI_GETLENGTH));
     }
 
     // 2) Configure Dynamic Indicators based on _slotToColor map
@@ -285,8 +285,8 @@ void ResultDock::applyStyling() const
     }
 
     // 3) Styles of the whole text: headers, line numbers, matches
-    const Sci_Position length = S(SCI_GETLENGTH);
-    const char* text = reinterpret_cast<const char*>(S(SCI_GETCHARACTERPOINTER));
+    const Sci_Position length = send(SCI_GETLENGTH);
+    const char* text = reinterpret_cast<const char*>(send(SCI_GETCHARACTERPOINTER));
     if (text && length > 0)
         applyStylingRange(0, std::string_view(text, static_cast<size_t>(length)), _hits);
     markAllStyled();
@@ -300,29 +300,29 @@ void ResultDock::onThemeChanged() {
 void ResultDock::updateTabIcon() {
     if (!_hSci) return;
 
-    const bool darkMode = (::SendMessage(nppData._nppHandle, NPPM_ISDARKMODEENABLED, 0, 0) != 0);
+    const bool darkMode = (::SendMessage(g_nppData._nppHandle, NPPM_ISDARKMODEENABLED, 0, 0) != 0);
 
     UINT dpi = 96;
-    if (HDC hdc = ::GetDC(nppData._nppHandle)) {
+    if (HDC hdc = ::GetDC(g_nppData._nppHandle)) {
         dpi = ::GetDeviceCaps(hdc, LOGPIXELSX);
-        ::ReleaseDC(nppData._nppHandle, hdc);
+        ::ReleaseDC(g_nppData._nppHandle, hdc);
     }
 
     // Cache icons to avoid recreation and memory leaks
-    static HICON s_cachedTabIconLight = nullptr;
-    static HICON s_cachedTabIconDark = nullptr;
-    static UINT s_cachedDpi = 0;
+    static HICON cachedTabIconLight = nullptr;
+    static HICON cachedTabIconDark = nullptr;
+    static UINT cachedDpi = 0;
 
     // Recreate icons only if DPI changed
-    if (dpi != s_cachedDpi) {
-        if (s_cachedTabIconLight) ::DestroyIcon(s_cachedTabIconLight);
-        if (s_cachedTabIconDark) ::DestroyIcon(s_cachedTabIconDark);
-        s_cachedTabIconLight = CreateIconFromImageData(gimp_image_tab_light, dpi);
-        s_cachedTabIconDark = CreateIconFromImageData(gimp_image_tab_dark, dpi);
-        s_cachedDpi = dpi;
+    if (dpi != cachedDpi) {
+        if (cachedTabIconLight) ::DestroyIcon(cachedTabIconLight);
+        if (cachedTabIconDark) ::DestroyIcon(cachedTabIconDark);
+        cachedTabIconLight = createIconFromImageData(gimp_image_tab_light, dpi);
+        cachedTabIconDark = createIconFromImageData(gimp_image_tab_dark, dpi);
+        cachedDpi = dpi;
     }
 
-    HICON hNewIcon = darkMode ? s_cachedTabIconDark : s_cachedTabIconLight;
+    HICON hNewIcon = darkMode ? cachedTabIconDark : cachedTabIconLight;
     if (!hNewIcon) return;
 
     // Update our local copy
@@ -513,7 +513,7 @@ ResultDock::ResultDock(HINSTANCE hInst)
 
 // The characters of Notepad++'s View > Show Symbol options, as UTF-8: Show Non-Printing Characters,
 // then Show Control Characters & Unicode EOL; the empty key stands for NUL
-static constexpr const char* kSymbolChars[] = {
+static constexpr const char* SYMBOL_CHARS[] = {
     "\xC2\xA0", "\xC2\xAD", "\xD8\x9C", "\xDC\x8F", "\xE1\x9A\x80", "\xE1\xA0\x8E",
     "\xE2\x80\x80", "\xE2\x80\x81", "\xE2\x80\x82", "\xE2\x80\x83", "\xE2\x80\x84", "\xE2\x80\x85",
     "\xE2\x80\x86", "\xE2\x80\x87", "\xE2\x80\x88", "\xE2\x80\x89", "\xE2\x80\x8A", "\xE2\x80\x8B",
@@ -560,15 +560,15 @@ void ResultDock::applyEditorDisplay() const
         ::SendMessage(_hSci, SCI_SETTABWIDTH, tabWidth, 0);
 
     bool changed = false;
-    for (const char* key : kSymbolChars)
+    for (const char* key : SYMBOL_CHARS)
     {
         const WPARAM k = reinterpret_cast<WPARAM>(key);
         const std::string text = representationOf(editor, key);
         const LRESULT look = ::SendMessage(editor, SCI_GETREPRESENTATIONAPPEARANCE, k, 0);
-        const LRESULT colour = ::SendMessage(editor, SCI_GETREPRESENTATIONCOLOUR, k, 0);
+        const LRESULT color = ::SendMessage(editor, SCI_GETREPRESENTATIONCOLOUR, k, 0);
         if (text == representationOf(_hSci, key)
             && look == ::SendMessage(_hSci, SCI_GETREPRESENTATIONAPPEARANCE, k, 0)
-            && colour == ::SendMessage(_hSci, SCI_GETREPRESENTATIONCOLOUR, k, 0))
+            && color == ::SendMessage(_hSci, SCI_GETREPRESENTATIONCOLOUR, k, 0))
             continue;
 
         changed = true;
@@ -578,7 +578,7 @@ void ResultDock::applyEditorDisplay() const
             continue;
         }
         ::SendMessage(_hSci, SCI_SETREPRESENTATION, k, reinterpret_cast<LPARAM>(text.c_str()));
-        ::SendMessage(_hSci, SCI_SETREPRESENTATIONCOLOUR, k, colour);   // also adds the color flag to the look,
+        ::SendMessage(_hSci, SCI_SETREPRESENTATIONCOLOUR, k, color);   // also adds the color flag to the look,
         ::SendMessage(_hSci, SCI_SETREPRESENTATIONAPPEARANCE, k, look); // so the look is set last
     }
 
@@ -615,10 +615,10 @@ void ResultDock::create(const NppData& npp)
     ::SendMessage(_hSci, SCI_SETBIDIRECTIONAL, bidi, 0);
 
     // 2) Subclass Scintilla so we receive double-clicks and other messages
-    s_prevSciProc = reinterpret_cast<WNDPROC>(
+    _prevSciProc = reinterpret_cast<WNDPROC>(
         ::SetWindowLongPtrW(_hSci, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(sciSubclassProc)));
-    if (!s_keyHook)
-        s_keyHook = ::SetWindowsHookExW(WH_GETMESSAGE, keyHookProc, nullptr, ::GetCurrentThreadId());
+    if (!_keyHook)
+        _keyHook = ::SetWindowsHookExW(WH_GETMESSAGE, keyHookProc, nullptr, ::GetCurrentThreadId());
 
     // 3) Fast buffer config for huge search results
     ::SendMessageW(_hSci, SCI_SETCODEPAGE, SC_CP_UTF8, 0);
@@ -634,7 +634,7 @@ void ResultDock::create(const NppData& npp)
     applyEditorDisplay();
 
     // 3b) DirectFunction (hot path)
-    _sciFn = reinterpret_cast<SciFnDirect_t>(::SendMessage(_hSci, SCI_GETDIRECTFUNCTION, 0, 0));
+    _sciFn = reinterpret_cast<SciFnDirect>(::SendMessage(_hSci, SCI_GETDIRECTFUNCTION, 0, 0));
     _sciPtr = static_cast<sptr_t>(::SendMessage(_hSci, SCI_GETDIRECTPOINTER, 0, 0));
 
     // 4) Fill docking descriptor
@@ -658,8 +658,8 @@ void ResultDock::create(const NppData& npp)
 
     // Use monochrome tab icons
     _dockData.hIconTab = darkMode
-        ? CreateIconFromImageData(gimp_image_tab_dark, dpi)
-        : CreateIconFromImageData(gimp_image_tab_light, dpi);
+        ? createIconFromImageData(gimp_image_tab_dark, dpi)
+        : createIconFromImageData(gimp_image_tab_light, dpi);
 
     // 5) Register dock & theme it
     _hDock = reinterpret_cast<HWND>(::SendMessageW(npp._nppHandle, NPPM_DMMREGASDCKDLG, 0, reinterpret_cast<LPARAM>(&_dockData)));
@@ -687,31 +687,31 @@ void ResultDock::initFolding() const
 
     // 1) configure margin #2 for folding symbols -----------------
     constexpr int M_FOLD = 2;
-    S(SCI_SETMARGINTYPEN, M_FOLD, SC_MARGIN_SYMBOL);
-    S(SCI_SETMARGINMASKN, M_FOLD, SC_MASK_FOLDERS);
+    send(SCI_SETMARGINTYPEN, M_FOLD, SC_MARGIN_SYMBOL);
+    send(SCI_SETMARGINMASKN, M_FOLD, SC_MASK_FOLDERS);
 
     // 2) width: 16-px box + 4 px stem so nothing is clipped ------
-    const int h = static_cast<int>(S(SCI_TEXTHEIGHT));
-    S(SCI_SETMARGINWIDTHN, M_FOLD, h + 4);
+    const int h = static_cast<int>(send(SCI_TEXTHEIGHT));
+    send(SCI_SETMARGINWIDTHN, M_FOLD, h + 4);
 
     // 3) hide margins 0/1 (line-numbers & bookmarks) -------------
-    S(SCI_SETMARGINWIDTHN, 0, 0);
-    S(SCI_SETMARGINWIDTHN, 1, 0);
+    send(SCI_SETMARGINWIDTHN, 0, 0);
+    send(SCI_SETMARGINWIDTHN, 1, 0);
 
     // 4) header markers
-    S(SCI_MARKERDEFINE, SC_MARKNUM_FOLDER, SC_MARK_BOXPLUS);
-    S(SCI_MARKERDEFINE, SC_MARKNUM_FOLDEROPEN, SC_MARK_BOXMINUS);
+    send(SCI_MARKERDEFINE, SC_MARKNUM_FOLDER, SC_MARK_BOXPLUS);
+    send(SCI_MARKERDEFINE, SC_MARKNUM_FOLDEROPEN, SC_MARK_BOXMINUS);
 
-    S(SCI_MARKERDEFINE, SC_MARKNUM_FOLDEROPENMID, SC_MARK_BOXMINUSCONNECTED);
-    S(SCI_MARKERDEFINE, SC_MARKNUM_FOLDEREND, SC_MARK_BOXPLUSCONNECTED);
+    send(SCI_MARKERDEFINE, SC_MARKNUM_FOLDEROPENMID, SC_MARK_BOXMINUSCONNECTED);
+    send(SCI_MARKERDEFINE, SC_MARKNUM_FOLDEREND, SC_MARK_BOXPLUSCONNECTED);
 
     // 5) guide-line markers (│ ├ └) ------------------------------
-    S(SCI_MARKERDEFINE, SC_MARKNUM_FOLDERSUB, SC_MARK_VLINE);
-    S(SCI_MARKERDEFINE, SC_MARKNUM_FOLDERMIDTAIL, SC_MARK_TCORNER);
-    S(SCI_MARKERDEFINE, SC_MARKNUM_FOLDERTAIL, SC_MARK_LCORNER);
+    send(SCI_MARKERDEFINE, SC_MARKNUM_FOLDERSUB, SC_MARK_VLINE);
+    send(SCI_MARKERDEFINE, SC_MARKNUM_FOLDERMIDTAIL, SC_MARK_TCORNER);
+    send(SCI_MARKERDEFINE, SC_MARKNUM_FOLDERTAIL, SC_MARK_LCORNER);
 
     // 6) placeholder colour – themed colours set in applyTheme()
-    constexpr COLORREF placeholder = RGB(200, 200, 200);
+    constexpr COLORREF PLACEHOLDER = RGB(200, 200, 200);
     for (int id : {
         SC_MARKNUM_FOLDER,
             SC_MARKNUM_FOLDEROPEN,
@@ -720,24 +720,24 @@ void ResultDock::initFolding() const
             SC_MARKNUM_FOLDERTAIL,
             SC_MARKNUM_FOLDEREND })
     {
-        S(SCI_MARKERSETFORE, id, placeholder);
-        S(SCI_MARKERSETBACK, id, placeholder);
+        send(SCI_MARKERSETFORE, id, PLACEHOLDER);
+        send(SCI_MARKERSETBACK, id, PLACEHOLDER);
     }
 
     // 7) enable mouse interaction - but disable auto-fold so we can handle it ourselves
     //    This allows us to control horizontal scroll position after fold toggle
-    S(SCI_SETMARGINSENSITIVEN, M_FOLD, TRUE);
-    S(SCI_SETAUTOMATICFOLD, 0);  // Disable automatic fold on click - handled in sciSubclassProc
+    send(SCI_SETMARGINSENSITIVEN, M_FOLD, TRUE);
+    send(SCI_SETAUTOMATICFOLD, 0);  // Disable automatic fold on click - handled in sciSubclassProc
 
-    S(SCI_SETFOLDFLAGS, SC_FOLDFLAG_LINEAFTER_CONTRACTED);
+    send(SCI_SETFOLDFLAGS, SC_FOLDFLAG_LINEAFTER_CONTRACTED);
 
-    S(SCI_MARKERENABLEHIGHLIGHT, TRUE);
+    send(SCI_MARKERENABLEHIGHLIGHT, TRUE);
 }
 
 void ResultDock::applyTheme()
 {
     // Helper lambda for Scintilla calls
-    auto S = [this](UINT m, WPARAM w = 0, LPARAM l = 0) -> LRESULT {
+    auto sendMessage = [this](UINT m, WPARAM w = 0, LPARAM l = 0) -> LRESULT {
         return ::SendMessage(_hSci, m, w, l);
         };
 
@@ -756,36 +756,36 @@ void ResultDock::applyTheme()
         };
 
     // Reset styles and set default font
-    S(SCI_STYLESETFORE, STYLE_DEFAULT, editorFg);
-    S(SCI_STYLESETBACK, STYLE_DEFAULT, editorBg);
-    S(SCI_STYLECLEARALL);
-    S(SCI_STYLESETFONT, STYLE_DEFAULT, reinterpret_cast<LPARAM>("Consolas"));
-    S(SCI_STYLESETSIZE, STYLE_DEFAULT, 10);
+    sendMessage(SCI_STYLESETFORE, STYLE_DEFAULT, editorFg);
+    sendMessage(SCI_STYLESETBACK, STYLE_DEFAULT, editorBg);
+    sendMessage(SCI_STYLECLEARALL);
+    sendMessage(SCI_STYLESETFONT, STYLE_DEFAULT, reinterpret_cast<LPARAM>("Consolas"));
+    sendMessage(SCI_STYLESETSIZE, STYLE_DEFAULT, 10);
 
     // Margin colors
     const COLORREF marginBg = dark ? RGB(0, 0, 0) : editorBg;
     const COLORREF marginFg = label(dark ? RGB(200, 200, 200) : RGB(80, 80, 80), marginBg);
 
     for (int m = 0; m <= 2; ++m)
-        S(SCI_SETMARGINBACKN, m, marginBg);
+        sendMessage(SCI_SETMARGINBACKN, m, marginBg);
 
-    S(SCI_STYLESETBACK, STYLE_LINENUMBER, marginBg);
-    S(SCI_STYLESETFORE, STYLE_LINENUMBER, marginFg);
-    S(SCI_SETFOLDMARGINCOLOUR, TRUE, marginBg);
-    S(SCI_SETFOLDMARGINHICOLOUR, TRUE, marginBg);
+    sendMessage(SCI_STYLESETBACK, STYLE_LINENUMBER, marginBg);
+    sendMessage(SCI_STYLESETFORE, STYLE_LINENUMBER, marginFg);
+    sendMessage(SCI_SETFOLDMARGINCOLOUR, TRUE, marginBg);
+    sendMessage(SCI_SETFOLDMARGINHICOLOUR, TRUE, marginBg);
 
     // Selection colors
     const COLORREF selBg = dark ? RGB(96, 96, 96) : RGB(224, 224, 224);
     const COLORREF selFg = EditorPalette::readable(dark ? RGB(255, 255, 255) : editorFg, selBg);
 
-    S(SCI_SETSELFORE, TRUE, selFg);
-    S(SCI_SETSELBACK, TRUE, selBg);
-    S(SCI_SETSELALPHA, 256, 0);
-    S(SCI_SETELEMENTCOLOUR, SC_ELEMENT_SELECTION_INACTIVE_BACK, argb(0xFF, selBg));
-    S(SCI_SETELEMENTCOLOUR, SC_ELEMENT_SELECTION_INACTIVE_TEXT, argb(0xFF, selFg));
-    S(SCI_SETADDITIONALSELFORE, selFg);
-    S(SCI_SETADDITIONALSELBACK, selBg);
-    S(SCI_SETADDITIONALSELALPHA, 256, 0);
+    sendMessage(SCI_SETSELFORE, TRUE, selFg);
+    sendMessage(SCI_SETSELBACK, TRUE, selBg);
+    sendMessage(SCI_SETSELALPHA, 256, 0);
+    sendMessage(SCI_SETELEMENTCOLOUR, SC_ELEMENT_SELECTION_INACTIVE_BACK, argb(0xFF, selBg));
+    sendMessage(SCI_SETELEMENTCOLOUR, SC_ELEMENT_SELECTION_INACTIVE_TEXT, argb(0xFF, selFg));
+    sendMessage(SCI_SETADDITIONALSELFORE, selFg);
+    sendMessage(SCI_SETADDITIONALSELBACK, selBg);
+    sendMessage(SCI_SETADDITIONALSELALPHA, 256, 0);
 
     // Fold markers
     const COLORREF foldGlyph = label(theme.foldGlyph, marginBg);
@@ -799,23 +799,23 @@ void ResultDock::applyTheme()
             SC_MARKNUM_FOLDERMIDTAIL,
             SC_MARKNUM_FOLDERTAIL
     }) {
-        S(SCI_MARKERSETBACK, id, foldGlyph);
-        S(SCI_MARKERSETFORE, id, marginBg);
-        S(SCI_MARKERSETBACKSELECTED, id, foldHighlight);
+        sendMessage(SCI_MARKERSETBACK, id, foldGlyph);
+        sendMessage(SCI_MARKERSETFORE, id, marginBg);
+        sendMessage(SCI_MARKERSETBACKSELECTED, id, foldHighlight);
     }
 
     // Caret line (always visible, even when dock loses focus after navigation)
-    S(SCI_SETCARETLINEVISIBLEALWAYS, TRUE, 0);
-    S(SCI_SETCARETLINEBACK, theme.caretLineBg, 0);
-    S(SCI_SETCARETLINEBACKALPHA, EditorPalette::fillAlpha(theme.caretLineBg, theme.caretLineAlpha, editor));
+    sendMessage(SCI_SETCARETLINEVISIBLEALWAYS, TRUE, 0);
+    sendMessage(SCI_SETCARETLINEBACK, theme.caretLineBg, 0);
+    sendMessage(SCI_SETCARETLINEBACKALPHA, EditorPalette::fillAlpha(theme.caretLineBg, theme.caretLineAlpha, editor));
 
     // Line numbers and matches: the default text in their own color
     for (const auto& [style, fore] : { std::pair<int, COLORREF>{ STYLE_HIT_NUMBER, label(theme.lineNr, editorBg) },
                                        std::pair<int, COLORREF>{ STYLE_HIT_MATCH, label(theme.matchFg, editorBg) } }) {
-        S(SCI_STYLESETFONT, style, reinterpret_cast<LPARAM>("Consolas"));
-        S(SCI_STYLESETSIZE, style, 10);
-        S(SCI_STYLESETFORE, style, fore);
-        S(SCI_STYLESETBACK, style, editorBg);
+        sendMessage(SCI_STYLESETFONT, style, reinterpret_cast<LPARAM>("Consolas"));
+        sendMessage(SCI_STYLESETSIZE, style, 10);
+        sendMessage(SCI_STYLESETFORE, style, fore);
+        sendMessage(SCI_STYLESETBACK, style, editorBg);
     }
 
     // Per-entry background color indicators
@@ -823,28 +823,28 @@ void ResultDock::applyTheme()
     for (int i = 0; i < MAX_ENTRY_COLORS; ++i) {
         const auto slot = _slotToColor.find(i);
         const COLORREF color = slot != _slotToColor.end() ? static_cast<COLORREF>(slot->second)
-                                                          : static_cast<COLORREF>(S(SCI_INDICGETFORE, INDIC_ENTRY_BG_BASE + i));
+                                                          : static_cast<COLORREF>(sendMessage(SCI_INDICGETFORE, INDIC_ENTRY_BG_BASE + i));
         styleEntryIndicator(i, color, editor);
     }
 
     // Header style
-    S(SCI_STYLESETFORE, STYLE_HEADER, EditorPalette::readable(theme.headerFg, theme.headerBg));
-    S(SCI_STYLESETBACK, STYLE_HEADER, theme.headerBg);
-    S(SCI_STYLESETBOLD, STYLE_HEADER, TRUE);
-    S(SCI_STYLESETEOLFILLED, STYLE_HEADER, TRUE);
+    sendMessage(SCI_STYLESETFORE, STYLE_HEADER, EditorPalette::readable(theme.headerFg, theme.headerBg));
+    sendMessage(SCI_STYLESETBACK, STYLE_HEADER, theme.headerBg);
+    sendMessage(SCI_STYLESETBOLD, STYLE_HEADER, TRUE);
+    sendMessage(SCI_STYLESETEOLFILLED, STYLE_HEADER, TRUE);
 
     // CritHdr style
-    S(SCI_STYLESETFORE, STYLE_CRITHDR, EditorPalette::readable(theme.critHdrFg, theme.critHdrBg));
-    S(SCI_STYLESETBACK, STYLE_CRITHDR, theme.critHdrBg);
-    S(SCI_STYLESETBOLD, STYLE_CRITHDR, TRUE);
-    S(SCI_STYLESETEOLFILLED, STYLE_CRITHDR, TRUE);
+    sendMessage(SCI_STYLESETFORE, STYLE_CRITHDR, EditorPalette::readable(theme.critHdrFg, theme.critHdrBg));
+    sendMessage(SCI_STYLESETBACK, STYLE_CRITHDR, theme.critHdrBg);
+    sendMessage(SCI_STYLESETBOLD, STYLE_CRITHDR, TRUE);
+    sendMessage(SCI_STYLESETEOLFILLED, STYLE_CRITHDR, TRUE);
 
     // File path style
-    S(SCI_STYLESETFORE, STYLE_FILEPATH, label(theme.filePathFg, editorBg));
-    S(SCI_STYLESETBACK, STYLE_FILEPATH, editorBg);
-    S(SCI_STYLESETBOLD, STYLE_FILEPATH, TRUE);
-    S(SCI_STYLESETITALIC, STYLE_FILEPATH, TRUE);
-    S(SCI_STYLESETEOLFILLED, STYLE_FILEPATH, TRUE);
+    sendMessage(SCI_STYLESETFORE, STYLE_FILEPATH, label(theme.filePathFg, editorBg));
+    sendMessage(SCI_STYLESETBACK, STYLE_FILEPATH, editorBg);
+    sendMessage(SCI_STYLESETBOLD, STYLE_FILEPATH, TRUE);
+    sendMessage(SCI_STYLESETITALIC, STYLE_FILEPATH, TRUE);
+    sendMessage(SCI_STYLESETEOLFILLED, STYLE_FILEPATH, TRUE);
 }
 
 // -------- Range styling / folding (partial updates) -------
@@ -859,7 +859,7 @@ void ResultDock::applyStylingRange(Sci_Position pos0, std::string_view text, con
     const int IND_SRCH = INDENT_SPACES[(int)LineLevel::SearchHdr];
     const int IND_FILE = INDENT_SPACES[(int)LineLevel::FileHdr];
     const int IND_CRIT = INDENT_SPACES[(int)LineLevel::CritHdr];
-    const int tabWidth = (std::max)(1, static_cast<int>(S(SCI_GETTABWIDTH)));
+    const int tabWidth = (std::max)(1, static_cast<int>(send(SCI_GETTABWIDTH)));
 
     std::string styles(text.size(), static_cast<char>(STYLE_DEFAULT));
     for (size_t lineStart = 0; lineStart < text.size();) {
@@ -892,8 +892,8 @@ void ResultDock::applyStylingRange(Sci_Position pos0, std::string_view text, con
             if (m.dispStart >= 0) paint(h.displayLineStart + m.dispStart, m.dispLen, STYLE_HIT_MATCH);
     }
 
-    S(SCI_STARTSTYLING, pos0, 0);
-    S(SCI_SETSTYLINGEX, styles.size(), reinterpret_cast<LPARAM>(styles.data()));
+    send(SCI_STARTSTYLING, pos0, 0);
+    send(SCI_SETSTYLINGEX, styles.size(), reinterpret_cast<LPARAM>(styles.data()));
 
     applyHitIndicators(hits);
 }
@@ -906,8 +906,8 @@ void ResultDock::applyHitIndicators(const std::vector<Hit>& hits) const
         if (h.displayLineStart < 0) continue;
         for (const RowMatch& m : h.matches) {
             if (m.dispStart < 0 || m.dispLen <= 0 || m.colorIndex < 0 || m.colorIndex >= MAX_ENTRY_COLORS) continue;
-            S(SCI_SETINDICATORCURRENT, INDIC_ENTRY_BG_BASE + m.colorIndex);
-            S(SCI_INDICATORFILLRANGE, h.displayLineStart + m.dispStart, m.dispLen);
+            send(SCI_SETINDICATORCURRENT, INDIC_ENTRY_BG_BASE + m.colorIndex);
+            send(SCI_INDICATORFILLRANGE, h.displayLineStart + m.dispStart, m.dispLen);
         }
     }
 }
@@ -916,7 +916,7 @@ void ResultDock::applyHitIndicators(const std::vector<Hit>& hits) const
 // SCN_STYLENEEDED, which Notepad++ would relay to every plugin.
 void ResultDock::markAllStyled() const
 {
-    S(SCI_STARTSTYLING, S(SCI_GETLENGTH), 0);
+    send(SCI_STARTSTYLING, send(SCI_GETLENGTH), 0);
 }
 
 void ResultDock::rebuildFoldingRange(int firstLine, int lastLine, const std::string& dockTextU8) const
@@ -971,7 +971,7 @@ void ResultDock::rebuildFoldingRange(int firstLine, int lastLine, const std::str
             target = isHdr ? (lvl | SC_FOLDLEVELHEADERFLAG) : lvl;
         }
 
-        S(SCI_SETFOLDLEVEL, line, target);
+        send(SCI_SETFOLDLEVEL, line, target);
 
         ++line;
     }
@@ -986,7 +986,7 @@ void ResultDock::prependBlock(const std::string& dockTextU8, std::vector<Hit>& n
     if (!_hSci || dockTextU8.empty())
         return;
 
-    const Sci_Position oldLen = (Sci_Position)S(SCI_GETLENGTH);
+    const Sci_Position oldLen = (Sci_Position)send(SCI_GETLENGTH);
 
     const int sepBytes = (oldLen > 0 ? 2 : 0);
     const int deltaBytes = (int)dockTextU8.size() + sepBytes;
@@ -996,32 +996,32 @@ void ResultDock::prependBlock(const std::string& dockTextU8, std::vector<Hit>& n
         h.displayLineStart += deltaBytes;
 
     ::SendMessage(_hSci, WM_SETREDRAW, FALSE, 0);
-    S(SCI_SETREADONLY, FALSE);
-    S(SCI_ALLOCATE, oldLen + (Sci_Position)deltaBytes + 65536, 0);
+    send(SCI_SETREADONLY, FALSE);
+    send(SCI_ALLOCATE, oldLen + (Sci_Position)deltaBytes + 65536, 0);
 
     // Move cursor to position 0 before inserting to prevent auto-scroll to old cursor position
-    S(SCI_SETEMPTYSELECTION, 0, 0);
+    send(SCI_SETEMPTYSELECTION, 0, 0);
 
     // Insert new block at start, by length since found lines may hold NUL; the caret stays at the top
-    S(SCI_SETTARGETRANGE, 0, 0);
-    S(SCI_REPLACETARGET, dockTextU8.size(), (sptr_t)dockTextU8.data());
-    S(SCI_SETEMPTYSELECTION, 0, 0);
+    send(SCI_SETTARGETRANGE, 0, 0);
+    send(SCI_REPLACETARGET, dockTextU8.size(), (sptr_t)dockTextU8.data());
+    send(SCI_SETEMPTYSELECTION, 0, 0);
 
     // Defensive: recompute length before inserting separator
     if (sepBytes) {
-        const Sci_Position lenAfterBlock = (Sci_Position)S(SCI_GETLENGTH);
+        const Sci_Position lenAfterBlock = (Sci_Position)send(SCI_GETLENGTH);
         const Sci_Position sepPos = (Sci_Position)dockTextU8.size();
         if (sepPos <= lenAfterBlock) {
-            S(SCI_INSERTTEXT, (uptr_t)sepPos, (sptr_t)"\r\n");
+            send(SCI_INSERTTEXT, (uptr_t)sepPos, (sptr_t)"\r\n");
         }
         // If that doesn't fit, no insert -> avoids invalid position.
     }
 
 
-    S(SCI_SETREADONLY, TRUE);
+    send(SCI_SETREADONLY, TRUE);
 
     // Reset horizontal scroll to prevent scrolling to old cursor position on long lines
-    S(SCI_SETXOFFSET, 0, 0);
+    send(SCI_SETXOFFSET, 0, 0);
 
     ::SendMessage(_hSci, WM_SETREDRAW, TRUE, 0);
 
@@ -1034,18 +1034,18 @@ void ResultDock::prependBlock(const std::string& dockTextU8, std::vector<Hit>& n
     rebuildFoldingRange(firstLine, lastLine, dockTextU8);
 
     applyStylingRange(0, dockTextU8, newHits);
-    if (sepBytes && S(SCI_GETLENGTH) >= (Sci_Position)dockTextU8.size() + sepBytes) {
-        S(SCI_STARTSTYLING, (Sci_Position)dockTextU8.size(), 0);
-        S(SCI_SETSTYLING, sepBytes, STYLE_DEFAULT);
+    if (sepBytes && send(SCI_GETLENGTH) >= (Sci_Position)dockTextU8.size() + sepBytes) {
+        send(SCI_STARTSTYLING, (Sci_Position)dockTextU8.size(), 0);
+        send(SCI_SETSTYLING, sepBytes, STYLE_DEFAULT);
     }
     markAllStyled();
 
 
     if (oldLen > 0) {
         const int firstLineOfOldBlock = newBlockLines + 1;
-        const int level = static_cast<int>(S(SCI_GETFOLDLEVEL, firstLineOfOldBlock));
-        if ((level & SC_FOLDLEVELHEADERFLAG) && S(SCI_GETFOLDEXPANDED, firstLineOfOldBlock))
-            S(SCI_FOLDLINE, firstLineOfOldBlock, SC_FOLDACTION_CONTRACT);
+        const int level = static_cast<int>(send(SCI_GETFOLDLEVEL, firstLineOfOldBlock));
+        if ((level & SC_FOLDLEVELHEADERFLAG) && send(SCI_GETFOLDEXPANDED, firstLineOfOldBlock))
+            send(SCI_FOLDLINE, firstLineOfOldBlock, SC_FOLDACTION_CONTRACT);
     }
 
     _hits.insert(_hits.begin(),
@@ -1055,9 +1055,9 @@ void ResultDock::prependBlock(const std::string& dockTextU8, std::vector<Hit>& n
     rebuildHitLineIndex();
 
     // The new search shows at the top-left with the caret on its header, so F4 begins with its hits
-    S(SCI_SETEMPTYSELECTION, 0, 0);
-    S(SCI_SETFIRSTVISIBLELINE, 0, 0);
-    S(SCI_SETXOFFSET, 0, 0);
+    send(SCI_SETEMPTYSELECTION, 0, 0);
+    send(SCI_SETFIRSTVISIBLELINE, 0, 0);
+    send(SCI_SETXOFFSET, 0, 0);
 
 }
 
@@ -1153,12 +1153,12 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
     const std::string  indentHitU8_str = getIndentStringU8(LineLevel::HitLine);
     const size_t       indentHitU8 = indentHitU8_str.size();
 
-    const std::wstring kLineW = LM.get(L"dock_line") + L" ";
-    const std::string  kLineU8_str = Encoding::wstringToUtf8(kLineW);  // converted once per call
-    const size_t       kLineU8 = kLineU8_str.size();
-    constexpr size_t    kColonSpaceU8 = 2; // ": "
+    const std::wstring LINE_W = LM.get(L"dock_line") + L" ";
+    const std::string  LINE_U8_STR = Encoding::wstringToUtf8(LINE_W);  // converted once per call
+    const size_t       LINE_U8 = LINE_U8_STR.size();
+    constexpr size_t    COLON_SPACE_U8 = 2; // ": "
 
-    constexpr size_t kMaxHitTextUtf8 = 2048; // cap display text to limit memory/rendering cost on very long lines
+    constexpr size_t MAX_HIT_TEXT_UTF8 = 2048; // cap display text to limit memory/rendering cost on very long lines
 
     auto capUtf8WithEllipsis = [](std::string& s, size_t maxBytes) {
         if (s.size() <= maxBytes) return;
@@ -1333,8 +1333,8 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
 
             // The row holds the line as it is, so its offsets are those of the line and every character
             // shows as in the editor; one byte past the cap marks a cut line.
-            displayU8.assign(origU8, 0, kMaxHitTextUtf8 + 1);
-            capUtf8WithEllipsis(displayU8, kMaxHitTextUtf8);
+            displayU8.assign(origU8, 0, MAX_HIT_TEXT_UTF8 + 1);
+            capUtf8WithEllipsis(displayU8, MAX_HIT_TEXT_UTF8);
 
             u8PrefixBytes = 0;
             u8PrefixLen = 0;
@@ -1396,7 +1396,7 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
             ? filteredLen
             : Encoding::bytesToUtf8(effectiveRaw->data() + filteredStart, filteredLen, docCp).size();
 
-        const size_t prefixU8Len = indentHitU8 + kLineU8 + maxDigits + kColonSpaceU8;
+        const size_t prefixU8Len = indentHitU8 + LINE_U8 + maxDigits + COLON_SPACE_U8;
         if (line0 != prevDocLine) {
             const size_t line1Digits = countDigits(line1);
             const size_t padCount = (maxDigits > line1Digits) ? (maxDigits - line1Digits) : 0;
@@ -1407,7 +1407,7 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
             // Build the prefix + body directly into out, no temp strings.
             // Layout: indent + "Line " + (pad spaces) + (digits of line1) + ": " + display + "\r\n"
             out.append(indentHitU8_str);
-            out.append(kLineU8_str);
+            out.append(LINE_U8_STR);
             out.append(padCount, ' ');
             appendIntU8(out, line1);
             out.append(": ", 2);
@@ -1428,7 +1428,7 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
             row.searchFlags = crit.searchFlags;
             row.findTextW = *crit.findTextW;
             row.displayLineStart = (int)rowStartPos;
-            row.numberStart = (int)(indentHitU8 + kLineU8 + maxDigits - line1Digits);
+            row.numberStart = (int)(indentHitU8 + LINE_U8 + maxDigits - line1Digits);
             row.numberLen = (int)line1Digits;
             row.matches.reserve(lineHitCount);
 
@@ -1549,26 +1549,26 @@ std::wstring ResultDock::pathFromFileHdr(const std::wstring& w)
 }
 
 int ResultDock::ancestorFileLine(HWND hSci, int startLine) {
-    auto fn = (SciFnDirect_t)::SendMessage(hSci, SCI_GETDIRECTFUNCTION, 0, 0);
+    auto fn = (SciFnDirect)::SendMessage(hSci, SCI_GETDIRECTFUNCTION, 0, 0);
     auto ptr = (sptr_t)::SendMessage(hSci, SCI_GETDIRECTPOINTER, 0, 0);
-    auto Sx = [&](UINT m, uptr_t w = 0, sptr_t l = 0)->sptr_t {
+    auto sendSci = [&](UINT m, uptr_t w = 0, sptr_t l = 0)->sptr_t {
         return fn ? fn(ptr, m, w, l) : ::SendMessage(hSci, m, w, l);
         };
 
     for (int l = startLine; l >= 0; --l) {
-        std::string raw = lineBytes(Sx, l);
+        std::string raw = lineBytes(sendSci, l);
         if (classify(raw) == LineKind::FileHdr) return l;
     }
     return -1;
 }
 
 std::wstring ResultDock::getLineW(HWND hSci, int line) {
-    auto fn = (SciFnDirect_t)::SendMessage(hSci, SCI_GETDIRECTFUNCTION, 0, 0);
+    auto fn = (SciFnDirect)::SendMessage(hSci, SCI_GETDIRECTFUNCTION, 0, 0);
     auto ptr = (sptr_t)::SendMessage(hSci, SCI_GETDIRECTPOINTER, 0, 0);
-    auto Sx = [&](UINT m, uptr_t w = 0, sptr_t l = 0)->sptr_t {
+    auto sendSci = [&](UINT m, uptr_t w = 0, sptr_t l = 0)->sptr_t {
         return fn ? fn(ptr, m, w, l) : ::SendMessage(hSci, m, w, l);
         };
-    std::string raw = lineBytes(Sx, line);
+    std::string raw = lineBytes(sendSci, line);
     return Encoding::utf8ToWString(raw);
 }
 
@@ -1581,7 +1581,7 @@ int ResultDock::leadingSpaces(const char* line, int len)
 
 // -------------------- Path/File helpers -------------------
 
-bool ResultDock::IsPseudoPath(const std::wstring& p)
+bool ResultDock::isPseudoPath(const std::wstring& p)
 {
     // Pseudo when no drive/dir separators -> e.g. "new 1"
     return (p.find(L'\\') == std::wstring::npos) &&
@@ -1589,56 +1589,56 @@ bool ResultDock::IsPseudoPath(const std::wstring& p)
         (p.find(L':') == std::wstring::npos);
 }
 
-bool ResultDock::FileExistsW(const std::wstring& fullPath)
+bool ResultDock::fileExistsW(const std::wstring& fullPath)
 {
     const DWORD a = ::GetFileAttributesW(fullPath.c_str());
     return (a != INVALID_FILE_ATTRIBUTES) && !(a & FILE_ATTRIBUTE_DIRECTORY);
 }
 
-bool ResultDock::IsCurrentDocByFullPath(const std::wstring& fullPath)
+bool ResultDock::isCurrentDocByFullPath(const std::wstring& fullPath)
 {
     wchar_t cur[MAX_PATH] = {};
-    ::SendMessage(nppData._nppHandle, NPPM_GETFULLCURRENTPATH, static_cast<WPARAM>(MAX_PATH), reinterpret_cast<LPARAM>(cur));
+    ::SendMessage(g_nppData._nppHandle, NPPM_GETFULLCURRENTPATH, static_cast<WPARAM>(MAX_PATH), reinterpret_cast<LPARAM>(cur));
     return (_wcsicmp(cur, fullPath.c_str()) == 0);
 }
 
-void ResultDock::SwitchToFileIfOpenByFullPath(const std::wstring& fullPath)
+void ResultDock::switchToFileIfOpenByFullPath(const std::wstring& fullPath)
 {
     // NPP reuses an existing tab if the file is open; otherwise: no effect.
-    ::SendMessage(nppData._nppHandle, NPPM_SWITCHTOFILE, 0, reinterpret_cast<LPARAM>(fullPath.c_str()));
+    ::SendMessage(g_nppData._nppHandle, NPPM_SWITCHTOFILE, 0, reinterpret_cast<LPARAM>(fullPath.c_str()));
 }
 
-bool ResultDock::EnsureFileOpenOrOfferCreate(const std::wstring& desiredPath, std::wstring& outOpenedPath)
+bool ResultDock::ensureFileOpenOrOfferCreate(const std::wstring& desiredPath, std::wstring& outOpenedPath)
 {
-    extern NppData nppData;
+    extern NppData g_nppData;
 
     // Try to activate if already open; the full path of an unsaved tab is its title ("new 1")
-    if (IsCurrentDocByFullPath(desiredPath)) {
+    if (isCurrentDocByFullPath(desiredPath)) {
         outOpenedPath = desiredPath;
         return true;
     }
-    SwitchToFileIfOpenByFullPath(desiredPath);
-    if (IsCurrentDocByFullPath(desiredPath)) {
+    switchToFileIfOpenByFullPath(desiredPath);
+    if (isCurrentDocByFullPath(desiredPath)) {
         outOpenedPath = desiredPath;
         return true;
     }
 
     // An unsaved tab that was closed has no file to open or create
-    if (IsPseudoPath(desiredPath)) return false;
+    if (isPseudoPath(desiredPath)) return false;
 
     // Not currently active: try NPPM_DOOPEN (opens existing file or activates tab).
-    if (FileExistsW(desiredPath)) {
-        ::SendMessage(nppData._nppHandle, NPPM_DOOPEN, 0, reinterpret_cast<LPARAM>(desiredPath.c_str()));
+    if (fileExistsW(desiredPath)) {
+        ::SendMessage(g_nppData._nppHandle, NPPM_DOOPEN, 0, reinterpret_cast<LPARAM>(desiredPath.c_str()));
         outOpenedPath = desiredPath;
         // SendMessage is synchronous: the tab is active now unless Notepad++ refused the file.
-        return IsCurrentDocByFullPath(desiredPath);
+        return isCurrentDocByFullPath(desiredPath);
     }
 
     // File doesn't exist: prompt user to create it
     const std::wstring title = LM.get(L"msgbox_title_create_file");
     const std::wstring prompt = LM.get(L"msgbox_prompt_create_file", { desiredPath });
 
-    const int res = ::MessageBoxW(nppData._nppHandle, prompt.c_str(), title.c_str(),
+    const int res = ::MessageBoxW(g_nppData._nppHandle, prompt.c_str(), title.c_str(),
         MB_YESNO | MB_ICONQUESTION | MB_APPLMODAL);
     if (res != IDYES) return false;
 
@@ -1647,25 +1647,25 @@ bool ResultDock::EnsureFileOpenOrOfferCreate(const std::wstring& desiredPath, st
         CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (hFile == INVALID_HANDLE_VALUE) {
         const std::wstring err = LM.get(L"msgbox_error_create_file", { desiredPath });
-        ::MessageBoxW(nppData._nppHandle, err.c_str(), title.c_str(), MB_OK | MB_ICONERROR | MB_APPLMODAL);
+        ::MessageBoxW(g_nppData._nppHandle, err.c_str(), title.c_str(), MB_OK | MB_ICONERROR | MB_APPLMODAL);
         return false;
     }
     ::CloseHandle(hFile);
 
     // Open the newly created file
-    const LRESULT ok = ::SendMessage(nppData._nppHandle, NPPM_DOOPEN, 0, reinterpret_cast<LPARAM>(desiredPath.c_str()));
+    const LRESULT ok = ::SendMessage(g_nppData._nppHandle, NPPM_DOOPEN, 0, reinterpret_cast<LPARAM>(desiredPath.c_str()));
     if (ok) {
         outOpenedPath = desiredPath;
-        return IsCurrentDocByFullPath(desiredPath);
+        return isCurrentDocByFullPath(desiredPath);
     }
 
     // Shouldn't happen, but handle gracefully
     const std::wstring err = LM.get(L"msgbox_error_create_file", { desiredPath });
-    ::MessageBoxW(nppData._nppHandle, err.c_str(), title.c_str(), MB_OK | MB_ICONERROR | MB_APPLMODAL);
+    ::MessageBoxW(g_nppData._nppHandle, err.c_str(), title.c_str(), MB_OK | MB_ICONERROR | MB_APPLMODAL);
     return false;
 }
 
-void ResultDock::JumpSelectCenterActiveEditor(Sci_Position pos, Sci_Position len, bool focusEditor)
+void ResultDock::jumpSelectCenterActiveEditor(Sci_Position pos, Sci_Position len, bool focusEditor)
 {
     // Always use the currently active Scintilla to avoid focusing the wrong view.
     HWND hEd = activeEditor();
@@ -1722,7 +1722,7 @@ void ResultDock::JumpSelectCenterActiveEditor(Sci_Position pos, Sci_Position len
     ::SendMessage(hEd, SCI_CHOOSECARETX, 0, 0);
 }
 
-void ResultDock::NavigateToHit(const Hit& hit, bool focusEditor)
+void ResultDock::navigateToHit(const Hit& hit, bool focusEditor)
 {
     HWND hEd = activeEditor();
     if (!hEd)
@@ -1730,13 +1730,13 @@ void ResultDock::NavigateToHit(const Hit& hit, bool focusEditor)
 
     // ---- Line-based re-search: find the match closest to stored position ----
     if (hit.docLine < 0) {
-        JumpSelectCenterActiveEditor(hit.pos, hit.length, focusEditor);
+        jumpSelectCenterActiveEditor(hit.pos, hit.length, focusEditor);
         return;
     }
 
     const int lineCount = static_cast<int>(::SendMessage(hEd, SCI_GETLINECOUNT, 0, 0));
     if (hit.docLine >= lineCount) {
-        JumpSelectCenterActiveEditor(hit.pos, hit.length, focusEditor);
+        jumpSelectCenterActiveEditor(hit.pos, hit.length, focusEditor);
         return;
     }
 
@@ -1744,14 +1744,14 @@ void ResultDock::NavigateToHit(const Hit& hit, bool focusEditor)
     const Sci_Position lineEnd = ::SendMessage(hEd, SCI_GETLINEENDPOSITION, hit.docLine, 0);
 
     if (hit.findTextW.empty()) {
-        JumpSelectCenterActiveEditor(hit.pos, hit.length, focusEditor);
+        jumpSelectCenterActiveEditor(hit.pos, hit.length, focusEditor);
         return;
     }
 
     const int docCp = static_cast<int>(::SendMessage(hEd, SCI_GETCODEPAGE, 0, 0));
     const std::string findBytes = Encoding::wstringToBytes(hit.findTextW, docCp);
     if (findBytes.empty()) {
-        JumpSelectCenterActiveEditor(hit.pos, hit.length, focusEditor);
+        jumpSelectCenterActiveEditor(hit.pos, hit.length, focusEditor);
         return;
     }
 
@@ -1790,10 +1790,10 @@ void ResultDock::NavigateToHit(const Hit& hit, bool focusEditor)
     }
 
     if (bestPos >= 0) {
-        JumpSelectCenterActiveEditor(bestPos, bestLen, focusEditor);
+        jumpSelectCenterActiveEditor(bestPos, bestLen, focusEditor);
     }
     else {
-        JumpSelectCenterActiveEditor(hit.pos, hit.length, focusEditor);
+        jumpSelectCenterActiveEditor(hit.pos, hit.length, focusEditor);
     }
 }
 
@@ -1871,29 +1871,29 @@ void ResultDock::adjustHitPositionsForFlowTab(
 }
 
 // Opens or activates the hit's document, then selects the hit there
-bool ResultDock::SwitchAndJump(Hit hit, bool focusEditor)
+bool ResultDock::switchAndJump(Hit hit, bool focusEditor)
 {
     if (hit.fullPathUtf8.empty()) return false;
 
     // A new jump replaces a deferred one
     HWND hDock = instance()._hSci;
-    if (hDock) ::KillTimer(hDock, s_timerId);
-    s_pending = {};
+    if (hDock) ::KillTimer(hDock, TIMER_ID);
+    g_pending = {};
 
     std::wstring openedPath;
-    if (!EnsureFileOpenOrOfferCreate(Encoding::utf8ToWString(hit.fullPathUtf8), openedPath))
+    if (!ensureFileOpenOrOfferCreate(Encoding::utf8ToWString(hit.fullPathUtf8), openedPath))
         return false;
 
     // With wrapped lines Notepad++ restores a tab's saved view on the repaint after a tab switch
     // and would undo the jump; WM_TIMER is delivered only after pending WM_PAINT.
     HWND hEd = activeEditor();
     if (hDock && hEd && ::SendMessage(hEd, SCI_GETWRAPMODE, 0, 0) != SC_WRAP_NONE) {
-        s_pending = { true, openedPath, std::move(hit), focusEditor };
-        ::SetTimer(hDock, s_timerId, 1, nullptr);
+        g_pending = { true, openedPath, std::move(hit), focusEditor };
+        ::SetTimer(hDock, TIMER_ID, 1, nullptr);
         return true;
     }
 
-    NavigateToHit(hit, focusEditor);
+    navigateToHit(hit, focusEditor);
     return true;
 }
 
@@ -1921,7 +1921,7 @@ bool ResultDock::jumpToMatch(size_t hitIndex, size_t matchIndex, bool focusEdito
         if (m.findTextW) target.findTextW = *m.findTextW;
     }
 
-    if (SwitchAndJump(std::move(target), focusEditor)) return true;
+    if (switchAndJump(std::move(target), focusEditor)) return true;
     if (_statusCallback)
         _statusCallback(LM.get(L"status_tab_not_found", { wPath }), true);
     return false;
@@ -1936,22 +1936,22 @@ void ResultDock::showStop(size_t hitIndex, size_t matchIndex, bool center)
     const Hit& hit = _hits[hitIndex];
 
     // Get the document line from the byte position
-    int docLine = static_cast<int>(S(SCI_LINEFROMPOSITION, hit.displayLineStart, 0));
+    int docLine = static_cast<int>(send(SCI_LINEFROMPOSITION, hit.displayLineStart, 0));
 
     // Ensure the line is visible (expand any collapsed folds containing this line)
-    S(SCI_ENSUREVISIBLE, docLine, 0);
+    send(SCI_ENSUREVISIBLE, docLine, 0);
 
     // Also expand parent folds if necessary
-    int parentLine = static_cast<int>(S(SCI_GETFOLDPARENT, docLine, 0));
+    int parentLine = static_cast<int>(send(SCI_GETFOLDPARENT, docLine, 0));
     while (parentLine >= 0) {
-        if (!S(SCI_GETFOLDEXPANDED, parentLine, 0)) {
-            S(SCI_SETFOLDEXPANDED, parentLine, TRUE);
-            S(SCI_FOLDCHILDREN, parentLine, SC_FOLDACTION_EXPAND);
+        if (!send(SCI_GETFOLDEXPANDED, parentLine, 0)) {
+            send(SCI_SETFOLDEXPANDED, parentLine, TRUE);
+            send(SCI_FOLDCHILDREN, parentLine, SC_FOLDACTION_EXPAND);
         }
-        parentLine = static_cast<int>(S(SCI_GETFOLDPARENT, parentLine, 0));
+        parentLine = static_cast<int>(send(SCI_GETFOLDPARENT, parentLine, 0));
     }
 
-    Sci_Position selStart = S(SCI_GETLINEENDPOSITION, docLine, 0);
+    Sci_Position selStart = send(SCI_GETLINEENDPOSITION, docLine, 0);
     Sci_Position selEnd = selStart;
     if (matchIndex < hit.matches.size() && hit.matches[matchIndex].dispStart >= 0) {
         selStart = hit.displayLineStart + hit.matches[matchIndex].dispStart;
@@ -1964,19 +1964,19 @@ void ResultDock::showStop(size_t hitIndex, size_t matchIndex, bool center)
     if (center) {
         // Convert document line to visible (display) line for proper centering
         // This accounts for collapsed folds above the target line
-        int visibleLine = static_cast<int>(S(SCI_VISIBLEFROMDOCLINE, docLine, 0));
+        int visibleLine = static_cast<int>(send(SCI_VISIBLEFROMDOCLINE, docLine, 0));
 
         // Calculate target scroll position BEFORE setting selection
         // (SCI_SETSEL can trigger auto-scroll which would corrupt our calculation)
-        int linesOnScreen = static_cast<int>(S(SCI_LINESONSCREEN, 0, 0));
+        int linesOnScreen = static_cast<int>(send(SCI_LINESONSCREEN, 0, 0));
         int targetFirstLine = visibleLine - (linesOnScreen / 2);
         if (targetFirstLine < 0) targetFirstLine = 0;
-        S(SCI_SETFIRSTVISIBLELINE, targetFirstLine, 0);
+        send(SCI_SETFIRSTVISIBLELINE, targetFirstLine, 0);
 
         // Show the line from its beginning; the selection scrolls on only as far as the match needs
-        S(SCI_SETXOFFSET, 0, 0);
+        send(SCI_SETXOFFSET, 0, 0);
     }
-    S(SCI_SETSEL, selStart, selEnd);
+    send(SCI_SETSEL, selStart, selEnd);
 
     // Re-enable redraw and force repaint
     ::SendMessage(_hSci, WM_SETREDRAW, TRUE, 0);
@@ -2004,19 +2004,19 @@ bool ResultDock::shownStopValid() const
     const Hit& hit = _hits[_shownStop.hit];
     return hit.displayLineStart == _shownStop.lineStart
         && _shownStop.match < (std::max)(size_t{ 1 }, hit.matches.size())
-        && S(SCI_GETSELECTIONSTART, 0, 0) == _shownStop.selStart
-        && S(SCI_GETSELECTIONEND, 0, 0) == _shownStop.selEnd;
+        && send(SCI_GETSELECTIONSTART, 0, 0) == _shownStop.selStart
+        && send(SCI_GETSELECTIONEND, 0, 0) == _shownStop.selEnd;
 }
 
 // ------------------- Global Shortcut Actions -----------------
 
 void ResultDock::focusDock()
 {
-    extern NppData nppData;
+    extern NppData g_nppData;
     if (!_hSci) return;
 
     // Show dock if hidden, then set keyboard focus to the Scintilla control
-    ensureCreatedAndVisible(nppData);
+    ensureCreatedAndVisible(g_nppData);
     ::SetFocus(_hSci);
 }
 
@@ -2034,8 +2034,8 @@ void ResultDock::gotoAdjacentHit(int direction, bool focusEditor)
 {
     if (!_hSci || _hits.empty()) return;
 
-    Sci_Position curPos = S(SCI_GETCURRENTPOS, 0, 0);
-    int curLine = static_cast<int>(S(SCI_LINEFROMPOSITION, curPos, 0));
+    Sci_Position curPos = send(SCI_GETCURRENTPOS, 0, 0);
+    int curLine = static_cast<int>(send(SCI_LINEFROMPOSITION, curPos, 0));
 
     // Determine search block boundaries (navigate within one block only)
     const int searchHdrLevel = SC_FOLDLEVELBASE + static_cast<int>(LineLevel::SearchHdr);
@@ -2043,19 +2043,19 @@ void ResultDock::gotoAdjacentHit(int direction, bool focusEditor)
     {
         int line = curLine;
         for (;;) {
-            int level = static_cast<int>(S(SCI_GETFOLDLEVEL, line)) & SC_FOLDLEVELNUMBERMASK;
+            int level = static_cast<int>(send(SCI_GETFOLDLEVEL, line)) & SC_FOLDLEVELNUMBERMASK;
             if (level <= searchHdrLevel) { blockStart = line; break; }
-            int parent = static_cast<int>(S(SCI_GETFOLDPARENT, line, 0));
+            int parent = static_cast<int>(send(SCI_GETFOLDPARENT, line, 0));
             if (parent < 0 || parent == line) { blockStart = 0; break; }
             line = parent;
         }
     }
-    int blockEnd = static_cast<int>(S(SCI_GETLASTCHILD, blockStart, searchHdrLevel));
-    if (blockEnd < blockStart) blockEnd = static_cast<int>(S(SCI_GETLINECOUNT)) - 1;
+    int blockEnd = static_cast<int>(send(SCI_GETLASTCHILD, blockStart, searchHdrLevel));
+    if (blockEnd < blockStart) blockEnd = static_cast<int>(send(SCI_GETLINECOUNT)) - 1;
 
     // Collect hit indices within this block's line range
-    Sci_Position blockStartPos = S(SCI_POSITIONFROMLINE, blockStart, 0);
-    Sci_Position blockEndPos = S(SCI_GETLINEENDPOSITION, blockEnd, 0);
+    Sci_Position blockStartPos = send(SCI_POSITIONFROMLINE, blockStart, 0);
+    Sci_Position blockEndPos = send(SCI_GETLINEENDPOSITION, blockEnd, 0);
     std::vector<size_t> blockHits;
     for (size_t i = 0; i < _hits.size(); ++i) {
         int dls = _hits[i].displayLineStart;
@@ -2077,7 +2077,7 @@ void ResultDock::gotoAdjacentHit(int direction, bool focusEditor)
 
     // Go on from the match the dock shows, else from the caret or selection on a hit line, else from the
     // nearest hit line in the travel direction
-    Sci_Position curLineStart = S(SCI_POSITIONFROMLINE, curLine, 0);
+    Sci_Position curLineStart = send(SCI_POSITIONFROMLINE, curLine, 0);
     auto curIt = _lineStartToHitIndex.find(static_cast<int>(curLineStart));
     const size_t shownLine = shownStopValid() ? blockLine(_shownStop.hit) : SIZE_MAX;
     const size_t caretLine = (curIt != _lineStartToHitIndex.end()) ? blockLine(static_cast<size_t>(curIt->second)) : SIZE_MAX;
@@ -2088,8 +2088,8 @@ void ResultDock::gotoAdjacentHit(int direction, bool focusEditor)
     }
     else if (caretLine != SIZE_MAX) {
         // A selection is the current place: forward from its end, backward from its start
-        Sci_Position from = S(direction > 0 ? SCI_GETSELECTIONEND : SCI_GETSELECTIONSTART, 0, 0);
-        if (S(SCI_LINEFROMPOSITION, from, 0) != curLine) from = curPos;
+        Sci_Position from = send(direction > 0 ? SCI_GETSELECTIONEND : SCI_GETSELECTIONSTART, 0, 0);
+        if (send(SCI_LINEFROMPOSITION, from, 0) != curLine) from = curPos;
         target = HitNavigation::stepFromCaret(counts, caretLine, navLine(_hSci, _hits[blockHits[caretLine]]),
             static_cast<int>(from - curLineStart), direction);
     }
@@ -2124,9 +2124,9 @@ ResultDock::CursorHitInfo ResultDock::getCurrentCursorHitInfo() const {
     if (!_hSci) return info;
 
     // Get current cursor position and line
-    Sci_Position curPos = S(SCI_GETCURRENTPOS, 0, 0);
-    int line = static_cast<int>(S(SCI_LINEFROMPOSITION, curPos, 0));
-    Sci_Position lineStart = S(SCI_POSITIONFROMLINE, line, 0);
+    Sci_Position curPos = send(SCI_GETCURRENTPOS, 0, 0);
+    int line = static_cast<int>(send(SCI_LINEFROMPOSITION, curPos, 0));
+    Sci_Position lineStart = send(SCI_POSITIONFROMLINE, line, 0);
 
     // Lookup hit index from line start position
     auto it = _lineStartToHitIndex.find(static_cast<int>(lineStart));
@@ -2149,7 +2149,7 @@ ResultDock::BlockRange ResultDock::getBlockRangeForHit(size_t hitIndex) const
     int dls = _hits[hitIndex].displayLineStart;
     if (dls < 0) return br;
 
-    int curLine = static_cast<int>(S(SCI_LINEFROMPOSITION, dls, 0));
+    int curLine = static_cast<int>(send(SCI_LINEFROMPOSITION, dls, 0));
 
     // Walk up to the SearchHeader via fold parents
     const int searchHdrLevel = SC_FOLDLEVELBASE + static_cast<int>(LineLevel::SearchHdr);
@@ -2157,19 +2157,19 @@ ResultDock::BlockRange ResultDock::getBlockRangeForHit(size_t hitIndex) const
     {
         int line = curLine;
         for (;;) {
-            int level = static_cast<int>(S(SCI_GETFOLDLEVEL, line)) & SC_FOLDLEVELNUMBERMASK;
+            int level = static_cast<int>(send(SCI_GETFOLDLEVEL, line)) & SC_FOLDLEVELNUMBERMASK;
             if (level <= searchHdrLevel) { blockStartLine = line; break; }
-            int parent = static_cast<int>(S(SCI_GETFOLDPARENT, line, 0));
+            int parent = static_cast<int>(send(SCI_GETFOLDPARENT, line, 0));
             if (parent < 0 || parent == line) { blockStartLine = 0; break; }
             line = parent;
         }
     }
-    int blockEndLine = static_cast<int>(S(SCI_GETLASTCHILD, blockStartLine, searchHdrLevel));
+    int blockEndLine = static_cast<int>(send(SCI_GETLASTCHILD, blockStartLine, searchHdrLevel));
     if (blockEndLine < blockStartLine)
-        blockEndLine = static_cast<int>(S(SCI_GETLINECOUNT)) - 1;
+        blockEndLine = static_cast<int>(send(SCI_GETLINECOUNT)) - 1;
 
-    Sci_Position blockStartPos = S(SCI_POSITIONFROMLINE, blockStartLine, 0);
-    Sci_Position blockEndPos = S(SCI_GETLINEENDPOSITION, blockEndLine, 0);
+    Sci_Position blockStartPos = send(SCI_POSITIONFROMLINE, blockStartLine, 0);
+    Sci_Position blockEndPos = send(SCI_GETLINEENDPOSITION, blockEndLine, 0);
 
     // Find first and last hit index within this block
     br.first = _hits.size();
@@ -2212,9 +2212,9 @@ void ResultDock::rebuildHitLineIndex()
 
 void ResultDock::copySelectedLines(HWND hSci) {
 
-    auto fn = (SciFnDirect_t)::SendMessage(hSci, SCI_GETDIRECTFUNCTION, 0, 0);
+    auto fn = (SciFnDirect)::SendMessage(hSci, SCI_GETDIRECTFUNCTION, 0, 0);
     auto ptr = (sptr_t)::SendMessage(hSci, SCI_GETDIRECTPOINTER, 0, 0);
-    auto Sx = [&](UINT m, uptr_t w = 0, sptr_t l = 0)->sptr_t {
+    auto sendSci = [&](UINT m, uptr_t w = 0, sptr_t l = 0)->sptr_t {
         return fn ? fn(ptr, m, w, l) : ::SendMessage(hSci, m, w, l);
         };
 
@@ -2223,31 +2223,31 @@ void ResultDock::copySelectedLines(HWND hSci) {
         };
 
     // determine selection range
-    Sci_Position a = (Sci_Position)Sx(SCI_GETSELECTIONNANCHOR);
-    Sci_Position c = (Sci_Position)Sx(SCI_GETCURRENTPOS);
+    Sci_Position a = (Sci_Position)sendSci(SCI_GETSELECTIONNANCHOR);
+    Sci_Position c = (Sci_Position)sendSci(SCI_GETCURRENTPOS);
     if (a > c) std::swap(a, c);
-    int lineStart = static_cast<int>(Sx(SCI_LINEFROMPOSITION, a));
-    int lineEnd = static_cast<int>(Sx(SCI_LINEFROMPOSITION, c));
+    int lineStart = static_cast<int>(sendSci(SCI_LINEFROMPOSITION, a));
+    int lineEnd = static_cast<int>(sendSci(SCI_LINEFROMPOSITION, c));
     bool hasSel = (a != c);
 
     std::vector<std::wstring> out;
 
     if (hasSel) {                               // ----- selection mode
         for (int l = lineStart; l <= lineEnd; ++l) {
-            std::string raw = lineBytes(Sx, l);
+            std::string raw = lineBytes(sendSci, l);
             if (classify(raw) == LineKind::HitLine)
                 out.emplace_back(stripHitPrefix(Encoding::utf8ToWString(raw)));
         }
     }
     else {                                    // ----- caret hierarchy walk
         int caretLine = lineStart;
-        std::string rawCaret = lineBytes(Sx, caretLine);
+        std::string rawCaret = lineBytes(sendSci, caretLine);
         LineKind kind = classify(rawCaret);
 
         auto pushHitsBelow = [&](int fromLine, int minIndent) {
-            int total = static_cast<int>(Sx(SCI_GETLINECOUNT));
+            int total = static_cast<int>(sendSci(SCI_GETLINECOUNT));
             for (int l = fromLine; l < total; ++l) {
-                std::string raw = lineBytes(Sx, l);
+                std::string raw = lineBytes(sendSci, l);
 
                 // stop when leaving the subtree
                 if ((int)ResultDock::leadingSpaces(raw.c_str(), (int)raw.size()) <= minIndent &&
@@ -2302,17 +2302,17 @@ void ResultDock::copyTextToClipboard(HWND owner, const std::wstring& wText) {
 }
 
 void ResultDock::copySelectedPaths(HWND hSci) {
-    auto fn = (SciFnDirect_t)::SendMessage(hSci, SCI_GETDIRECTFUNCTION, 0, 0);
+    auto fn = (SciFnDirect)::SendMessage(hSci, SCI_GETDIRECTFUNCTION, 0, 0);
     auto ptr = (sptr_t)::SendMessage(hSci, SCI_GETDIRECTPOINTER, 0, 0);
-    auto Sx = [&](UINT m, uptr_t w = 0, sptr_t l = 0)->sptr_t {
+    auto sendSci = [&](UINT m, uptr_t w = 0, sptr_t l = 0)->sptr_t {
         return fn ? fn(ptr, m, w, l) : ::SendMessage(hSci, m, w, l);
         };
 
-    Sci_Position a = (Sci_Position)Sx(SCI_GETSELECTIONNANCHOR);
-    Sci_Position c = (Sci_Position)Sx(SCI_GETCURRENTPOS);
+    Sci_Position a = (Sci_Position)sendSci(SCI_GETSELECTIONNANCHOR);
+    Sci_Position c = (Sci_Position)sendSci(SCI_GETCURRENTPOS);
     if (a > c) std::swap(a, c);
-    int lineStart = static_cast<int>(Sx(SCI_LINEFROMPOSITION, a));
-    int lineEnd = static_cast<int>(Sx(SCI_LINEFROMPOSITION, c));
+    int lineStart = static_cast<int>(sendSci(SCI_LINEFROMPOSITION, a));
+    int lineEnd = static_cast<int>(sendSci(SCI_LINEFROMPOSITION, c));
     bool hasSel = (a != c);
 
     std::vector<std::wstring> paths;
@@ -2320,9 +2320,9 @@ void ResultDock::copySelectedPaths(HWND hSci) {
     auto addUnique = [&](const std::wstring& p) { if (seen.insert(p).second) paths.push_back(p); };
 
     auto pushFileHdrsBelow = [&](int fromLine, int minIndent) {
-        int total = static_cast<int>(Sx(SCI_GETLINECOUNT));
+        int total = static_cast<int>(sendSci(SCI_GETLINECOUNT));
         for (int l = fromLine; l < total; ++l) {
-            std::string raw = lineBytes(Sx, l);
+            std::string raw = lineBytes(sendSci, l);
 
             int indent = ResultDock::leadingSpaces(raw.c_str(), (int)raw.size());
             if (indent <= minIndent && classify(raw) != LineKind::HitLine) break;
@@ -2334,7 +2334,7 @@ void ResultDock::copySelectedPaths(HWND hSci) {
 
     if (hasSel) {
         for (int l = lineStart; l <= lineEnd; ++l) {
-            std::string raw = lineBytes(Sx, l);
+            std::string raw = lineBytes(sendSci, l);
             LineKind k = classify(raw);
 
             if (k == LineKind::FileHdr)
@@ -2348,7 +2348,7 @@ void ResultDock::copySelectedPaths(HWND hSci) {
     }
     else {
         int caretLine = lineStart;
-        std::string raw = lineBytes(Sx, caretLine);
+        std::string raw = lineBytes(sendSci, caretLine);
         LineKind kind = classify(raw);
 
         switch (kind) {
@@ -2382,22 +2382,22 @@ void ResultDock::copySelectedPaths(HWND hSci) {
 void ResultDock::openSelectedPaths(HWND hSci) {
     copySelectedPaths(hSci);   // copy first (UX)
 
-    auto fn = (SciFnDirect_t)::SendMessage(hSci, SCI_GETDIRECTFUNCTION, 0, 0);
+    auto fn = (SciFnDirect)::SendMessage(hSci, SCI_GETDIRECTFUNCTION, 0, 0);
     auto ptr = (sptr_t)::SendMessage(hSci, SCI_GETDIRECTPOINTER, 0, 0);
-    auto Sx = [&](UINT m, uptr_t w = 0, sptr_t l = 0)->sptr_t {
+    auto sendSci = [&](UINT m, uptr_t w = 0, sptr_t l = 0)->sptr_t {
         return fn ? fn(ptr, m, w, l) : ::SendMessage(hSci, m, w, l);
         };
 
-    Sci_Position a = (Sci_Position)Sx(SCI_GETSELECTIONNANCHOR);
-    Sci_Position c = (Sci_Position)Sx(SCI_GETCURRENTPOS);
+    Sci_Position a = (Sci_Position)sendSci(SCI_GETSELECTIONNANCHOR);
+    Sci_Position c = (Sci_Position)sendSci(SCI_GETCURRENTPOS);
     if (a > c) std::swap(a, c);
-    int lineStart = static_cast<int>(Sx(SCI_LINEFROMPOSITION, a));
-    int lineEnd = static_cast<int>(Sx(SCI_LINEFROMPOSITION, c));
+    int lineStart = static_cast<int>(sendSci(SCI_LINEFROMPOSITION, a));
+    int lineEnd = static_cast<int>(sendSci(SCI_LINEFROMPOSITION, c));
 
     std::unordered_set<std::wstring> opened;
 
     for (int l = lineStart; l <= lineEnd; ++l) {
-        std::string raw = lineBytes(Sx, l);
+        std::string raw = lineBytes(sendSci, l);
         LineKind k = classify(raw);
 
         std::wstring p;
@@ -2411,7 +2411,7 @@ void ResultDock::openSelectedPaths(HWND hSci) {
         }
         if (!p.empty() && opened.insert(p).second) {
             std::wstring openedPath;
-            EnsureFileOpenOrOfferCreate(p, openedPath);
+            ensureFileOpenOrOfferCreate(p, openedPath);
         }
     }
 }
@@ -2420,19 +2420,19 @@ void ResultDock::deleteSelectedItems(HWND hSci)
 {
     auto& dock = ResultDock::instance();
 
-    auto fn = (SciFnDirect_t)::SendMessage(hSci, SCI_GETDIRECTFUNCTION, 0, 0);
+    auto fn = (SciFnDirect)::SendMessage(hSci, SCI_GETDIRECTFUNCTION, 0, 0);
     auto ptr = (sptr_t)::SendMessage(hSci, SCI_GETDIRECTPOINTER, 0, 0);
-    auto Sx = [&](UINT m, uptr_t w = 0, sptr_t l = 0)->sptr_t {
+    auto sendSci = [&](UINT m, uptr_t w = 0, sptr_t l = 0)->sptr_t {
         return fn ? fn(ptr, m, w, l) : ::SendMessage(hSci, m, w, l);
         };
 
     // Determine anchor / caret lines
-    Sci_Position a = (Sci_Position)Sx(SCI_GETSELECTIONNANCHOR);
-    Sci_Position c = (Sci_Position)Sx(SCI_GETCURRENTPOS);
+    Sci_Position a = (Sci_Position)sendSci(SCI_GETSELECTIONNANCHOR);
+    Sci_Position c = (Sci_Position)sendSci(SCI_GETCURRENTPOS);
     if (a > c) std::swap(a, c);
 
-    int firstLine = static_cast<int>(Sx(SCI_LINEFROMPOSITION, a));
-    int lastLine = static_cast<int>(Sx(SCI_LINEFROMPOSITION, c));
+    int firstLine = static_cast<int>(sendSci(SCI_LINEFROMPOSITION, a));
+    int lastLine = static_cast<int>(sendSci(SCI_LINEFROMPOSITION, c));
     bool hasSel = (a != c);
 
     // Build list of display-line ranges to delete
@@ -2440,16 +2440,16 @@ void ResultDock::deleteSelectedItems(HWND hSci)
     std::vector<DelRange> ranges;
 
     auto subtreeEnd = [&](int fromLine, int minIndent) -> int {
-        int total = static_cast<int>(Sx(SCI_GETLINECOUNT));
+        int total = static_cast<int>(sendSci(SCI_GETLINECOUNT));
         for (int l = fromLine; l < total; ++l) {
-            std::string raw = lineBytes(Sx, l);
+            std::string raw = lineBytes(sendSci, l);
 
             int indent = ResultDock::leadingSpaces(raw.c_str(), (int)raw.size());
             // stop when same-or-less indent and not a HitLine
             if (indent <= minIndent && classify(raw) != LineKind::HitLine)
                 return l - 1;
         }
-        return static_cast<int>(Sx(SCI_GETLINECOUNT) - 1);
+        return static_cast<int>(sendSci(SCI_GETLINECOUNT) - 1);
         };
 
     auto pushRange = [&](int f, int l) {
@@ -2463,7 +2463,7 @@ void ResultDock::deleteSelectedItems(HWND hSci)
         for (int l = firstLine; l <= lastLine; ++l) {
             if (!ranges.empty() && l <= ranges.back().last) continue;
 
-            std::string raw = lineBytes(Sx, l);
+            std::string raw = lineBytes(sendSci, l);
 
             LineKind kind = classify(raw);
             int endLine = l;
@@ -2478,7 +2478,7 @@ void ResultDock::deleteSelectedItems(HWND hSci)
         }
     }
     else {
-        std::string raw = lineBytes(Sx, firstLine);
+        std::string raw = lineBytes(sendSci, firstLine);
 
         LineKind kind = classify(raw);
         int endLine = firstLine;
@@ -2504,11 +2504,11 @@ void ResultDock::deleteSelectedItems(HWND hSci)
         const int l0 = it->first;
         const int l1 = it->last;
 
-        Sci_Position p0 = (Sci_Position)Sx(SCI_POSITIONFROMLINE, l0);
-        Sci_Position p1 = (Sci_Position)Sx(SCI_GETLINEENDPOSITION, l1);
+        Sci_Position p0 = (Sci_Position)sendSci(SCI_POSITIONFROMLINE, l0);
+        Sci_Position p1 = (Sci_Position)sendSci(SCI_GETLINEENDPOSITION, l1);
 
         // include trailing CRLF if not EOF
-        const int totalLines = static_cast<int>(Sx(SCI_GETLINECOUNT));
+        const int totalLines = static_cast<int>(sendSci(SCI_GETLINECOUNT));
         if (l1 < totalLines - 1)
             p1 += 2;
 
@@ -2526,9 +2526,9 @@ void ResultDock::deleteSelectedItems(HWND hSci)
 
         // per-range redraw/read-only toggling
         ::SendMessage(hSci, WM_SETREDRAW, FALSE, 0);
-        Sx(SCI_SETREADONLY, FALSE);
-        Sx(SCI_DELETERANGE, (uptr_t)p0, (sptr_t)delta);
-        Sx(SCI_SETREADONLY, TRUE);
+        sendSci(SCI_SETREADONLY, FALSE);
+        sendSci(SCI_DELETERANGE, (uptr_t)p0, (sptr_t)delta);
+        sendSci(SCI_SETREADONLY, TRUE);
         ::SendMessage(hSci, WM_SETREDRAW, TRUE, 0);
     }
 
@@ -2639,7 +2639,7 @@ bool ResultDock::navigateFromDockPos(HWND hwnd, Sci_Position pos)
 
 LRESULT CALLBACK ResultDock::sciSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
-    extern NppData nppData;
+    extern NppData g_nppData;
 
     // F4 or Shift+F4: the next or previous hit, the focus stays here
     if (const UINT step = stepMessage(); step != 0 && msg == step) {
@@ -2677,7 +2677,7 @@ LRESULT CALLBACK ResultDock::sciSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPA
     case WM_NOTIFY: {
         NMHDR* hdr = reinterpret_cast<NMHDR*>(lp);
         if (hdr->code == DMN_CLOSE) {
-            ::SendMessage(nppData._nppHandle, NPPM_DMMHIDE, 0, reinterpret_cast<LPARAM>(hwnd));
+            ::SendMessage(g_nppData._nppHandle, NPPM_DMMHIDE, 0, reinterpret_cast<LPARAM>(hwnd));
             return TRUE;
         }
         break;
@@ -2707,26 +2707,26 @@ LRESULT CALLBACK ResultDock::sciSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPA
 
     case WM_TIMER:
     {
-        if (wp == s_timerId)
+        if (wp == TIMER_ID)
         {
-            ::KillTimer(hwnd, s_timerId);
-            // Deferred jump from SwitchAndJump; dropped if another tab became active meanwhile
-            const PendingJump jump = std::exchange(s_pending, PendingJump{});
-            if (jump.active && IsCurrentDocByFullPath(jump.path))
-                NavigateToHit(jump.hit, jump.focusEditor);
+            ::KillTimer(hwnd, TIMER_ID);
+            // Deferred jump from switchAndJump; dropped if another tab became active meanwhile
+            const PendingJump jump = std::exchange(g_pending, PendingJump{});
+            if (jump.active && isCurrentDocByFullPath(jump.path))
+                navigateToHit(jump.hit, jump.focusEditor);
             return 0;
         }
         break;
     }
 
     case DMN_CLOSE:
-        ::SendMessage(nppData._nppHandle, NPPM_DMMHIDE, 0, reinterpret_cast<LPARAM>(ResultDock::instance()._hDock));
+        ::SendMessage(g_nppData._nppHandle, NPPM_DMMHIDE, 0, reinterpret_cast<LPARAM>(ResultDock::instance()._hDock));
         return TRUE;
 
     case WM_KEYDOWN: {
         if (wp == VK_ESCAPE) {
             // ESC hides the results panel
-            ResultDock::instance().hide(nppData);
+            ResultDock::instance().hide(g_nppData);
             return 0;
         }
         if (wp == VK_DELETE) {
@@ -2754,11 +2754,11 @@ LRESULT CALLBACK ResultDock::sciSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPA
     }
 
     case WM_NCDESTROY:
-        if (s_keyHook) {
-            ::UnhookWindowsHookEx(s_keyHook);
-            s_keyHook = nullptr;
+        if (_keyHook) {
+            ::UnhookWindowsHookEx(_keyHook);
+            _keyHook = nullptr;
         }
-        s_prevSciProc = nullptr;
+        _prevSciProc = nullptr;
         break;
 
     case WM_CONTEXTMENU: {
@@ -2913,8 +2913,8 @@ LRESULT CALLBACK ResultDock::sciSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPA
 
     }
 
-    return s_prevSciProc
-        ? ::CallWindowProc(s_prevSciProc, hwnd, msg, wp, lp)
+    return _prevSciProc
+        ? ::CallWindowProc(_prevSciProc, hwnd, msg, wp, lp)
         : ::DefWindowProc(hwnd, msg, wp, lp);
 }
 
@@ -2929,7 +2929,7 @@ LRESULT CALLBACK ResultDock::keyHookProc(int code, WPARAM wParam, LPARAM lParam)
         msg->wParam = (::GetKeyState(VK_SHIFT) & 0x8000) ? 0 : 1;
         msg->lParam = 0;
     }
-    return ::CallNextHookEx(s_keyHook, code, wParam, lParam);
+    return ::CallNextHookEx(_keyHook, code, wParam, lParam);
 }
 
 // ------------------- Color Utilities ----------------------
@@ -3053,14 +3053,14 @@ void ResultDock::styleEntryIndicator(int slotIndex, COLORREF color, const Editor
     const int indicId = INDIC_ENTRY_BG_BASE + slotIndex;
     const int bgAlpha = theme.dark ? ENTRY_BG_ALPHA_DARK : ENTRY_BG_ALPHA_LIGHT;
 
-    S(SCI_INDICSETSTYLE, indicId, INDIC_ROUNDBOX);
-    S(SCI_INDICSETFORE, indicId, color);
-    S(SCI_INDICSETALPHA, indicId, EditorPalette::fillAlpha(color, bgAlpha, theme));
-    S(SCI_INDICSETOUTLINEALPHA, indicId, theme.dark ? ENTRY_OUTLINE_ALPHA_DARK : ENTRY_OUTLINE_ALPHA_LIGHT);
-    S(SCI_INDICSETUNDER, indicId, TRUE);
+    send(SCI_INDICSETSTYLE, indicId, INDIC_ROUNDBOX);
+    send(SCI_INDICSETFORE, indicId, color);
+    send(SCI_INDICSETALPHA, indicId, EditorPalette::fillAlpha(color, bgAlpha, theme));
+    send(SCI_INDICSETOUTLINEALPHA, indicId, theme.dark ? ENTRY_OUTLINE_ALPHA_DARK : ENTRY_OUTLINE_ALPHA_LIGHT);
+    send(SCI_INDICSETUNDER, indicId, TRUE);
 }
 
 EditorPalette::Theme ResultDock::contentTheme()
 {
-    return NppStyleKit::ThemeUtils::editorTheme(nppData._scintillaMainHandle);
+    return NppStyleKit::ThemeUtils::editorTheme(g_nppData._scintillaMainHandle);
 }

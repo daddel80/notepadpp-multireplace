@@ -152,7 +152,7 @@ public:
     using StatusCallback = std::function<void(const std::wstring& msg, bool isError)>;
     static void setStatusCallback(StatusCallback cb) { _statusCallback = std::move(cb); }
 
-    static bool SwitchAndJump(Hit hit, bool focusEditor = true);  // Opens or activates the hit's file, then selects the hit
+    static bool switchAndJump(Hit hit, bool focusEditor = true);  // Opens or activates the hit's file, then selects the hit
     void showMatch(size_t hitIndex, Sci_Position pos);  // Selects a line's match in the dock, F4 goes on from it
 
     // ------------------- Global Shortcut Actions -----------------
@@ -267,16 +267,16 @@ private:
     static bool hasContentBeyondIndent(HWND hSci, int line);
 
     // -------------------- Path/File helpers -------------------
-    static bool IsPseudoPath(const std::wstring& pathOrLabel);
-    static bool FileExistsW(const std::wstring& fullPath);
-    static bool IsCurrentDocByFullPath(const std::wstring& fullPath);
-    static void SwitchToFileIfOpenByFullPath(const std::wstring& fullPath);
+    static bool isPseudoPath(const std::wstring& pathOrLabel);
+    static bool fileExistsW(const std::wstring& fullPath);
+    static bool isCurrentDocByFullPath(const std::wstring& fullPath);
+    static void switchToFileIfOpenByFullPath(const std::wstring& fullPath);
     // True when the document is the active tab afterwards
-    static bool EnsureFileOpenOrOfferCreate(const std::wstring& desiredPath, std::wstring& outOpenedPath);
+    static bool ensureFileOpenOrOfferCreate(const std::wstring& desiredPath, std::wstring& outOpenedPath);
 
     // ------------------------- Jumping ------------------------
-    static void NavigateToHit(const Hit& hit, bool focusEditor = true);  // Robust line-based navigation with re-search
-    static void JumpSelectCenterActiveEditor(Sci_Position pos, Sci_Position len, bool focusEditor = true);
+    static void navigateToHit(const Hit& hit, bool focusEditor = true);  // Robust line-based navigation with re-search
+    static void jumpSelectCenterActiveEditor(Sci_Position pos, Sci_Position len, bool focusEditor = true);
 
     // --------------- Context Menu Command Handlers ------------
     static void copySelectedLines(HWND hSci);
@@ -294,9 +294,9 @@ private:
     void showStop(size_t hitIndex, size_t matchIndex, bool center);
     bool shownStopValid() const;
     static LRESULT CALLBACK sciSubclassProc(HWND, UINT, WPARAM, LPARAM);
-    static inline WNDPROC s_prevSciProc = nullptr;
+    static inline WNDPROC _prevSciProc = nullptr;
     static LRESULT CALLBACK keyHookProc(int code, WPARAM wParam, LPARAM lParam);  // F4 and Shift+F4 in the dock
-    static inline HHOOK s_keyHook = nullptr;
+    static inline HHOOK _keyHook = nullptr;
 
     // ----------------------- Theme Colors ---------------------
     struct DockThemeColors {
@@ -313,7 +313,7 @@ private:
         int      caretLineAlpha;
     };
 
-    static constexpr DockThemeColors LightDockTheme = {
+    static constexpr DockThemeColors LIGHT_DOCK_THEME = {
         RGB(0x40, 0x80, 0xBF), // lineNr
         RGB(0xFA, 0x3F, 0x34), // matchFg
         RGB(0xD5, 0xFF, 0xD5), // headerBg
@@ -328,7 +328,7 @@ private:
     };
 
 
-    static constexpr DockThemeColors DarkDockTheme = {
+    static constexpr DockThemeColors DARK_DOCK_THEME = {
         RGB(0x80, 0xC0, 0xFF), // lineNr
         RGB(0xA6, 0xE2, 0x2E), // matchFg
         RGB(0x8F, 0xAF, 0x9F), // headerBg
@@ -344,7 +344,7 @@ private:
 
     static constexpr const DockThemeColors& currentColors(bool darkMode)
     {
-        return darkMode ? DarkDockTheme : LightDockTheme;
+        return darkMode ? DARK_DOCK_THEME : LIGHT_DOCK_THEME;
     }
 
     // ------------------- Command & style IDs ------------------
@@ -391,11 +391,10 @@ private:
     inline static StatusCallback _statusCallback;
 
     // --- Call acceleration (Scintilla DirectFunction) ---
-    using SciFnDirect_t = sptr_t(__cdecl*)(sptr_t, unsigned int, uptr_t, sptr_t);
-    SciFnDirect_t _sciFn = nullptr;
+    SciFnDirect _sciFn = nullptr;
     sptr_t        _sciPtr = 0;
 
-    inline LRESULT S(UINT m, WPARAM w = 0, LPARAM l = 0) const {
+    inline LRESULT send(UINT m, WPARAM w = 0, LPARAM l = 0) const {
         return _sciFn ? _sciFn(_sciPtr, m, w, l) : ::SendMessage(_hSci, m, w, l);
     }
 

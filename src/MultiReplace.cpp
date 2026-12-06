@@ -21,12 +21,10 @@
 #include <windows.h>
 #include "ResultDock.h"
 
-extern FuncItem funcItem[nbFunc];
-extern NppData nppData;
-extern MultiReplaceConfigDialog _MultiReplaceConfig;
+extern FuncItem g_funcItem[NB_FUNC];
+extern NppData g_nppData;
+extern MultiReplaceConfigDialog g_multiReplaceConfig;
 extern void refreshPluginMenu();
-
-HINSTANCE g_inst;
 
 
 BOOL APIENTRY DllMain(HINSTANCE hModule, DWORD  reasonForCall, LPVOID /*lpReserved*/)
@@ -37,7 +35,6 @@ BOOL APIENTRY DllMain(HINSTANCE hModule, DWORD  reasonForCall, LPVOID /*lpReserv
         {
         case DLL_PROCESS_ATTACH:
             pluginInit(hModule);
-            g_inst = HINSTANCE(hModule);
             break;
 
         case DLL_PROCESS_DETACH:
@@ -57,9 +54,9 @@ BOOL APIENTRY DllMain(HINSTANCE hModule, DWORD  reasonForCall, LPVOID /*lpReserv
 }
 
 
-extern "C" __declspec(dllexport) void setInfo(NppData notpadPlusData)
+extern "C" __declspec(dllexport) void setInfo(NppData notepadPlusData)
 {
-    nppData = notpadPlusData;
+    g_nppData = notepadPlusData;
     MultiReplace::loadLanguageGlobal();  // loading language Information for Plugin
     MultiReplace::loadConfigOnce();   // Load INI into cache once at plugin start
     MultiReplace::initEditorIndicators();   // Notepad++ hands them out on their first use
@@ -73,8 +70,8 @@ extern "C" __declspec(dllexport) const TCHAR* getName()
 
 extern "C" __declspec(dllexport) FuncItem* getFuncsArray(int* nbF)
 {
-    *nbF = nbFunc;
-    return funcItem;
+    *nbF = NB_FUNC;
+    return g_funcItem;
 }
 
 
@@ -87,45 +84,45 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* notifyCode)
         toolbarIconsWithDarkMode tbIcons;
 
         // --- Start of the optimized DPI detection block ---
-        static bool s_isInitialized = false;
-        static decltype(&GetDpiForWindow) s_pfnGetDpiForWindow = nullptr;
+        static bool isInitialized = false;
+        static decltype(&GetDpiForWindow) pfnGetDpiForWindow = nullptr;
 
-        if (!s_isInitialized)
+        if (!isInitialized)
         {
             // One-time check for the modern DPI API on first run.
             HMODULE hUser32 = ::GetModuleHandle(TEXT("User32.dll"));
             if (hUser32) {
-                s_pfnGetDpiForWindow = reinterpret_cast<decltype(s_pfnGetDpiForWindow)>(
+                pfnGetDpiForWindow = reinterpret_cast<decltype(pfnGetDpiForWindow)>(
                     ::GetProcAddress(hUser32, "GetDpiForWindow"));
             }
-            s_isInitialized = true;
+            isInitialized = true;
         }
 
         UINT dpi = 96; // Default DPI
 
-        if (s_pfnGetDpiForWindow) {
+        if (pfnGetDpiForWindow) {
             // Use the modern API if available.
-            dpi = s_pfnGetDpiForWindow(nppData._nppHandle);
+            dpi = pfnGetDpiForWindow(g_nppData._nppHandle);
         }
         else {
             // Fallback to the legacy method on older systems.
-            HDC hdc = ::GetDC(nppData._nppHandle);
+            HDC hdc = ::GetDC(g_nppData._nppHandle);
             if (hdc) {
                 dpi = ::GetDeviceCaps(hdc, LOGPIXELSX);
-                ::ReleaseDC(nppData._nppHandle, hdc);
+                ::ReleaseDC(g_nppData._nppHandle, hdc);
             }
         }
         // --- End of the optimized DPI detection block ---
 
         // Generate the bitmap with proper DPI scaling
-        tbIcons.hToolbarBmp = CreateBitmapFromImageData(gimp_image, dpi);
+        tbIcons.hToolbarBmp = createBitmapFromImageData(gimp_image, dpi);
 
         // Load icons for normal and dark mode
-        tbIcons.hToolbarIcon = CreateIconFromImageData(gimp_image_light, dpi);
-        tbIcons.hToolbarIconDarkMode = CreateIconFromImageData(gimp_image_dark, dpi);
+        tbIcons.hToolbarIcon = createIconFromImageData(gimp_image_light, dpi);
+        tbIcons.hToolbarIconDarkMode = createIconFromImageData(gimp_image_dark, dpi);
 
         // Send updated toolbar icons to Notepad++
-        ::SendMessage(nppData._nppHandle, NPPM_ADDTOOLBARICON_FORDARKMODE, funcItem[MenuPos::Open]._cmdID, (LPARAM)&tbIcons);
+        ::SendMessage(g_nppData._nppHandle, NPPM_ADDTOOLBARICON_FORDARKMODE, g_funcItem[MenuPos::Open]._cmdID, (LPARAM)&tbIcons);
     }
     break;
 
@@ -139,12 +136,12 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* notifyCode)
         // created-but-not-shown. Posting gives N++ one message-pump
         // turn to settle before we call into multiReplace().
         if (MultiReplace::shouldReopenPanelOnStartup()) {
-            ::PostMessage(nppData._nppHandle, WM_COMMAND,
-                MAKEWPARAM(funcItem[MenuPos::Open]._cmdID, 0), 0);
+            ::PostMessage(g_nppData._nppHandle, WM_COMMAND,
+                MAKEWPARAM(g_funcItem[MenuPos::Open]._cmdID, 0), 0);
         }
 
         // No marks yet: their commands start grayed, the panel keeps them current once it exists
-        syncMarkReplacementsMenu(reinterpret_cast<HMENU>(::SendMessage(nppData._nppHandle, NPPM_GETMENUHANDLE, NPPPLUGINMENU, 0)));
+        syncMarkReplacementsMenu(reinterpret_cast<HMENU>(::SendMessage(g_nppData._nppHandle, NPPM_GETMENUHANDLE, NPPPLUGINMENU, 0)));
     }
     break;
 
@@ -236,9 +233,9 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* notifyCode)
     {
         MultiReplace::onThemeChanged();
         ResultDock::instance().onThemeChanged();
-        _MultiReplaceConfig.onThemeChanged();
-        _MultiReplace.applyNppDarkModeTheme(NppDarkMode::dmfHandleChange);
-        ::SetWindowPos(_MultiReplace.getHSelf(), nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+        g_multiReplaceConfig.onThemeChanged();
+        g_multiReplace.applyNppDarkModeTheme(NppDarkMode::dmfHandleChange);
+        ::SetWindowPos(g_multiReplace.getHSelf(), nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
         break;
     }
     case NPPN_WORDSTYLESUPDATED:
@@ -250,8 +247,8 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* notifyCode)
     {
         MultiReplace::loadLanguageGlobal();
         refreshPluginMenu();
-        MultiReplace::refreshUILanguage();
-        _MultiReplaceConfig.refreshUILanguage();
+        MultiReplace::refreshUiLanguage();
+        g_multiReplaceConfig.refreshUiLanguage();
         break;
     }
     default:

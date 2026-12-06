@@ -129,8 +129,8 @@ namespace ColumnTabs {
             while (s < e && isBlank(line[s])) ++s;
             while (e > s && isBlank(line[e - 1])) --e;
             if (e <= s) return false;
-            mr::num::NumericToken tok;
-            if (!mr::num::classify_numeric_field(line.substr(s, e - s), tok)) return false;
+            NumericToken::Token tok;
+            if (!NumericToken::classifyNumericField(line.substr(s, e - s), tok)) return false;
 
             std::size_t i = s + tok.start;
             out.start = i;
@@ -188,7 +188,7 @@ namespace ColumnTabs {
         // Pixel widths of text in STYLE_DEFAULT, TABs not counted: ASCII from the table, the rest measured
         class Widths {
         public:
-            Widths(const Send& v, const std::array<double, 128>& ascii) : v_(v), ascii_(ascii) {}
+            Widths(const Send& v, const std::array<double, 128>& ascii) : _v(v), _ascii(ascii) {}
 
             static std::array<double, 128> measureAscii(const Send& v)
             {
@@ -208,64 +208,64 @@ namespace ColumnTabs {
                     const unsigned char c = static_cast<unsigned char>(ch);
                     if (c == '\t') continue;
                     if (c < 32 || c > 126) return measured(text);
-                    w += ascii_[c];
+                    w += _ascii[c];
                 }
                 return w;
             }
 
-            double space() const noexcept { return ascii_[' ']; }
+            double space() const noexcept { return _ascii[' ']; }
 
         private:
             double measured(std::string_view text)
             {
-                buffer_.clear();
+                _buffer.clear();
                 for (const char ch : text)
-                    if (ch != '\t') buffer_.push_back(ch);
-                return static_cast<double>(v_(SCI_TEXTWIDTH, STYLE_DEFAULT, reinterpret_cast<std::intptr_t>(buffer_.c_str())));
+                    if (ch != '\t') _buffer.push_back(ch);
+                return static_cast<double>(_v(SCI_TEXTWIDTH, STYLE_DEFAULT, reinterpret_cast<std::intptr_t>(_buffer.c_str())));
             }
 
-            const Send& v_;
-            const std::array<double, 128>& ascii_;
-            std::string buffer_;
+            const Send& _v;
+            const std::array<double, 128>& _ascii;
+            std::string _buffer;
         };
 
         // Progress over the passes of one run, checked every 1024 lines; reported after a delay, then at intervals
         class Meter {
         public:
             Meter(const Progress& report, bool padding, int delayMs, int intervalMs)
-                : report_(report), padding_(padding), interval_(intervalMs),
-                next_(Clock::now() + std::chrono::milliseconds(delayMs)) {}
+                : _report(report), _padding(padding), _interval(intervalMs),
+                _next(Clock::now() + std::chrono::milliseconds(delayMs)) {}
             ~Meter()
             {
-                if (!shown_ || !report_) return;
-                try { report_(padding_, 100); } catch (...) {}
+                if (!_shown || !_report) return;
+                try { _report(_padding, 100); } catch (...) {}
             }
             Meter(const Meter&) = delete;
             Meter& operator=(const Meter&) = delete;
 
             // The next pass is this share of the run, in percent
-            void pass(int share) noexcept { base_ += share_; share_ = share; }
+            void pass(int share) noexcept { _base += _share; _share = share; }
 
             void at(Pos done, Pos total)
             {
-                if (!report_ || (done & 1023) != 0 || total <= 0) return;
+                if (!_report || (done & 1023) != 0 || total <= 0) return;
                 const Clock::time_point now = Clock::now();
-                if (now < next_) return;
-                next_ = now + std::chrono::milliseconds(interval_);
-                const int percent = base_ + static_cast<int>(static_cast<long long>(share_) * done / total);
-                shown_ = (std::min)(99, (std::max)(shown_, (std::max)(1, percent)));
-                report_(padding_, shown_);
+                if (now < _next) return;
+                _next = now + std::chrono::milliseconds(_interval);
+                const int percent = _base + static_cast<int>(static_cast<long long>(_share) * done / total);
+                _shown = (std::min)(99, (std::max)(_shown, (std::max)(1, percent)));
+                _report(_padding, _shown);
             }
 
         private:
             using Clock = std::chrono::steady_clock;
-            const Progress& report_;
-            bool padding_;
-            int interval_;
-            Clock::time_point next_;
-            int base_ = 0;
-            int share_ = 0;
-            int shown_ = 0;
+            const Progress& _report;
+            bool _padding;
+            int _interval;
+            Clock::time_point _next;
+            int _base = 0;
+            int _share = 0;
+            int _shown = 0;
         };
 
         // Widths at the current zoom, and stops from the widest cell per column: the gap, half a space to spare, then
@@ -380,36 +380,36 @@ namespace ColumnTabs {
         class Quiet {
         public:
             Quiet(const Send& v, int indicator)
-                : v_(v), keep_(v), undo_(v(SCI_GETUNDOCOLLECTION, 0, 0) != 0), mask_(v(SCI_GETMODEVENTMASK, 0, 0)),
-                readOnly_(v(SCI_GETREADONLY, 0, 0) != 0), changeHistory_(v(SCI_GETCHANGEHISTORY, 0, 0))
+                : _v(v), _keep(v), _undo(v(SCI_GETUNDOCOLLECTION, 0, 0) != 0), _mask(v(SCI_GETMODEVENTMASK, 0, 0)),
+                _readOnly(v(SCI_GETREADONLY, 0, 0) != 0), _changeHistory(v(SCI_GETCHANGEHISTORY, 0, 0))
             {
                 v(SCI_SETCHANGEHISTORY, SC_CHANGE_HISTORY_DISABLED, 0);
-                if (undo_) v(SCI_SETUNDOCOLLECTION, 0, 0);
+                if (_undo) v(SCI_SETUNDOCOLLECTION, 0, 0);
                 v(SCI_SETMODEVENTMASK, 0, 0);
-                if (readOnly_) v(SCI_SETREADONLY, 0, 0);
+                if (_readOnly) v(SCI_SETREADONLY, 0, 0);
                 v(SCI_SETINDICATORCURRENT, static_cast<std::uintptr_t>(indicator), 0);
                 v(SCI_SETINDICATORVALUE, 1, 0);
             }
             ~Quiet()
             {
-                if (readOnly_) v_(SCI_SETREADONLY, 1, 0);
-                v_(SCI_SETMODEVENTMASK, static_cast<std::uintptr_t>(mask_), 0);
-                if (undo_) v_(SCI_SETUNDOCOLLECTION, 1, 0);
-                if (changeHistory_) v_(SCI_SETCHANGEHISTORY, static_cast<std::uintptr_t>(changeHistory_), 0);
+                if (_readOnly) _v(SCI_SETREADONLY, 1, 0);
+                _v(SCI_SETMODEVENTMASK, static_cast<std::uintptr_t>(_mask), 0);
+                if (_undo) _v(SCI_SETUNDOCOLLECTION, 1, 0);
+                if (_changeHistory) _v(SCI_SETCHANGEHISTORY, static_cast<std::uintptr_t>(_changeHistory), 0);
             }
             Quiet(const Quiet&) = delete;
             Quiet& operator=(const Quiet&) = delete;
 
             // Notepad++ rewrites its session backup only after a change it was told about
-            void announce(bool on) { v_(SCI_SETMODEVENTMASK, on ? static_cast<std::uintptr_t>(mask_) : 0, 0); }
+            void announce(bool on) { _v(SCI_SETMODEVENTMASK, on ? static_cast<std::uintptr_t>(_mask) : 0, 0); }
 
         private:
-            const Send& v_;
-            KeepCurrent keep_;
-            bool undo_;
-            Pos mask_;
-            bool readOnly_;
-            Pos changeHistory_;
+            const Send& _v;
+            KeepCurrent _keep;
+            bool _undo;
+            Pos _mask;
+            bool _readOnly;
+            Pos _changeHistory;
         };
 
         void insertRuns(const Send& v, Pos lineStart, const Runs& runs, std::vector<Range>* inserted, std::string& buffer)
@@ -656,11 +656,11 @@ namespace ColumnTabs {
         }
 
         struct Busy {
-            explicit Busy(bool& flag) : flag_(flag) { flag_ = true; }
-            ~Busy() { flag_ = false; }
+            explicit Busy(bool& flag) : _flag(flag) { _flag = true; }
+            ~Busy() { _flag = false; }
             Busy(const Busy&) = delete;
             Busy& operator=(const Busy&) = delete;
-            bool& flag_;
+            bool& _flag;
         };
     }
 
@@ -669,13 +669,13 @@ namespace ColumnTabs {
 
     Aligner::Doc* Aligner::find(const Send& view) const
     {
-        const auto it = docs_.find(view(SCI_GETDOCPOINTER, 0, 0));
-        return it == docs_.end() ? nullptr : it->second.get();
+        const auto it = _docs.find(view(SCI_GETDOCPOINTER, 0, 0));
+        return it == _docs.end() ? nullptr : it->second.get();
     }
 
     Aligner::Doc& Aligner::at(const Send& view)
     {
-        auto& slot = docs_[view(SCI_GETDOCPOINTER, 0, 0)];
+        auto& slot = _docs[view(SCI_GETDOCPOINTER, 0, 0)];
         if (!slot) slot = std::make_unique<Doc>();
         return *slot;
     }
@@ -694,14 +694,14 @@ namespace ColumnTabs {
 
     bool Aligner::padded(std::intptr_t document) const
     {
-        const auto it = docs_.find(document);
-        return it != docs_.end() && it->second->recipe && it->second->padded;
+        const auto it = _docs.find(document);
+        return it != _docs.end() && it->second->recipe && it->second->padded;
     }
 
     void Aligner::leave(std::intptr_t document) noexcept
     {
-        const auto it = docs_.find(document);
-        if (it != docs_.end() && !it->second->padded) it->second->recipe.reset();
+        const auto it = _docs.find(document);
+        if (it != _docs.end() && !it->second->padded) it->second->recipe.reset();
     }
 
     bool Aligner::isMarker(std::intptr_t token) noexcept
@@ -711,25 +711,25 @@ namespace ColumnTabs {
 
     void Aligner::forget(std::intptr_t document) noexcept
     {
-        docs_.erase(document);
+        _docs.erase(document);
     }
 
     void Aligner::setProgress(Progress progress, int delayMs, int intervalMs)
     {
-        progress_ = std::move(progress);
-        progressDelayMs_ = delayMs;
-        progressIntervalMs_ = intervalMs;
+        _progress = std::move(progress);
+        _progressDelayMs = delayMs;
+        _progressIntervalMs = intervalMs;
     }
 
     SwitchedOn Aligner::switchOn(const Send& view, const Settings& settings, std::vector<Range>* inserted)
     {
         Doc& d = at(view);
         if (d.recipe) return d.padded ? SwitchedOn::Padded : SwitchedOn::StopsOnly;
-        if (indicator_ < 0 || settings.delimiter.empty()) return SwitchedOn::NothingToAlign;
+        if (_indicator < 0 || settings.delimiter.empty()) return SwitchedOn::NothingToAlign;
         if (view(SCI_GETREADONLY, 0, 0)) return SwitchedOn::ReadOnly;
         if (stopsTaken(view)) return SwitchedOn::StopsTaken;
-        Busy busy(busy_);
-        Meter meter(progress_, true, progressDelayMs_, progressIntervalMs_);
+        Busy busy(_busy);
+        Meter meter(_progress, true, _progressDelayMs, _progressIntervalMs);
         meter.pass(5);
 
         auto recipe = std::make_shared<Recipe>();
@@ -761,7 +761,7 @@ namespace ColumnTabs {
 
         const Fingerprint unpadded = fingerprint(view);
         meter.pass(50);
-        const std::size_t runs = padAll(view, indicator_, recipe.get(), nullptr, inserted, &meter);
+        const std::size_t runs = padAll(view, _indicator, recipe.get(), nullptr, inserted, &meter);
         meter.pass(10);
         measure(view, *recipe, &meter);
         meter.pass(35);
@@ -778,8 +778,8 @@ namespace ColumnTabs {
     {
         Doc* d = find(view);
         if (!d || !d->recipe) return false;
-        Busy busy(busy_);
-        Meter meter(progress_, false, progressDelayMs_, progressIntervalMs_);
+        Busy busy(_busy);
+        Meter meter(_progress, false, _progressDelayMs, _progressIntervalMs);
         if (!d->padded) {
             meter.pass(100);
             clearStops(view, &meter);
@@ -790,7 +790,7 @@ namespace ColumnTabs {
         const Fingerprint padded = fingerprint(view);
         auto exceptions = std::make_shared<Exceptions>();
         meter.pass(85);
-        stripAll(view, indicator_, d->recipe.get(), *exceptions, removed, &meter);
+        stripAll(view, _indicator, d->recipe.get(), *exceptions, removed, &meter);
         meter.pass(15);
         clearStops(view, &meter);
         // No padding left to take out (the file was reloaded, say): no step for undo
@@ -808,12 +808,12 @@ namespace ColumnTabs {
         const auto it = d.records.find(d.lastOff);
         if (it != d.records.end() && !view(SCI_GETREADONLY, 0, 0)) {
             const Record previous = it->second;
-            Busy busy(busy_);
+            Busy busy(_busy);
             if (fingerprint(view) == previous.unpadded) {
-                Meter meter(progress_, true, progressDelayMs_, progressIntervalMs_);
+                Meter meter(_progress, true, _progressDelayMs, _progressIntervalMs);
                 meter.pass(60);
                 std::vector<Range> added;
-                padAll(view, indicator_, previous.recipe.get(), previous.exceptions.get(), &added, &meter);
+                padAll(view, _indicator, previous.recipe.get(), previous.exceptions.get(), &added, &meter);
                 if (fingerprint(view) == previous.padded) {
                     meter.pass(40);
                     d.recipe = applyStops(view, previous.recipe, &meter);
@@ -823,7 +823,7 @@ namespace ColumnTabs {
                     return SwitchedOn::Padded;
                 }
                 Exceptions none;
-                stripAll(view, indicator_, nullptr, none, nullptr);
+                stripAll(view, _indicator, nullptr, none, nullptr);
             }
         }
         return switchOn(view, settings, inserted);
@@ -833,7 +833,7 @@ namespace ColumnTabs {
     {
         if (!isMarker(token)) return Replayed::NotOurs;
         Doc& d = at(view);
-        Busy busy(busy_);
+        Busy busy(_busy);
         d.pending = nullptr;
         const auto it = d.records.find(token);
         if (it == d.records.end()) {
@@ -849,12 +849,12 @@ namespace ColumnTabs {
                 resetHistory(view, d);
                 return Replayed::Reset;
             }
-            Meter meter(progress_, true, progressDelayMs_, progressIntervalMs_);
+            Meter meter(_progress, true, _progressDelayMs, _progressIntervalMs);
             meter.pass(60);
-            padAll(view, indicator_, record.recipe.get(), record.exceptions.get(), &ranges, &meter);
+            padAll(view, _indicator, record.recipe.get(), record.exceptions.get(), &ranges, &meter);
             if (fingerprint(view) != record.padded) {
                 Exceptions none;
-                stripAll(view, indicator_, nullptr, none, nullptr);
+                stripAll(view, _indicator, nullptr, none, nullptr);
                 resetHistory(view, d);
                 return Replayed::Reset;
             }
@@ -870,12 +870,12 @@ namespace ColumnTabs {
             resetHistory(view, d);
             return Replayed::Reset;
         }
-        Meter meter(progress_, false, progressDelayMs_, progressIntervalMs_);
+        Meter meter(_progress, false, _progressDelayMs, _progressIntervalMs);
         meter.pass(85);
         Exceptions taken;
-        stripAll(view, indicator_, record.recipe.get(), taken, &ranges, &meter);
+        stripAll(view, _indicator, record.recipe.get(), taken, &ranges, &meter);
         if (fingerprint(view) != record.unpadded) {
-            padAll(view, indicator_, record.recipe.get(), &taken, nullptr);
+            padAll(view, _indicator, record.recipe.get(), &taken, nullptr);
             resetHistory(view, d);
             return Replayed::Reset;
         }
@@ -891,11 +891,11 @@ namespace ColumnTabs {
     void Aligner::onModified(const Send& view, int modificationType, std::intptr_t position, std::intptr_t length,
         const char* text, std::intptr_t linesAdded)
     {
-        constexpr int handled = SC_MOD_BEFOREDELETE | SC_MOD_DELETETEXT | SC_MOD_INSERTTEXT;
-        if (busy_ || indicator_ < 0 || length <= 0 || !(modificationType & handled)) return;
+        constexpr int HANDLED = SC_MOD_BEFOREDELETE | SC_MOD_DELETETEXT | SC_MOD_INSERTTEXT;
+        if (_busy || _indicator < 0 || length <= 0 || !(modificationType & HANDLED)) return;
         Doc* d = find(view);
         if (!d || !d->recipe) return;
-        const auto ind = static_cast<std::uintptr_t>(indicator_);
+        const auto ind = static_cast<std::uintptr_t>(_indicator);
         // A document in both views reports each change twice: the padding follows it once, the stops in each view
         const Change change{ modificationType, position, length, view(SCI_GETLENGTH, 0, 0) };
         const bool repeated = change == d->lastChange;
@@ -1021,8 +1021,8 @@ namespace ColumnTabs {
     {
         Doc* d = find(view);
         if (!d || !d->recipe) return;
-        Busy busy(busy_);
-        Meter meter(progress_, true, progressDelayMs_, progressIntervalMs_);
+        Busy busy(_busy);
+        Meter meter(_progress, true, _progressDelayMs, _progressIntervalMs);
         meter.pass(25);
         auto fresh = std::make_shared<Recipe>(*d->recipe);
         measure(view, *fresh, &meter);
@@ -1035,12 +1035,12 @@ namespace ColumnTabs {
     {
         Doc* d = find(view);
         if (!d) return;
-        Busy busy(busy_);
+        Busy busy(_busy);
         if (!d->recipe) {
             clearStops(view);
             return;
         }
-        Meter meter(progress_, true, progressDelayMs_, progressIntervalMs_);
+        Meter meter(_progress, true, _progressDelayMs, _progressIntervalMs);
         meter.pass(100);
         d->recipe = applyStops(view, d->recipe, &meter);
     }
@@ -1065,7 +1065,7 @@ namespace ColumnTabs {
             copy(start, end);
             return out;
         }
-        const auto ind = static_cast<std::uintptr_t>(indicator_);
+        const auto ind = static_cast<std::uintptr_t>(_indicator);
         for (Pos p = start; p < end;) {
             Pos e = view(SCI_INDICATOREND, ind, p);
             if (e <= p) { copy(p, end); break; }
@@ -1079,13 +1079,13 @@ namespace ColumnTabs {
     bool Aligner::copiedWithoutPadding(const Send& view, std::string& text) const
     {
         const Doc* d = find(view);
-        if (!d || !d->recipe || !d->padded || indicator_ < 0) return false;
+        if (!d || !d->recipe || !d->padded || _indicator < 0) return false;
 
         // The selection as Scintilla copies it: the ranges in order, sorted in a rectangle, each followed by the line
         // end when there are several; with nothing selected the caret line and the line end
-        static constexpr std::string_view eols[] = { "\r\n", "\r", "\n" };
+        static constexpr std::string_view EOLS[] = { "\r\n", "\r", "\n" };
         const Pos mode = view(SCI_GETEOLMODE, 0, 0);
-        const std::string_view eol = eols[(mode >= 0 && mode <= 2) ? mode : 0];
+        const std::string_view eol = EOLS[(mode >= 0 && mode <= 2) ? mode : 0];
         std::vector<Range> ranges;
         const Pos count = view(SCI_GETSELECTIONS, 0, 0);
         for (Pos i = 0; i < count; ++i) {

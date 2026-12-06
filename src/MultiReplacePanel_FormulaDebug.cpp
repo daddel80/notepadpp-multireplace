@@ -28,29 +28,29 @@
 
 // The panel takes no input while the debug window is open, so the run's list, tab and engine
 // stay as they are. It gets the input back before the window goes, so Windows can activate it.
-static HWND blockedPanel = nullptr;
+static HWND g_blockedPanel = nullptr;
 
 static void blockPanel(HWND panel)
 {
-    if (!blockedPanel && panel && IsWindowEnabled(panel)) {
+    if (!g_blockedPanel && panel && IsWindowEnabled(panel)) {
         EnableWindow(panel, FALSE);
-        blockedPanel = panel;
+        g_blockedPanel = panel;
     }
 }
 
 static void releasePanel()
 {
-    if (blockedPanel && IsWindow(blockedPanel)) EnableWindow(blockedPanel, TRUE);
-    blockedPanel = nullptr;
+    if (g_blockedPanel && IsWindow(g_blockedPanel)) EnableWindow(g_blockedPanel, TRUE);
+    g_blockedPanel = nullptr;
 }
 
 int MultiReplace::runDebugWindow(const std::string& message) {
-    debugWindowResponse = -1;
+    _debugWindowResponse = -1;
 
     // Convert the message from UTF-8 to UTF-16 (dynamic size)
     std::wstring wMessage = Encoding::utf8ToWString(message);
     if (wMessage.empty() && !message.empty()) {
-        MessageBox(nppData._nppHandle, L"Error converting message", L"Error", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+        MessageBox(g_nppData._nppHandle, L"Error converting message", L"Error", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
         return -1;
     }
 
@@ -60,13 +60,13 @@ int MultiReplace::runDebugWindow(const std::string& message) {
         WNDCLASS wc = {};
 
         wc.lpfnWndProc = debugWindowProc;
-        wc.hInstance = hInstance;
+        wc.hInstance = _hInst;
         wc.lpszClassName = L"DebugWindowClass";
         wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
         wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
 
         if (!RegisterClass(&wc)) {
-            MessageBox(nppData._nppHandle, L"Error registering class", L"Error", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+            MessageBox(g_nppData._nppHandle, L"Error registering class", L"Error", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
             return -1;
         }
 
@@ -125,12 +125,12 @@ int MultiReplace::runDebugWindow(const std::string& message) {
     std::wstring windowTitle = LM.get(L"debug_title");
 
     // Check if window already exists - if so, just update content (PERSISTENT WINDOW)
-    if (IsWindow(hDebugWnd) && hDebugListView != nullptr) {
+    if (IsWindow(_hDebugWnd) && _hDebugListView != nullptr) {
         // Update window title
-        SetWindowTextW(hDebugWnd, windowTitle.c_str());
+        SetWindowTextW(_hDebugWnd, windowTitle.c_str());
 
         // Clear existing ListView items
-        ListView_DeleteAllItems(hDebugListView);
+        ListView_DeleteAllItems(_hDebugListView);
 
         // Repopulate ListView with new data
         std::wstringstream ss(finalMessage);
@@ -151,15 +151,15 @@ int MultiReplace::runDebugWindow(const std::string& message) {
             lvItem.iItem = itemIndex;
             lvItem.iSubItem = 0;
             lvItem.pszText = const_cast<LPWSTR>(variable.c_str());
-            ListView_InsertItem(hDebugListView, &lvItem);
-            ListView_SetItemText(hDebugListView, itemIndex, 1, const_cast<LPWSTR>(type.c_str()));
-            ListView_SetItemText(hDebugListView, itemIndex, 2, const_cast<LPWSTR>(value.c_str()));
+            ListView_InsertItem(_hDebugListView, &lvItem);
+            ListView_SetItemText(_hDebugListView, itemIndex, 1, const_cast<LPWSTR>(type.c_str()));
+            ListView_SetItemText(_hDebugListView, itemIndex, 2, const_cast<LPWSTR>(value.c_str()));
             ++itemIndex;
         }
 
         // Wait for user response (window stays open)
-        debugWindowResponse = -1;
-        return waitForDebugResponse(hDebugWnd);
+        _debugWindowResponse = -1;
+        return waitForDebugResponse(_hDebugWnd);
     }
 
     // Window doesn't exist - create it. Compute the default size
@@ -171,18 +171,18 @@ int MultiReplace::runDebugWindow(const std::string& message) {
     // plugin session only - not persisted to the INI) takes precedence.
     int width;
     int height;
-    if (debugWindowSizeSet) {
-        width = debugWindowSize.cx;
-        height = debugWindowSize.cy;
+    if (_debugWindowSizeSet) {
+        width = _debugWindowSize.cx;
+        height = _debugWindowSize.cy;
     }
     else {
         // Mirror the WM_GETMINMAXINFO computation: client = 4 buttons
         // + 2 inner gaps + 1 group gap + 2 side margins.
         int clientW = 4 * 120 + 2 * 10 + 25 + 2 * 10;   // = 545
         int clientH = 400;                              // generous default
-        if (dpiMgr) {
-            clientW = dpiMgr->scaleX(clientW);
-            clientH = dpiMgr->scaleY(clientH);
+        if (_dpiMgr) {
+            clientW = _dpiMgr->scaleX(clientW);
+            clientH = _dpiMgr->scaleY(clientH);
         }
         RECT r = { 0, 0, clientW, clientH };
         const DWORD style = WS_OVERLAPPEDWINDOW;
@@ -198,8 +198,8 @@ int MultiReplace::runDebugWindow(const std::string& message) {
             height = clientH + 50;
         }
     }
-    int x = debugWindowPositionSet ? debugWindowPosition.x : (GetSystemMetrics(SM_CXSCREEN) - width) / 2;
-    int y = debugWindowPositionSet ? debugWindowPosition.y : (GetSystemMetrics(SM_CYSCREEN) - height) / 2;
+    int x = _debugWindowPositionSet ? _debugWindowPosition.x : (GetSystemMetrics(SM_CXSCREEN) - width) / 2;
+    int y = _debugWindowPositionSet ? _debugWindowPosition.y : (GetSystemMetrics(SM_CYSCREEN) - height) / 2;
 
     HWND hwnd = CreateWindowEx(
         WS_EX_TOPMOST,
@@ -207,19 +207,19 @@ int MultiReplace::runDebugWindow(const std::string& message) {
         windowTitle.c_str(),
         WS_OVERLAPPEDWINDOW,
         x, y, width, height,
-        nppData._nppHandle, nullptr, hInstance, reinterpret_cast<LPVOID>(const_cast<wchar_t*>(finalMessage.c_str()))
+        g_nppData._nppHandle, nullptr, _hInst, reinterpret_cast<LPVOID>(const_cast<wchar_t*>(finalMessage.c_str()))
     );
 
     if (hwnd == nullptr) {
-        MessageBoxW(nppData._nppHandle, L"Error creating window", L"Error", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+        MessageBoxW(g_nppData._nppHandle, L"Error creating window", L"Error", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
         return -1;
     }
 
     // Activate Dark Mode
-    ::SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, static_cast<WPARAM>(NppDarkMode::dmfInit), reinterpret_cast<LPARAM>(hwnd));
+    ::SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, static_cast<WPARAM>(NppDarkMode::dmfInit), reinterpret_cast<LPARAM>(hwnd));
 
     // Save the handle of the debug window
-    hDebugWnd = hwnd;
+    _hDebugWnd = hwnd;
     blockPanel(_hSelf);
 
     ShowWindow(hwnd, SW_SHOW);
@@ -234,14 +234,14 @@ int MultiReplace::waitForDebugResponse(HWND hwnd) {
     MSG msg = {};
 
     // Message loop: wait until a response is set (not until the window closes)
-    while (IsWindow(hwnd) && debugWindowResponse == -1)
+    while (IsWindow(hwnd) && _debugWindowResponse == -1)
     {
         if (_isShuttingDown) {
             releasePanel();
             DestroyWindow(hwnd);
-            debugWindowResponse = 3;
-            hDebugWnd = nullptr;
-            hDebugListView = nullptr;
+            _debugWindowResponse = 3;
+            _hDebugWnd = nullptr;
+            _hDebugListView = nullptr;
             continue;
         }
 
@@ -290,10 +290,10 @@ int MultiReplace::waitForDebugResponse(HWND hwnd) {
                     case 'X': SendMessage(hView, SCI_CUT, 0, 0); break;
                     case 'U': SendMessage(hView,
                         shiftPressed ? SCI_UPPERCASE : SCI_LOWERCASE, 0, 0); break;
-                    case 'S': SendMessage(nppData._nppHandle,
+                    case 'S': SendMessage(g_nppData._nppHandle,
                         shiftPressed ? NPPM_SAVEALLFILES : NPPM_SAVECURRENTFILE, 0, 0); break;
-                    case 'G': SendMessage(nppData._nppHandle, NPPM_MENUCOMMAND, 0, IDM_SEARCH_GOTOLINE); break;
-                    case 'F': SendMessage(nppData._nppHandle, NPPM_MENUCOMMAND, 0, IDM_SEARCH_FIND); break;
+                    case 'G': SendMessage(g_nppData._nppHandle, NPPM_MENUCOMMAND, 0, IDM_SEARCH_GOTOLINE); break;
+                    case 'F': SendMessage(g_nppData._nppHandle, NPPM_MENUCOMMAND, 0, IDM_SEARCH_FIND); break;
                     default: handled = false; break;
                     }
 
@@ -311,18 +311,18 @@ int MultiReplace::waitForDebugResponse(HWND hwnd) {
     }
 
     // If Stop was pressed or window closed (not Next), cleanup
-    if (debugWindowResponse != 2) {
-        hDebugWnd = nullptr;
-        hDebugListView = nullptr;
+    if (_debugWindowResponse != 2) {
+        _hDebugWnd = nullptr;
+        _hDebugListView = nullptr;
     }
 
-    if (debugWindowResponse == 2)
+    if (_debugWindowResponse == 2)
     {
         MSG m;
         while (PeekMessage(&m, nullptr, WM_MOUSEFIRST, WM_MOUSELAST, PM_REMOVE)) {}
     }
 
-    return debugWindowResponse;
+    return _debugWindowResponse;
 }
 
 LRESULT CALLBACK MultiReplace::debugWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
@@ -338,7 +338,7 @@ LRESULT CALLBACK MultiReplace::debugWindowProc(HWND hwnd, UINT msg, WPARAM wPara
             WS_CHILD | WS_VISIBLE | WS_BORDER | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
             10, 10, 360, 140,
             hwnd, reinterpret_cast<HMENU>(1), nullptr, nullptr);
-        hDebugListView = hListView;  // Save handle for content updates
+        _hDebugListView = hListView;  // Save handle for content updates
 
         // Initialize columns
         LVCOLUMN lvCol = {};
@@ -372,10 +372,10 @@ LRESULT CALLBACK MultiReplace::debugWindowProc(HWND hwnd, UINT msg, WPARAM wPara
         // 96-DPI sizes, leaving wasted space to the right of Stop on
         // high-DPI displays.
         auto sxv = [](int v) {
-            return (instance && instance->dpiMgr) ? instance->sx(v) : v;
+            return (_instance && _instance->_dpiMgr) ? _instance->sx(v) : v;
             };
         auto syv = [](int v) {
-            return (instance && instance->dpiMgr) ? instance->sy(v) : v;
+            return (_instance && _instance->_dpiMgr) ? _instance->sy(v) : v;
             };
 
         const int btnWidth = sxv(120);
@@ -414,8 +414,8 @@ LRESULT CALLBACK MultiReplace::debugWindowProc(HWND hwnd, UINT msg, WPARAM wPara
             hwnd, reinterpret_cast<HMENU>(3), nullptr, nullptr);
 
         // Without a font of their own the buttons fall back to the bold system font
-        if (instance) {
-            const HFONT hFont = instance->font(FontRole::Standard);
+        if (_instance) {
+            const HFONT hFont = _instance->font(FontRole::Standard);
             for (HWND hButton : { hNextButton, hCopyButton, hRunToEndButton, hStopButton }) {
                 SendMessage(hButton, WM_SETFONT, reinterpret_cast<WPARAM>(hFont), FALSE);
             }
@@ -464,10 +464,10 @@ LRESULT CALLBACK MultiReplace::debugWindowProc(HWND hwnd, UINT msg, WPARAM wPara
         // through sx()/sy() before use so the cluster stays consistent
         // with the rest of the plugin's DPI handling.
         auto sxv = [](int v) {
-            return (instance && instance->dpiMgr) ? instance->sx(v) : v;
+            return (_instance && _instance->_dpiMgr) ? _instance->sx(v) : v;
             };
         auto syv = [](int v) {
-            return (instance && instance->dpiMgr) ? instance->sy(v) : v;
+            return (_instance && _instance->_dpiMgr) ? _instance->sy(v) : v;
             };
 
         const int btnWidth = sxv(120);
@@ -545,9 +545,9 @@ LRESULT CALLBACK MultiReplace::debugWindowProc(HWND hwnd, UINT msg, WPARAM wPara
             int minClientW = 4 * btnWidth + 2 * btnGap + groupGap + 2 * margin;
             int minClientH = 160;
 
-            if (instance && instance->dpiMgr) {
-                minClientW = instance->dpiMgr->scaleX(minClientW);
-                minClientH = instance->dpiMgr->scaleY(minClientH);
+            if (_instance && _instance->_dpiMgr) {
+                minClientW = _instance->_dpiMgr->scaleX(minClientW);
+                minClientH = _instance->_dpiMgr->scaleY(minClientH);
             }
 
             // Translate the client-area minimum into a window-area
@@ -570,8 +570,8 @@ LRESULT CALLBACK MultiReplace::debugWindowProc(HWND hwnd, UINT msg, WPARAM wPara
     }
 
     case WM_DPICHANGED: {
-        if (instance && instance->dpiMgr) {
-            instance->dpiMgr->updateDPI(hwnd);
+        if (_instance && _instance->_dpiMgr) {
+            _instance->_dpiMgr->updateDpi(hwnd);
         }
         RECT* pRect = reinterpret_cast<RECT*>(lParam);
         if (pRect) {
@@ -584,26 +584,26 @@ LRESULT CALLBACK MultiReplace::debugWindowProc(HWND hwnd, UINT msg, WPARAM wPara
 
     case WM_COMMAND:
         if (LOWORD(wParam) == 2) {  // Next button
-            debugWindowResponse = 2;
+            _debugWindowResponse = 2;
             // Don't destroy window - just set response and let message loop exit
         }
         else if (LOWORD(wParam) == 3) {  // Stop/Close button
-            debugWindowResponse = 3;
+            _debugWindowResponse = 3;
 
             // Save the window position and size before closing
             RECT rect;
             if (GetWindowRect(hwnd, &rect)) {
-                debugWindowPosition.x = rect.left;
-                debugWindowPosition.y = rect.top;
-                debugWindowPositionSet = true;
-                debugWindowSize.cx = rect.right - rect.left;
-                debugWindowSize.cy = rect.bottom - rect.top;
-                debugWindowSizeSet = true;
+                _debugWindowPosition.x = rect.left;
+                _debugWindowPosition.y = rect.top;
+                _debugWindowPositionSet = true;
+                _debugWindowSize.cx = rect.right - rect.left;
+                _debugWindowSize.cy = rect.bottom - rect.top;
+                _debugWindowSizeSet = true;
             }
 
             releasePanel();
             DestroyWindow(hwnd);
-            hDebugListView = nullptr;
+            _hDebugListView = nullptr;
         }
         else if (LOWORD(wParam) == 4) {  // Copy button was pressed
             copyListViewToClipboard(hListView);
@@ -611,43 +611,43 @@ LRESULT CALLBACK MultiReplace::debugWindowProc(HWND hwnd, UINT msg, WPARAM wPara
         else if (LOWORD(wParam) == 5) {  // Run to End: silence dialog for the rest of this run
             // The engines read the flag through isDebugRunSilenced(), also over
             // DEBUG=true in a script; the next run clears it, the toggle stays.
-            if (instance) {
-                instance->_debugSkipForRun = true;
+            if (_instance) {
+                _instance->_debugSkipForRun = true;
             }
-            debugWindowResponse = 2;  // continue (same semantics as Next)
+            _debugWindowResponse = 2;  // continue (same semantics as Next)
 
             RECT rect;
             if (GetWindowRect(hwnd, &rect)) {
-                debugWindowPosition.x = rect.left;
-                debugWindowPosition.y = rect.top;
-                debugWindowPositionSet = true;
-                debugWindowSize.cx = rect.right - rect.left;
-                debugWindowSize.cy = rect.bottom - rect.top;
-                debugWindowSizeSet = true;
+                _debugWindowPosition.x = rect.left;
+                _debugWindowPosition.y = rect.top;
+                _debugWindowPositionSet = true;
+                _debugWindowSize.cx = rect.right - rect.left;
+                _debugWindowSize.cy = rect.bottom - rect.top;
+                _debugWindowSizeSet = true;
             }
 
             releasePanel();
             DestroyWindow(hwnd);
-            hDebugListView = nullptr;
+            _hDebugListView = nullptr;
         }
         break;
 
     case WM_CLOSE:
-        // Only set debugWindowResponse to -1 if not already set by a button
-        if (debugWindowResponse == -1) {
+        // Only set _debugWindowResponse to -1 if not already set by a button
+        if (_debugWindowResponse == -1) {
             // Closed by X, Alt+F4, or closeDebugWindow()
-            debugWindowResponse = -1;
+            _debugWindowResponse = -1;
         }
 
         // Save the window position and size before closing
         RECT rect;
         if (GetWindowRect(hwnd, &rect)) {
-            debugWindowPosition.x = rect.left;
-            debugWindowPosition.y = rect.top;
-            debugWindowPositionSet = true;
-            debugWindowSize.cx = rect.right - rect.left;
-            debugWindowSize.cy = rect.bottom - rect.top;
-            debugWindowSizeSet = true;
+            _debugWindowPosition.x = rect.left;
+            _debugWindowPosition.y = rect.top;
+            _debugWindowPositionSet = true;
+            _debugWindowSize.cx = rect.right - rect.left;
+            _debugWindowSize.cy = rect.bottom - rect.top;
+            _debugWindowSizeSet = true;
         }
 
         releasePanel();
@@ -725,44 +725,44 @@ void MultiReplace::copyListViewToClipboard(HWND hListView) {
 void MultiReplace::closeDebugWindow()
 {
     // Triggers the WM_CLOSE message for the debug window, handled in debugWindowProc
-    if (!IsWindow(hDebugWnd)) {
+    if (!IsWindow(_hDebugWnd)) {
         return;
     }
 
     // Save the window position and size before closing
     RECT rc;
-    if (GetWindowRect(hDebugWnd, &rc)) {
-        debugWindowPosition = { rc.left, rc.top };
-        debugWindowSize = { rc.right - rc.left, rc.bottom - rc.top };
-        debugWindowPositionSet = debugWindowSizeSet = true;
+    if (GetWindowRect(_hDebugWnd, &rc)) {
+        _debugWindowPosition = { rc.left, rc.top };
+        _debugWindowSize = { rc.right - rc.left, rc.bottom - rc.top };
+        _debugWindowPositionSet = _debugWindowSizeSet = true;
     }
 
-    SendMessage(hDebugWnd, WM_CLOSE, 0, 0);  // synchronous -> window really gone
+    SendMessage(_hDebugWnd, WM_CLOSE, 0, 0);  // synchronous -> window really gone
 }
 
 void MultiReplace::setDebugComplete()
 {
-    if (!IsWindow(hDebugWnd)) {
+    if (!IsWindow(_hDebugWnd)) {
         return;
     }
 
     // Update window title to show completion
-    SetWindowTextW(hDebugWnd, LM.getW(L"debug_title_complete"));
+    SetWindowTextW(_hDebugWnd, LM.getW(L"debug_title_complete"));
 
     // Change Stop button to Close
-    HWND hStopButton = GetDlgItem(hDebugWnd, 3);
+    HWND hStopButton = GetDlgItem(_hDebugWnd, 3);
     if (hStopButton) {
         SetWindowTextW(hStopButton, LM.getW(L"debug_btn_close"));
     }
 
     // Disable Next button
-    HWND hNextButton = GetDlgItem(hDebugWnd, 2);
+    HWND hNextButton = GetDlgItem(_hDebugWnd, 2);
     if (hNextButton) {
         EnableWindow(hNextButton, FALSE);
     }
 
     // Disable Run-to-End - the run is already over, nothing to skip to.
-    HWND hRunToEnd = GetDlgItem(hDebugWnd, 5);
+    HWND hRunToEnd = GetDlgItem(_hDebugWnd, 5);
     if (hRunToEnd) {
         EnableWindow(hRunToEnd, FALSE);
     }
@@ -777,7 +777,7 @@ void MultiReplace::setDebugComplete()
 
 void MultiReplace::waitForDebugWindowClose(bool autoClose)
 {
-    if (!IsWindow(hDebugWnd)) {
+    if (!IsWindow(_hDebugWnd)) {
         return;
     }
 
@@ -791,7 +791,7 @@ void MultiReplace::waitForDebugWindowClose(bool autoClose)
 
     // Wait for user to close the window
     MSG msg = {};
-    while (IsWindow(hDebugWnd))
+    while (IsWindow(_hDebugWnd))
     {
         if (::PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE)) {
             if (msg.message == WM_QUIT) { ::PostQuitMessage(static_cast<int>(msg.wParam)); break; }
@@ -802,6 +802,6 @@ void MultiReplace::waitForDebugWindowClose(bool autoClose)
             WaitMessage();
         }
     }
-    hDebugWnd = nullptr;
-    hDebugListView = nullptr;
+    _hDebugWnd = nullptr;
+    _hDebugListView = nullptr;
 }

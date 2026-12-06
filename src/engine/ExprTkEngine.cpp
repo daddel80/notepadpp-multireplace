@@ -426,7 +426,7 @@ namespace MultiReplaceEngine {
         // their v fallback (0 for numprev arity-0, NaN otherwise).
         _history.clear();
         _historyShelf.clear();
-        _activeHistRule = kNoRule;
+        _activeHistRule = NO_RULE;
         _currentBlockIndex = 0;
         // _currentBlockOutputs and _captureSlotsForHistory keep their
         // capacity; their content is overwritten on the next match.
@@ -1101,7 +1101,7 @@ namespace MultiReplaceEngine {
     double ExprTkEngine::NumFunction::operator()(const std::size_t& /*psi*/,
         parameter_list_t parameters)
     {
-        constexpr double nanResult = std::numeric_limits<double>::quiet_NaN();
+        constexpr double NAN_RESULT = std::numeric_limits<double>::quiet_NaN();
 
         const std::size_t arity = parameters.size();
         if (arity < 1 || arity > 3 || !_owner) {
@@ -1119,10 +1119,10 @@ namespace MultiReplaceEngine {
         // num(0) is the full match.
         // -----------------------------------------------------------------
         if (arity == 1) {
-            if (!indexOk) return nanResult;
+            if (!indexOk) return NAN_RESULT;
             const auto& caps = _owner->_captures;
             const std::size_t u = static_cast<std::size_t>(idx);
-            if (u >= caps.size()) return nanResult;
+            if (u >= caps.size()) return NAN_RESULT;
             return caps[u];
         }
 
@@ -1134,7 +1134,7 @@ namespace MultiReplaceEngine {
         //   - the lookback fails (past history, dynamic n out of range),
         //   - or, for arity-3 only, the looked-up value is not finite.
         // -----------------------------------------------------------------
-        double fallback = nanResult;
+        double fallback = NAN_RESULT;
         if (arity == 3) {
             fallback = readScalar(parameters[2]);
         }
@@ -1252,10 +1252,10 @@ namespace MultiReplaceEngine {
     double ExprTkEngine::TodateFunction::operator()(
         parameter_list_t parameters)
     {
-        constexpr double nanResult = std::numeric_limits<double>::quiet_NaN();
+        constexpr double NAN_RESULT = std::numeric_limits<double>::quiet_NaN();
 
         if (parameters.size() != 2) {
-            return nanResult;
+            return NAN_RESULT;
         }
 
         // Both args must be strings. The .type tag on a generic_t is
@@ -1265,7 +1265,7 @@ namespace MultiReplaceEngine {
         const auto t0 = parameters[0].type;
         const auto t1 = parameters[1].type;
         if (t0 != generic_t::e_string || t1 != generic_t::e_string) {
-            return nanResult;
+            return NAN_RESULT;
         }
 
         const string_t sv0(parameters[0]);
@@ -1286,9 +1286,9 @@ namespace MultiReplaceEngine {
         std::tm tm{};
         tm.tm_mday = 1;
         tm.tm_isdst = -1;  // let mktime figure out DST for local time
-        const bool ok = MultiReplace::parseDateTime(input, fmt, tm);
+        const bool ok = MultiReplaceEngine::parseDateTime(input, fmt, tm);
         if (!ok) {
-            return nanResult;
+            return NAN_RESULT;
         }
 
         // Convert tm to time_t. Local time uses mktime (which honors the
@@ -1297,13 +1297,13 @@ namespace MultiReplaceEngine {
         std::time_t t;
         if (utc) {
             // Manual day count from 1970-01-01 plus h/m/s.
-            static const int days_per_month[] =
+            static const int daysPerMonth[] =
             { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
             const long long year = tm.tm_year + 1900;
             const long long month = tm.tm_mon;       // 0..11
             const long long day = tm.tm_mday - 1;  // 0-indexed
 
-            if (year < 1970) return nanResult;
+            if (year < 1970) return NAN_RESULT;
 
             long long days = 0;
             for (long long y = 1970; y < year; ++y) {
@@ -1311,7 +1311,7 @@ namespace MultiReplaceEngine {
                 days += leap ? 366 : 365;
             }
             for (long long m = 0; m < month; ++m) {
-                int dm = days_per_month[m];
+                int dm = daysPerMonth[m];
                 if (m == 1) {
                     const bool leap = (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
                     if (leap) dm = 29;
@@ -1329,7 +1329,7 @@ namespace MultiReplaceEngine {
         else {
             t = std::mktime(&tm);
             if (t == static_cast<std::time_t>(-1)) {
-                return nanResult;
+                return NAN_RESULT;
             }
         }
 
@@ -1445,15 +1445,15 @@ namespace MultiReplaceEngine {
     double ExprTkEngine::Base2NumFunction::operator()(
         parameter_list_t parameters)
     {
-        constexpr double nanResult = std::numeric_limits<double>::quiet_NaN();
+        constexpr double NAN_RESULT = std::numeric_limits<double>::quiet_NaN();
 
         if (parameters.size() != 1) {
-            return nanResult;
+            return NAN_RESULT;
         }
         const string_t sv(parameters[0]);
         const std::string raw = trimUnicode(exprtk::to_str(sv));
         if (raw.empty()) {
-            return nanResult;
+            return NAN_RESULT;
         }
 
         std::size_t i = 0;
@@ -1464,7 +1464,7 @@ namespace MultiReplaceEngine {
         }
         i += skipBasePrefix(raw.substr(i), _base);
         if (i >= raw.size()) {
-            return nanResult;   // sign or prefix with no digits
+            return NAN_RESULT;   // sign or prefix with no digits
         }
 
         // Accumulate as unsigned to avoid intermediate-signed overflow.
@@ -1472,19 +1472,19 @@ namespace MultiReplaceEngine {
         // through double doesn't silently lose precision; over the cap
         // we return NaN rather than a corrupted value.
         unsigned long long acc = 0;
-        const unsigned long long kSafeMax = (1ULL << 53);
+        const unsigned long long SAFE_MAX = (1ULL << 53);
 
         for (; i < raw.size(); ++i) {
             int digit = 0;
             if (!digitForBase(raw[i], _base, digit)) {
-                return nanResult;
+                return NAN_RESULT;
             }
-            if (acc > kSafeMax / static_cast<unsigned>(_base)) {
-                return nanResult;
+            if (acc > SAFE_MAX / static_cast<unsigned>(_base)) {
+                return NAN_RESULT;
             }
             acc = acc * static_cast<unsigned>(_base) + static_cast<unsigned>(digit);
-            if (acc > kSafeMax) {
-                return nanResult;
+            if (acc > SAFE_MAX) {
+                return NAN_RESULT;
             }
         }
 
@@ -1563,12 +1563,12 @@ namespace MultiReplaceEngine {
     double ExprTkEngine::Rom2NumFunction::operator()(
         parameter_list_t parameters)
     {
-        constexpr double nanResult = std::numeric_limits<double>::quiet_NaN();
+        constexpr double NAN_RESULT = std::numeric_limits<double>::quiet_NaN();
 
-        if (parameters.size() != 1) return nanResult;
+        if (parameters.size() != 1) return NAN_RESULT;
         const string_t sv(parameters[0]);
         const std::string raw = trimUnicode(exprtk::to_str(sv));
-        if (raw.empty()) return nanResult;
+        if (raw.empty()) return NAN_RESULT;
 
         // Left-to-right scan: when a glyph's value is smaller than the
         // next one, it counts as negative (IV = -1 + 5 = 4). Lenient
@@ -1577,7 +1577,7 @@ namespace MultiReplaceEngine {
         const std::size_t n = raw.size();
         for (std::size_t i = 0; i < n; ++i) {
             const int curr = romanGlyphValue(raw[i]);
-            if (curr < 0) return nanResult;
+            if (curr < 0) return NAN_RESULT;
             const int next = (i + 1 < n) ? romanGlyphValue(raw[i + 1]) : -1;
             if (next > curr) {
                 total += (next - curr);
@@ -1738,8 +1738,8 @@ namespace MultiReplaceEngine {
         if (nVal < 1 || s.empty()) return 0.0;
 
         // Ceiling guard against overflow / runaway allocation.
-        constexpr std::size_t kMaxOut = 64u * 1024u * 1024u;
-        if (static_cast<std::size_t>(nVal) > kMaxOut / s.size()) return 0.0;
+        constexpr std::size_t MAX_OUT = 64u * 1024u * 1024u;
+        if (static_cast<std::size_t>(nVal) > MAX_OUT / s.size()) return 0.0;
 
         result.reserve(s.size() * static_cast<std::size_t>(nVal));
         for (long long k = 0; k < nVal; ++k) result.append(s);
@@ -1759,11 +1759,11 @@ namespace MultiReplaceEngine {
     double ExprTkEngine::Chr2NumFunction::operator()(
         parameter_list_t parameters)
     {
-        constexpr double nan = std::numeric_limits<double>::quiet_NaN();
-        if (parameters.size() != 1) return nan;
+        constexpr double QUIET_NAN = std::numeric_limits<double>::quiet_NaN();
+        if (parameters.size() != 1) return QUIET_NAN;
         const string_t sv(parameters[0]);
         unsigned int cp = 0;
-        if (!cpDecodeFirst(exprtk::to_str(sv), cp)) return nan;
+        if (!cpDecodeFirst(exprtk::to_str(sv), cp)) return QUIET_NAN;
         return static_cast<double>(cp);
     }
 
@@ -1820,7 +1820,7 @@ namespace MultiReplaceEngine {
     namespace {
 
         // Loop iterations allowed per evaluation (one match), all loops together.
-        constexpr std::uint64_t kMaxLoopIterations = 10000000;
+        constexpr std::uint64_t MAX_LOOP_ITERATIONS = 10000000;
 
         // Lowest address of the calling thread's stack (it grows down), 0 if unknown.
         std::uintptr_t stackLimit()
@@ -1845,7 +1845,7 @@ namespace MultiReplaceEngine {
     ExprTkEngine::RuntimeGuard::RuntimeGuard()
     {
         loop_set = loop_runtime_check::e_all_loops;
-        max_loop_iterations = kMaxLoopIterations;
+        max_loop_iterations = MAX_LOOP_ITERATIONS;
     }
 
     void ExprTkEngine::RuntimeGuard::attach(parser_t& parser)
@@ -1868,22 +1868,22 @@ namespace MultiReplaceEngine {
     bool ExprTkEngine::RuntimeGuard::stackLow() const
     {
         // Room for the unwinding and for what runs between two checks
-        constexpr std::uintptr_t kReserve = 128 * 1024;
+        constexpr std::uintptr_t RESERVE = 128 * 1024;
         static thread_local const std::uintptr_t limit = stackLimit();
         volatile char probe = 0;  // a real stack slot marks the current depth
-        return limit != 0 && reinterpret_cast<std::uintptr_t>(&probe) < limit + kReserve;
+        return limit != 0 && reinterpret_cast<std::uintptr_t>(&probe) < limit + RESERVE;
     }
 
     bool ExprTkEngine::RuntimeGuard::check()
     {
         // Every loop iteration lands here; after a trip all loops end at once
-        return !tripped() && ++_iterations <= kMaxLoopIterations;
+        return !tripped() && ++_iterations <= MAX_LOOP_ITERATIONS;
     }
 
     void ExprTkEngine::RuntimeGuard::handle_runtime_violation(
         const loop_runtime_check::violation_context&)
     {
-        trip("Loops stopped after " + std::to_string(kMaxLoopIterations) + " iterations");
+        trip("Loops stopped after " + std::to_string(MAX_LOOP_ITERATIONS) + " iterations");
     }
 
     bool ExprTkEngine::RuntimeGuard::handle_runtime_violation(
@@ -2410,7 +2410,7 @@ namespace MultiReplaceEngine {
     double ExprTkEngine::NumOutFunction::operator()(const std::size_t& /*psi*/,
         parameter_list_t parameters)
     {
-        constexpr double nanResult = std::numeric_limits<double>::quiet_NaN();
+        constexpr double NAN_RESULT = std::numeric_limits<double>::quiet_NaN();
 
         const std::size_t arity = parameters.size();
         if (!_owner || arity < 1 || arity > 3) return 0.0;
@@ -2424,13 +2424,13 @@ namespace MultiReplaceEngine {
         if (arity >= 2) {
             const double pD = readScalar(parameters[1]);
             if (!toSigned(pD, pLookback) || pLookback < 0) {
-                return arity == 3 ? readScalar(parameters[2]) : nanResult;
+                return arity == 3 ? readScalar(parameters[2]) : NAN_RESULT;
             }
         }
 
         const double fallback = arity == 3
             ? readScalar(parameters[2])
-            : nanResult;
+            : NAN_RESULT;
 
         if (!indexOk) return fallback;
 
@@ -2511,7 +2511,7 @@ namespace MultiReplaceEngine {
     double ExprTkEngine::NumPrevFunction::operator()(const std::size_t& /*psi*/,
         parameter_list_t parameters)
     {
-        constexpr double nanResult = std::numeric_limits<double>::quiet_NaN();
+        constexpr double NAN_RESULT = std::numeric_limits<double>::quiet_NaN();
 
         const std::size_t arity = parameters.size();
         if (!_owner || arity > 2) return 0.0;
@@ -2535,7 +2535,7 @@ namespace MultiReplaceEngine {
 
         const double fallback = arity == 2
             ? readScalar(parameters[1])
-            : nanResult;
+            : NAN_RESULT;
 
         if (!pOk) return fallback;
 

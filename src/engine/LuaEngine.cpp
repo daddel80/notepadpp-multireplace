@@ -44,19 +44,19 @@ namespace MultiReplaceEngine {
     namespace {
 
         // One evaluation (one match or init row) may run this long.
-        constexpr int kMaxRunSeconds = 10;
-        constexpr const char* kStopFormat = "Formula stopped after %d seconds";
+        constexpr int MAX_RUN_SECONDS = 10;
+        constexpr const char* STOP_FORMAT = "Formula stopped after %d seconds";
 
         // Lua instructions between two deadline checks.
-        constexpr int kHookInterval = 10000;
+        constexpr int HOOK_INTERVAL = 10000;
 
         // Memory one evaluation may add; outside the formula nothing is refused.
-        constexpr size_t kMaxMemory = static_cast<size_t>(1024) * 1024 * 1024;
-        constexpr size_t kNoCeiling = static_cast<size_t>(-1);
+        constexpr size_t MAX_MEMORY = static_cast<size_t>(1024) * 1024 * 1024;
+        constexpr size_t NO_CEILING = static_cast<size_t>(-1);
 
         // Lowercase twins of the variables set for each match, and Lua's own
         // _VERSION: the debug list shows each value once
-        constexpr const char* kHiddenInDebug[] = {
+        constexpr const char* HIDDEN_IN_DEBUG[] = {
             "cnt", "lcnt", "line", "lpos", "apos", "col",
             "fpath", "fname", "match", "_VERSION" };
 
@@ -104,7 +104,7 @@ namespace MultiReplaceEngine {
         shutdown();
 
         _memoryUsed = 0;
-        _memoryCeiling = kNoCeiling;
+        _memoryCeiling = NO_CEILING;
         _luaState = lua_newstate(&LuaEngine::limitedAlloc, this);
         if (!_luaState) {
             return false;
@@ -117,7 +117,7 @@ namespace MultiReplaceEngine {
         }
 
         // Load and execute the bundled helper script (set, cond, lkp, ...).
-        if (luaL_loadstring(_luaState, luaSourceCode) != LUA_OK) {
+        if (luaL_loadstring(_luaState, LUA_SOURCE_CODE) != LUA_OK) {
             const char* errMsg = lua_tostring(_luaState, -1);
             if (_host) {
                 _host->showErrorMessage(
@@ -152,7 +152,7 @@ namespace MultiReplaceEngine {
         // The count hook finds the engine through the state's extra space;
         // coroutines get a copy of it and inherit the hook.
         *static_cast<LuaEngine**>(lua_getextraspace(_luaState)) = this;
-        lua_sethook(_luaState, &LuaEngine::runawayHook, LUA_MASKCOUNT, kHookInterval);
+        lua_sethook(_luaState, &LuaEngine::runawayHook, LUA_MASKCOUNT, HOOK_INTERVAL);
 
         // A fresh state has no CAP globals to clear
         _lastCapCount = 0;
@@ -333,15 +333,15 @@ namespace MultiReplaceEngine {
 
         // Limits of this evaluation; a stop the script catches ends the run anyway.
         _timedOut = false;
-        _deadline = std::chrono::steady_clock::now() + std::chrono::seconds(kMaxRunSeconds);
-        _memoryCeiling = (_memoryUsed > kNoCeiling - kMaxMemory) ? kNoCeiling : _memoryUsed + kMaxMemory;
-        lua_sethook(_luaState, &LuaEngine::runawayHook, LUA_MASKCOUNT, kHookInterval);
+        _deadline = std::chrono::steady_clock::now() + std::chrono::seconds(MAX_RUN_SECONDS);
+        _memoryCeiling = (_memoryUsed > NO_CEILING - MAX_MEMORY) ? NO_CEILING : _memoryUsed + MAX_MEMORY;
+        lua_sethook(_luaState, &LuaEngine::runawayHook, LUA_MASKCOUNT, HOOK_INTERVAL);
         lua_rawgeti(_luaState, LUA_REGISTRYINDEX, ref);
         const int status = lua_pcall(_luaState, 0, LUA_MULTRET, 0);
-        _memoryCeiling = kNoCeiling;
+        _memoryCeiling = NO_CEILING;
         if (_timedOut) {
             char stopMessage[64];
-            std::snprintf(stopMessage, sizeof(stopMessage), kStopFormat, kMaxRunSeconds);
+            std::snprintf(stopMessage, sizeof(stopMessage), STOP_FORMAT, MAX_RUN_SECONDS);
             return fail(IFormulaEngineHost::ErrorCategory::ExecutionError, stopMessage);
         }
         if (status != LUA_OK) {
@@ -463,7 +463,7 @@ namespace MultiReplaceEngine {
 
         // The CAPs above and the lowercase twins are not listed again
         auto hidden = [this](const std::string& name) {
-            for (const char* alias : kHiddenInDebug) {
+            for (const char* alias : HIDDEN_IN_DEBUG) {
                 if (name == alias) return true;
             }
             for (const auto& capName : _currentCapNames) {
@@ -529,7 +529,7 @@ namespace MultiReplaceEngine {
             self->_timedOut = true;
             lua_sethook(L, &LuaEngine::runawayHook, LUA_MASKCOUNT, 1);
             lua_sethook(self->_luaState, &LuaEngine::runawayHook, LUA_MASKCOUNT, 1);
-            luaL_error(L, kStopFormat, kMaxRunSeconds);
+            luaL_error(L, STOP_FORMAT, MAX_RUN_SECONDS);
         }
     }
 

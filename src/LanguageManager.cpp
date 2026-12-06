@@ -79,10 +79,10 @@ bool LanguageManager::loadFromIni(const std::wstring& iniFile,
 {
     // 1) Defaults (English) -> _table
     _table.clear();
-    _table.reserve(kEnglishPairsCount);
-    for (size_t i = 0; i < kEnglishPairsCount; ++i) {
-        _table.emplace(std::wstring(kEnglishPairs[i].k),
-            std::wstring(kEnglishPairs[i].v));
+    _table.reserve(ENGLISH_PAIRS_COUNT);
+    for (size_t i = 0; i < ENGLISH_PAIRS_COUNT; ++i) {
+        _table.emplace(std::wstring(ENGLISH_PAIRS[i].k),
+            std::wstring(ENGLISH_PAIRS[i].v));
     }
     if (!_cache.load(iniFile))
         return false;
@@ -157,7 +157,7 @@ std::wstring LanguageManager::get(const std::wstring& id,
     return result;
 }
 
-LPCWSTR LanguageManager::getLPCW(const std::wstring& id,
+LPCWSTR LanguageManager::getLpcw(const std::wstring& id,
     const std::vector<std::wstring>& repl) const
 {
     auto& cache = lpcwCache();
@@ -173,9 +173,9 @@ LPCWSTR LanguageManager::getLPCW(const std::wstring& id,
 LPWSTR LanguageManager::getW(const std::wstring& id,
     const std::vector<std::wstring>& repl) const
 {
-    // Use the same cached storage as getLPCW for stability
+    // Use the same cached storage as getLpcw for stability
     // The const_cast is safe because Win32 APIs don't modify these strings
-    return const_cast<LPWSTR>(getLPCW(id, repl));
+    return const_cast<LPWSTR>(getLpcw(id, repl));
 }
 
 // --- nativeLang.xml detection --------------------------------------------

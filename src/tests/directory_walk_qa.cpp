@@ -256,28 +256,28 @@ static std::vector<std::wstring> splitFilterPatterns(const std::wstring& filter)
 
 // VERBATIM: HiddenSciGuard::parseFilter and its pattern lists
 struct Filter {
-    std::vector<std::wstring> include_patterns, exclude_patterns, exclude_folders, exclude_folders_recursive;
+    std::vector<std::wstring> _includePatterns, _excludePatterns, _excludeFolders, _excludeFoldersRecursive;
 
     void parseFilter(const std::wstring& filterString) {
-        include_patterns.clear(); exclude_patterns.clear();
-        exclude_folders.clear(); exclude_folders_recursive.clear();
+        _includePatterns.clear(); _excludePatterns.clear();
+        _excludeFolders.clear(); _excludeFoldersRecursive.clear();
         for (const std::wstring& tok : splitFilterPatterns(filterString)) {
             if (tok.rfind(L"!+", 0) == 0) {
-                exclude_folders_recursive.push_back(tok.substr(2));
+                _excludeFoldersRecursive.push_back(tok.substr(2));
             }
             else if (tok.rfind(L"!", 0) == 0) {
                 if (tok.size() > 1 && tok[1] == L'\\')
-                    exclude_folders.push_back(tok.substr(2));
+                    _excludeFolders.push_back(tok.substr(2));
                 else
-                    exclude_patterns.push_back(tok.substr(1));
+                    _excludePatterns.push_back(tok.substr(1));
             }
             else {
-                include_patterns.push_back(tok);
+                _includePatterns.push_back(tok);
             }
         }
-        if (include_patterns.empty() &&
-            (!exclude_patterns.empty() || !exclude_folders.empty() || !exclude_folders_recursive.empty()))
-            include_patterns.push_back(L"*.*");
+        if (_includePatterns.empty() &&
+            (!_excludePatterns.empty() || !_excludeFolders.empty() || !_excludeFoldersRecursive.empty()))
+            _includePatterns.push_back(L"*.*");
     }
 
     // VERBATIM (before): HiddenSciGuard::matchPath, per file found
@@ -287,13 +287,13 @@ struct Filter {
         const fs::path parentPath = path.parent_path();
         if (!parentPath.empty()) {
             const std::wstring parentName = parentPath.filename().wstring();
-            for (const auto& pat : exclude_folders)
+            for (const auto& pat : _excludeFolders)
                 if (PathMatchSpecW(parentName.c_str(), pat.c_str()))
                     return false;
         }
         for (auto dir = parentPath; !dir.empty() && dir != dir.root_path(); dir = dir.parent_path()) {
             const std::wstring dirName = dir.filename().wstring();
-            for (const auto& rawPat : exclude_folders_recursive) {
+            for (const auto& rawPat : _excludeFoldersRecursive) {
                 std::wstring_view pat = rawPat;
                 if (!pat.empty() && (pat.front() == L'\\' || pat.front() == L'/'))
                     pat.remove_prefix(1);
@@ -301,12 +301,12 @@ struct Filter {
                     return false;
             }
         }
-        for (const auto& pat : exclude_patterns)
+        for (const auto& pat : _excludePatterns)
             if (PathMatchSpecW(fname.c_str(), pat.c_str()))
                 return false;
-        if (include_patterns.empty())
+        if (_includePatterns.empty())
             return true;
-        for (const auto& pat : include_patterns)
+        for (const auto& pat : _includePatterns)
             if (PathMatchSpecW(fname.c_str(), pat.c_str()))
                 return true;
         return false;
@@ -315,7 +315,7 @@ struct Filter {
     // VERBATIM (after): HiddenSciGuard::excludesFolder, excludesRoot, excludesFilesIn, matchFileName
     bool excludesFolder(const std::wstring& folderName) const
     {
-        for (const auto& rawPat : exclude_folders_recursive) {
+        for (const auto& rawPat : _excludeFoldersRecursive) {
             std::wstring_view pat = rawPat;
             if (!pat.empty() && (pat.front() == L'\\' || pat.front() == L'/'))
                 pat.remove_prefix(1);
@@ -336,7 +336,7 @@ struct Filter {
 
     bool excludesFilesIn(const std::wstring& folderName) const
     {
-        for (const auto& pat : exclude_folders)
+        for (const auto& pat : _excludeFolders)
             if (PathMatchSpecW(folderName.c_str(), pat.c_str()))
                 return true;
         return false;
@@ -344,14 +344,14 @@ struct Filter {
 
     bool matchFileName(const wchar_t* fileName) const
     {
-        for (const auto& pat : exclude_patterns)
+        for (const auto& pat : _excludePatterns)
             if (PathMatchSpecW(fileName, pat.c_str()))
                 return false;
 
-        if (include_patterns.empty())
+        if (_includePatterns.empty())
             return true;
 
-        for (const auto& pat : include_patterns)
+        for (const auto& pat : _includePatterns)
             if (PathMatchSpecW(fileName, pat.c_str()))
                 return true;
 

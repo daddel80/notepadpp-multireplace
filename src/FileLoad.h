@@ -81,7 +81,7 @@ namespace FileLoad {
     inline int codepageFor(LoadKind kind, const Encoding::EncodingInfo& enc)
     {
         if (kind != LoadKind::RawBytes) return SC_CP_UTF8;
-        return (enc.kind == Encoding::Kind::UTF8) ? SC_CP_UTF8 : 0;
+        return (enc.kind == Encoding::Kind::Utf8) ? SC_CP_UTF8 : 0;
     }
 
     // True if the file at fp is still the one the stamp was taken of (links followed)

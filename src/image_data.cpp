@@ -614,17 +614,17 @@ const ImageData gimp_image_dark = { 32, 32, 4, pixel_data_dark };
 const ImageData gimp_image_tab_light = { 32, 32, 4, pixel_data_tab_light };
 const ImageData gimp_image_tab_dark = { 32, 32, 4, pixel_data_tab_dark };
 
-void CalculateIconSize(UINT dpi, int& iconWidth, int& iconHeight) {
-    constexpr int refDpi = 96;  // Standard DPI
-    constexpr int refSize = 16; // Icon size at 96 DPI
-    float scaleFactor = static_cast<float>(dpi) / refDpi;
-    iconWidth = static_cast<int>(std::round(refSize * scaleFactor));
-    iconHeight = static_cast<int>(std::round(refSize * scaleFactor));
+void calculateIconSize(UINT dpi, int& iconWidth, int& iconHeight) {
+    constexpr int REF_DPI = 96;  // Standard DPI
+    constexpr int REF_SIZE = 16; // Icon size at 96 DPI
+    float scaleFactor = static_cast<float>(dpi) / REF_DPI;
+    iconWidth = static_cast<int>(std::round(REF_SIZE * scaleFactor));
+    iconHeight = static_cast<int>(std::round(REF_SIZE * scaleFactor));
     iconWidth = (std::max)(16, iconWidth);
     iconHeight = (std::max)(16, iconHeight);
 }
 
-static void ScaleBitmapData(const uint8_t* src, int srcWidth, int srcHeight,
+static void scaleBitmapData(const uint8_t* src, int srcWidth, int srcHeight,
     std::vector<uint8_t>& dst, int dstWidth, int dstHeight) {
     for (int y = 0; y < dstHeight; ++y) {
         for (int x = 0; x < dstWidth; ++x) {
@@ -644,12 +644,12 @@ static void ScaleBitmapData(const uint8_t* src, int srcWidth, int srcHeight,
     }
 }
 
-HBITMAP CreateBitmapFromImageData(const ImageData& img, UINT dpi) {
+HBITMAP createBitmapFromImageData(const ImageData& img, UINT dpi) {
     int width, height;
-    CalculateIconSize(dpi, width, height);
+    calculateIconSize(dpi, width, height);
     size_t expectedSize = static_cast<size_t>(width) * height * 4;
     std::vector<uint8_t> resizedPixelData(expectedSize);
-    ScaleBitmapData(img.pixel_data, img.width, img.height, resizedPixelData, width, height);
+    scaleBitmapData(img.pixel_data, img.width, img.height, resizedPixelData, width, height);
 
     BITMAPINFO bmi = {};
     bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
@@ -670,12 +670,12 @@ HBITMAP CreateBitmapFromImageData(const ImageData& img, UINT dpi) {
     return hBitmap;
 }
 
-HICON CreateIconFromImageData(const ImageData& img, UINT dpi) {
-    HBITMAP hBitmap = CreateBitmapFromImageData(img, dpi);
+HICON createIconFromImageData(const ImageData& img, UINT dpi) {
+    HBITMAP hBitmap = createBitmapFromImageData(img, dpi);
     if (!hBitmap) return NULL;
 
     int width, height;
-    CalculateIconSize(dpi, width, height);
+    calculateIconSize(dpi, width, height);
 
     HBITMAP hMask = CreateBitmap(width, height, 1, 1, NULL);
 

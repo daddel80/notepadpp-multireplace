@@ -33,25 +33,25 @@ namespace Encoding {
     // ---------- Kinds & options ----------
 
     enum class Kind {
-        UTF8,
-        UTF16LE,
-        UTF16BE,
-        ANSI
+        Utf8,
+        Utf16Le,
+        Utf16Be,
+        Ansi
     };
 
     struct DetectOptions {
-        bool  preferUtf8NoBOM = true;       // treat valid UTF-8 (no BOM) as UTF-8
-        bool  enableUtf16NoBomLE = true;    // detect UTF-16 LE without BOM (N++ heuristic)
-        bool  enableAutoCJK = true;      // probe CJK codepages on ANSI fallback
+        bool  preferUtf8NoBom = true;       // treat valid UTF-8 (no BOM) as UTF-8
+        bool  enableUtf16NoBomLe = true;    // detect UTF-16 LE without BOM (N++ heuristic)
+        bool  enableAutoCjk = true;      // probe CJK codepages on ANSI fallback
         std::vector<UINT> extraAnsiCandidates{}; // user-provided extra candidates (e.g., 1250)
         double asciiQuickPathThreshold = 0.98;   // skip probing if mostly ASCII
         size_t sampleKB = 128;              // size per sample for probing
     };
 
     struct EncodingInfo {
-        Kind  kind = Kind::ANSI;
+        Kind  kind = Kind::Ansi;
         UINT  codepage = CP_ACP;  // used when kind==ANSI
-        bool  withBOM = false;   // preserve BOM on write
+        bool  withBom = false;   // preserve BOM on write
         int   bomBytes = 0;       // 0, 2, or 3
     };
 

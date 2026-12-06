@@ -1253,10 +1253,10 @@ namespace MultiReplaceEngine {
 
         // Per-rule history shelf: rings survive script switches in
         // interleaved runs (one-pass / step). Keyed by FormulaVars.RULE.
-        static constexpr std::size_t kNoRule = static_cast<std::size_t>(-1);
+        static constexpr std::size_t NO_RULE = static_cast<std::size_t>(-1);
         struct ShelvedHistory { std::string script; MatchHistory ring; std::size_t capCap = 0; };
         std::unordered_map<std::size_t, ShelvedHistory> _historyShelf;
-        std::size_t _activeHistRule = kNoRule;
+        std::size_t _activeHistRule = NO_RULE;
         std::vector<BlockOutput>    _currentBlockOutputs;
         std::size_t                 _currentBlockIndex = 0;
 

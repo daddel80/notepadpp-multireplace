@@ -36,8 +36,8 @@ namespace SelectionFrame {
 
     class Frame {
     public:
-        void setIndicator(int id) noexcept { id_ = id; }
-        int indicator() const noexcept { return id_; }
+        void setIndicator(int id) noexcept { _id = id; }
+        int indicator() const noexcept { return _id; }
 
         // Per view: a thin outline over a light fill, under the text, fitted to the view's theme
         void applyStyle(const Send& view, const EditorPalette::Theme& theme) const;
@@ -64,8 +64,8 @@ namespace SelectionFrame {
             std::intptr_t docLength = -1;
         };
 
-        int id_ = -1;
-        int generation_ = 1;
-        Deleted deleted_;
+        int _id = -1;
+        int _generation = 1;
+        Deleted _deleted;
     };
 }

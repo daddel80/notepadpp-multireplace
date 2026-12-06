@@ -46,7 +46,7 @@ MultiReplace* MultiReplace::_tabRenameHookOwner = nullptr;
 namespace {
 
     // Follows the label of a tab with unsaved changes, in the strip and in the dropdown
-    constexpr wchar_t kDirtyMarker[] = L" \u25CF";
+    constexpr wchar_t DIRTY_MARKER[] = L" \u25CF";
 
     // Tab labels and menu entries read "&" as a mnemonic prefix
     std::wstring escapeAmpersands(const std::wstring& text)
@@ -116,9 +116,9 @@ std::wstring MultiReplace::buildTabLabel(int tabIndex) const
 {
     if (tabIndex < 0 || tabIndex >= static_cast<int>(_tabs.size())) return {};
     std::wstring label = escapeAmpersands(truncateTabName(_tabs[tabIndex]->name,
-        static_cast<size_t>(tabMaxLength)));
+        static_cast<size_t>(_tabMaxLength)));
     if (_tabs[tabIndex]->isDirty) {
-        label += kDirtyMarker;
+        label += DIRTY_MARKER;
     }
     return label;
 }
@@ -153,7 +153,7 @@ void MultiReplace::rebuildTabControl()
 
     // Honor collapsed-list state; otherwise SW_SHOW leaves a tab-strip
     // remnant on first open.
-    const bool listShown = useListEnabled || keepListVisible;
+    const bool listShown = _useListEnabled || _keepListVisible;
     ShowWindow(hTab, listShown ? SW_SHOW : SW_HIDE);
 
     // Lays the row out with the active tab in view
@@ -191,7 +191,7 @@ void MultiReplace::layoutTabStrip()
     HWND hRight = GetDlgItem(_hSelf, IDC_TAB_SCROLL_RIGHT);
     if (!hPlus || !hTab || !hDrop || !hLeft || !hRight) return;
 
-    if (!useListEnabled && !keepListVisible) return;
+    if (!_useListEnabled && !_keepListVisible) return;
 
     const TabStripLayout::Metrics m = tabStripMetrics();
     const TabStripLayout::Layout lay = TabStripLayout::arrange(tabEdges(hTab), m, _tabFirstVisible);
@@ -301,18 +301,18 @@ void MultiReplace::showTabListPopup()
     // Reserve a range comfortably above the rest of the command IDs
     // and high enough to never collide with menu identifiers used
     // elsewhere. Dynamic per-popup; not declared as a permanent ID.
-    constexpr UINT kBaseId = 0xC000;
+    constexpr UINT BASE_ID = 0xC000;
 
     const int activeIdx = _activeTabIndex;
     const int count = static_cast<int>(_tabs.size());
     for (int i = 0; i < count; ++i) {
         std::wstring label = escapeAmpersands(_tabs[i]->name);
-        if (_tabs[i]->isDirty) label += kDirtyMarker;
+        if (_tabs[i]->isDirty) label += DIRTY_MARKER;
 
         UINT flags = MF_STRING;
         if (i == activeIdx) flags |= MF_CHECKED;
 
-        AppendMenuW(hMenu, flags, kBaseId + static_cast<UINT>(i),
+        AppendMenuW(hMenu, flags, BASE_ID + static_cast<UINT>(i),
             label.c_str());
     }
 
@@ -326,8 +326,8 @@ void MultiReplace::showTabListPopup()
 
     DestroyMenu(hMenu);
 
-    if (cmd >= kBaseId) {
-        const int picked = static_cast<int>(cmd - kBaseId);
+    if (cmd >= BASE_ID) {
+        const int picked = static_cast<int>(cmd - BASE_ID);
         if (picked >= 0 && picked < count && picked != activeIdx) {
             switchToTab(picked);
         }
@@ -347,7 +347,7 @@ void MultiReplace::markActiveTabDirty()
     // Content-based dirty detection: the tab is dirty iff the current
     // list content differs from what was last saved or loaded. Undoing
     // back to the saved state therefore clears the flag automatically.
-    const bool shouldBeDirty = !tab.originalHash.matches(replaceListData);
+    const bool shouldBeDirty = !tab.originalHash.matches(_replaceListData);
 
     if (shouldBeDirty == tab.isDirty) return;  // no change
     tab.isDirty = shouldBeDirty;
@@ -404,7 +404,7 @@ void MultiReplace::updateTabTooltip()
         if (_hTabTooltip) {
             // Match the visual style used for the regular control
             // tooltips: dark theme when Notepad++ is in dark mode.
-            if (NppStyleKit::ThemeUtils::isDarkMode(nppData._nppHandle)) {
+            if (NppStyleKit::ThemeUtils::isDarkMode(g_nppData._nppHandle)) {
                 SetWindowTheme(_hTabTooltip, L"DarkMode_Explorer", nullptr);
             }
             SendMessage(_hTabTooltip, TTM_SETMAXTIPWIDTH, 0, 600);
@@ -445,7 +445,7 @@ void MultiReplace::switchToTab(int newIndex)
     // tab's data first. Otherwise the edit control stays open, hovers
     // over the new tab's content, and the user's change silently
     // lands in the wrong list.
-    if (hwndEdit) {
+    if (_hwndEdit) {
         closeEditField(true);
     }
 
@@ -491,7 +491,7 @@ void MultiReplace::switchToTab(int newIndex)
         SendMessage(_replaceListView, WM_SETREDRAW, FALSE, 0);
         createListViewColumns(mode);
         autoShowCommentsColumn();
-        ListView_SetItemCountEx(_replaceListView, replaceListData.size(), LVSICF_NOINVALIDATEALL);
+        ListView_SetItemCountEx(_replaceListView, _replaceListData.size(), LVSICF_NOINVALIDATEALL);
         SendMessage(_replaceListView, WM_SETREDRAW, TRUE, 0);
         InvalidateRect(_replaceListView, nullptr, TRUE);
 
@@ -499,7 +499,7 @@ void MultiReplace::switchToTab(int newIndex)
     }
 
     // UI dependent on scope and visibility state.
-    setUIElementVisibility();
+    setUiElementVisibility();
     updateHeaderSelection();
 }
 
@@ -512,7 +512,7 @@ std::wstring MultiReplace::untitledTabName(int number)
 void MultiReplace::addNewTab()
 {
     // Commit an in-progress list cell edit before we move away.
-    if (hwndEdit) {
+    if (_hwndEdit) {
         closeEditField(true);
     }
 
@@ -600,13 +600,13 @@ void MultiReplace::addNewTab()
         SendMessage(_replaceListView, WM_SETREDRAW, FALSE, 0);
         createListViewColumns(mode);
         autoShowCommentsColumn();
-        ListView_SetItemCountEx(_replaceListView, replaceListData.size(), LVSICF_NOINVALIDATEALL);
+        ListView_SetItemCountEx(_replaceListView, _replaceListData.size(), LVSICF_NOINVALIDATEALL);
         SendMessage(_replaceListView, WM_SETREDRAW, TRUE, 0);
         InvalidateRect(_replaceListView, nullptr, TRUE);
 
         _tabs[_activeTabIndex]->needsRelayout = false;
     }
-    setUIElementVisibility();
+    setUiElementVisibility();
     updateHeaderSelection();
 }
 
@@ -730,7 +730,7 @@ void MultiReplace::onTabDuplicate(int tabIndex)
     if (tabIndex < 0 || tabIndex >= static_cast<int>(_tabs.size())) return;
 
     // Commit an in-progress list cell edit before we move away.
-    if (hwndEdit) {
+    if (_hwndEdit) {
         closeEditField(true);
     }
 
@@ -772,13 +772,13 @@ void MultiReplace::onTabDuplicate(int tabIndex)
         SendMessage(_replaceListView, WM_SETREDRAW, FALSE, 0);
         createListViewColumns(mode);
         autoShowCommentsColumn();
-        ListView_SetItemCountEx(_replaceListView, replaceListData.size(), LVSICF_NOINVALIDATEALL);
+        ListView_SetItemCountEx(_replaceListView, _replaceListData.size(), LVSICF_NOINVALIDATEALL);
         SendMessage(_replaceListView, WM_SETREDRAW, TRUE, 0);
         InvalidateRect(_replaceListView, nullptr, TRUE);
 
         _tabs[_activeTabIndex]->needsRelayout = false;
     }
-    setUIElementVisibility();
+    setUiElementVisibility();
     updateHeaderSelection();
 }
 
@@ -794,7 +794,7 @@ void MultiReplace::onTabClose(int tabIndex)
     }
 
     // Commit an in-progress list cell edit before we touch tabs.
-    if (hwndEdit) {
+    if (_hwndEdit) {
         closeEditField(true);
     }
 
@@ -882,13 +882,13 @@ void MultiReplace::onTabClose(int tabIndex)
             SendMessage(_replaceListView, WM_SETREDRAW, FALSE, 0);
             createListViewColumns(mode);
             autoShowCommentsColumn();
-            ListView_SetItemCountEx(_replaceListView, replaceListData.size(), LVSICF_NOINVALIDATEALL);
+            ListView_SetItemCountEx(_replaceListView, _replaceListData.size(), LVSICF_NOINVALIDATEALL);
             SendMessage(_replaceListView, WM_SETREDRAW, TRUE, 0);
             InvalidateRect(_replaceListView, nullptr, TRUE);
 
             _tabs[_activeTabIndex]->needsRelayout = false;
         }
-        setUIElementVisibility();
+        setUiElementVisibility();
         updateHeaderSelection();
     }
 
@@ -948,7 +948,7 @@ void MultiReplace::onTabCloseAll()
 
     // An untouched untitled list stays, as Notepad++ keeps an untouched "new 1"
     const TabState& last = *_tabs[0];
-    const bool emptyList = (_activeTabIndex == 0) ? replaceListData.empty() : last.data.empty();
+    const bool emptyList = (_activeTabIndex == 0) ? _replaceListData.empty() : last.data.empty();
     const bool defaultName = last.name.rfind(LM.get(L"tab_untitled") + L" ", 0) == 0;
     if (last.filePath.empty() && !last.isDirty && emptyList && defaultName) return;
 
@@ -957,7 +957,7 @@ void MultiReplace::onTabCloseAll()
     // Mark the surviving tab as "no unsaved changes" so the subsequent
     // onTabClose below does not re-prompt the user. We just asked.
     if (_activeTabIndex == 0) {
-        _tabs[0]->originalHash = ListHash::baselineOf(replaceListData);
+        _tabs[0]->originalHash = ListHash::baselineOf(_replaceListData);
     }
     else {
         _tabs[0]->originalHash = ListHash::baselineOf(_tabs[0]->data);
@@ -987,7 +987,7 @@ int MultiReplace::findTabByFilePath(const std::wstring& filePath) const
 
 // Standard icons set at creation play the system sound; setting the
 // icon after creation shows it silently.
-static HRESULT CALLBACK SilentInfoIconProc(HWND hwnd, UINT msg, WPARAM, LPARAM, LONG_PTR)
+static HRESULT CALLBACK silentInfoIconProc(HWND hwnd, UINT msg, WPARAM, LPARAM, LONG_PTR)
 {
     if (msg == TDN_CREATED) {
         SendMessage(hwnd, TDM_UPDATE_ICON, TDIE_ICON_MAIN,
@@ -1013,7 +1013,7 @@ void MultiReplace::onTabToggleOnePass(int tabIndex)
         tdc.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW | TDF_SIZE_TO_CONTENT;
         tdc.pszWindowTitle = title.c_str();
         tdc.pszContent = body.c_str();
-        tdc.pfCallback = SilentInfoIconProc;
+        tdc.pfCallback = silentInfoIconProc;
         tdc.dwCommonButtons = TDCBF_OK_BUTTON;
         TaskDialogIndirect(&tdc, nullptr, nullptr, nullptr);
         CFG.writeBool(L"Options", L"OnePassIntroShown", true);
@@ -1044,7 +1044,7 @@ void MultiReplace::onTabSave(int tabIndex)
     }
 
     const std::vector<ReplaceItemData>& listToSave = isActive
-        ? replaceListData
+        ? _replaceListData
         : tab.data;
 
     if (!saveTabToFile(tab.filePath, listToSave, tab)) {
@@ -1055,10 +1055,10 @@ void MultiReplace::onTabSave(int tabIndex)
     tab.originalHash = ListHash::baselineOf(listToSave);
 
     if (isActive) {
-        originalListHash = tab.originalHash;
+        _originalListHash = tab.originalHash;
         // Per-item dirty markers cleared on the live list and mirrored
         // onto stored data, same pattern as onTabSaveAs.
-        for (auto& item : replaceListData) item.isDirty = false;
+        for (auto& item : _replaceListData) item.isDirty = false;
         for (auto& item : tab.data)        item.isDirty = false;
         InvalidateRect(_replaceListView, nullptr, TRUE);
     }
@@ -1088,7 +1088,7 @@ void MultiReplace::onTabSaveAs(int tabIndex)
     }
 
     const std::vector<ReplaceItemData>& listToSave = isActive
-        ? replaceListData
+        ? _replaceListData
         : _tabs[tabIndex]->data;
 
     std::wstring chosen = promptSaveListToFile(_tabs[tabIndex].get());
@@ -1110,11 +1110,11 @@ void MultiReplace::onTabSaveAs(int tabIndex)
     catch (...) {}
 
     if (isActive) {
-        listFilePath = chosen;
-        originalListHash = tab.originalHash;
+        _listFilePath = chosen;
+        _originalListHash = tab.originalHash;
         // Clear per-item dirty markers on the live list - the list is
         // now in sync with the file.
-        for (auto& item : replaceListData) item.isDirty = false;
+        for (auto& item : _replaceListData) item.isDirty = false;
         // And mirror that onto the captured tab data so a later
         // tab-switch capture doesn't reintroduce stale dirty marks.
         for (auto& item : tab.data)        item.isDirty = false;
@@ -1154,7 +1154,7 @@ void MultiReplace::onTabSaveACopy(int tabIndex)
     }
 
     const std::vector<ReplaceItemData>& listToSave = isActive
-        ? replaceListData
+        ? _replaceListData
         : _tabs[tabIndex]->data;
 
     std::wstring chosen = promptSaveListToFile(_tabs[tabIndex].get());
@@ -1187,7 +1187,7 @@ void MultiReplace::onTabReload(int tabIndex)
     // Confirm before discarding unsaved edits.
     if (tab.isDirty) {
         std::wstring shortPath = getShortenedFilePath(tab.filePath, 500);
-        int r = MessageBox(nppData._nppHandle,
+        int r = MessageBox(g_nppData._nppHandle,
             LM.get(L"msgbox_reload_discard_prompt", { shortPath }).c_str(),
             LM.get(L"msgbox_title_reload").c_str(),
             MB_YESNO | MB_ICONWARNING | MB_SETFOREGROUND);
@@ -1205,16 +1205,16 @@ void MultiReplace::onTabReload(int tabIndex)
     }
 
     // Replace the list with the file content; the tab is now in sync and in its file order.
-    replaceListData = fileList;
-    for (auto& item : replaceListData) item.isDirty = false;
-    columnSortOrder.clear();
-    unsortedOrder.clear();
+    _replaceListData = fileList;
+    for (auto& item : _replaceListData) item.isDirty = false;
+    _columnSortOrder.clear();
+    _unsortedOrder.clear();
     updateHeaderSortDirection();
-    tab.data = replaceListData;
+    tab.data = _replaceListData;
     tab.originalHash = ListHash::baselineOf(fileList);
-    originalListHash = tab.originalHash;
+    _originalListHash = tab.originalHash;
 
-    ListView_SetItemCountEx(_replaceListView, static_cast<int>(replaceListData.size()), LVSICF_NOINVALIDATEALL);
+    ListView_SetItemCountEx(_replaceListView, static_cast<int>(_replaceListData.size()), LVSICF_NOINVALIDATEALL);
     InvalidateRect(_replaceListView, nullptr, TRUE);
     updateHeaderSelection();
     clearTabDirty(tabIndex);
@@ -1264,20 +1264,20 @@ void MultiReplace::onTabApplyLayoutToAll(int sourceTabIndex)
     // rebuilt so the user sees the new layout immediately.
     if (sourceTabIndex != _activeTabIndex && _replaceListView) {
         const TabState& activeTab = *_tabs[_activeTabIndex];
-        findCountColumnWidth = activeTab.findCountWidth;
-        replaceCountColumnWidth = activeTab.replaceCountWidth;
-        findColumnWidth = activeTab.findWidth;
-        replaceColumnWidth = activeTab.replaceWidth;
-        commentsColumnWidth = activeTab.commentsWidth;
-        isFindCountVisible = activeTab.findCountVisible;
-        isReplaceCountVisible = activeTab.replaceCountVisible;
-        isCommentsColumnVisible = activeTab.commentsVisible;
-        isTimestampColumnVisible = activeTab.timestampVisible;
-        isDeleteButtonVisible = activeTab.deleteButtonVisible;
-        findColumnLockedEnabled = activeTab.findLocked;
-        replaceColumnLockedEnabled = activeTab.replaceLocked;
-        commentsColumnLockedEnabled = activeTab.commentsLocked;
-        columnOrder = activeTab.columnOrder;
+        _findCountColumnWidth = activeTab.findCountWidth;
+        _replaceCountColumnWidth = activeTab.replaceCountWidth;
+        _findColumnWidth = activeTab.findWidth;
+        _replaceColumnWidth = activeTab.replaceWidth;
+        _commentsColumnWidth = activeTab.commentsWidth;
+        _isFindCountVisible = activeTab.findCountVisible;
+        _isReplaceCountVisible = activeTab.replaceCountVisible;
+        _isCommentsColumnVisible = activeTab.commentsVisible;
+        _isTimestampColumnVisible = activeTab.timestampVisible;
+        _isDeleteButtonVisible = activeTab.deleteButtonVisible;
+        _findColumnLockedEnabled = activeTab.findLocked;
+        _replaceColumnLockedEnabled = activeTab.replaceLocked;
+        _commentsColumnLockedEnabled = activeTab.commentsLocked;
+        _columnOrder = activeTab.columnOrder;
 
         // Suppress live-width sync; the globals now hold the source
         // layout but the live ListView still shows the old one until
@@ -1285,7 +1285,7 @@ void MultiReplace::onTabApplyLayoutToAll(int sourceTabIndex)
         SuppressWidthSyncGuard widthGuard(_suppressLiveWidthSync);
         SendMessage(_replaceListView, WM_SETREDRAW, FALSE, 0);
         createListViewColumns(WidthMode::UseStored);
-        ListView_SetItemCountEx(_replaceListView, replaceListData.size(), LVSICF_NOINVALIDATEALL);
+        ListView_SetItemCountEx(_replaceListView, _replaceListData.size(), LVSICF_NOINVALIDATEALL);
         SendMessage(_replaceListView, WM_SETREDRAW, TRUE, 0);
         InvalidateRect(_replaceListView, nullptr, TRUE);
         updateHeaderSelection();
@@ -1430,7 +1430,7 @@ void MultiReplace::renameTabFile(int tabIndex)
     TabState& tab = *_tabs[tabIndex];
     if (tab.filePath.empty()) return;  // safety - inline path handles untitled
 
-    if (hwndEdit) {
+    if (_hwndEdit) {
         closeEditField(true);
     }
 
@@ -1464,14 +1464,14 @@ void MultiReplace::renameTabFile(int tabIndex)
     std::error_code ecExists;
     if (std::filesystem::exists(chosen, ecExists)) {
         std::wstring shortPath = getShortenedFilePath(chosen, 500);
-        int answer = MessageBox(nppData._nppHandle,
+        int answer = MessageBox(g_nppData._nppHandle,
             LM.get(L"msgbox_confirm_overwrite_file", { shortPath }).c_str(),
             LM.get(L"msgbox_title_confirm").c_str(),
             MB_ICONWARNING | MB_YESNO);
         if (answer != IDYES) return;
     }
 
-    const std::vector<ReplaceItemData>& listToSave = isActive ? replaceListData : tab.data;
+    const std::vector<ReplaceItemData>& listToSave = isActive ? _replaceListData : tab.data;
 
     if (!saveTabToFile(chosen, listToSave, tab)) {
         showStatusMessage(LM.get(L"status_unable_to_save_file"), MessageStatus::Error);
@@ -1493,9 +1493,9 @@ void MultiReplace::renameTabFile(int tabIndex)
     catch (...) {}
 
     if (isActive) {
-        listFilePath = chosen;
-        originalListHash = tab.originalHash;
-        for (auto& item : replaceListData) item.isDirty = false;
+        _listFilePath = chosen;
+        _originalListHash = tab.originalHash;
+        for (auto& item : _replaceListData) item.isDirty = false;
         InvalidateRect(_replaceListView, nullptr, TRUE);
     }
 

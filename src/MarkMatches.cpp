@@ -48,8 +48,8 @@ namespace MarkMatches {
 
     void Painter::fill(std::intptr_t pos, std::intptr_t length, Color color)
     {
-        if (id_ < 0 || length <= 0) return;
-        fillRange(doc_, id_, pos, length, valueOf(color));
+        if (_id < 0 || length <= 0) return;
+        fillRange(_doc, _id, pos, length, valueOf(color));
     }
 
     std::vector<Run> runs(const Send& doc, int id)

@@ -20,15 +20,15 @@
 #include "MultiReplacePanel.h"
 
 // RAII guard for batch UI state: panel frozen except Cancel, window kept above its owner
-class BatchUIGuard {
-    MultiReplace* self;
-    HWND hDlg;
-    DialogFreeze freeze;
+class BatchUiGuard {
+    MultiReplace* _self;
+    HWND _hDlg;
+    DialogFreeze _freeze;
 public:
-    BatchUIGuard(MultiReplace* s, HWND h)
-        : self(s), hDlg(h), freeze(h, GetDlgItem(h, IDC_CANCEL_REPLACE_BUTTON)) { self->setBatchWindowState(hDlg, true); }
-    ~BatchUIGuard() { self->setBatchWindowState(hDlg, false); }
+    BatchUiGuard(MultiReplace* s, HWND h)
+        : _self(s), _hDlg(h), _freeze(h, GetDlgItem(h, IDC_CANCEL_REPLACE_BUTTON)) { _self->setBatchWindowState(_hDlg, true); }
+    ~BatchUiGuard() { _self->setBatchWindowState(_hDlg, false); }
 
-    BatchUIGuard(const BatchUIGuard&) = delete;            // prevent accidental copies
-    BatchUIGuard& operator=(const BatchUIGuard&) = delete; // prevent accidental copies
+    BatchUiGuard(const BatchUiGuard&) = delete;            // prevent accidental copies
+    BatchUiGuard& operator=(const BatchUiGuard&) = delete; // prevent accidental copies
 };

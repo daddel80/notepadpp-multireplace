@@ -38,7 +38,7 @@
 std::wstring MultiReplace::getSnapshotsDir()
 {
     wchar_t configDir[MAX_PATH] = {};
-    ::SendMessage(nppData._nppHandle, NPPM_GETPLUGINSCONFIGDIR, MAX_PATH, reinterpret_cast<LPARAM>(configDir));
+    ::SendMessage(g_nppData._nppHandle, NPPM_GETPLUGINSCONFIGDIR, MAX_PATH, reinterpret_cast<LPARAM>(configDir));
     configDir[MAX_PATH - 1] = '\0';
     return std::wstring(configDir) + L"\\MultiReplace.tabs";
 }
@@ -47,7 +47,7 @@ std::wstring MultiReplace::getSnapshotsDir()
 std::wstring MultiReplace::getLegacyListPath()
 {
     wchar_t configDir[MAX_PATH] = {};
-    ::SendMessage(nppData._nppHandle, NPPM_GETPLUGINSCONFIGDIR, MAX_PATH, reinterpret_cast<LPARAM>(configDir));
+    ::SendMessage(g_nppData._nppHandle, NPPM_GETPLUGINSCONFIGDIR, MAX_PATH, reinterpret_cast<LPARAM>(configDir));
     configDir[MAX_PATH - 1] = '\0';
     return std::wstring(configDir) + L"\\MultiReplaceList.ini";
 }
@@ -58,7 +58,7 @@ void MultiReplace::migrateSnapshotsDir()
     // to the flat "MultiReplace.tabs". Runs silently; failure leaves the
     // old files untouched so nothing can be lost.
     wchar_t configDir[MAX_PATH] = {};
-    ::SendMessage(nppData._nppHandle, NPPM_GETPLUGINSCONFIGDIR, MAX_PATH, reinterpret_cast<LPARAM>(configDir));
+    ::SendMessage(g_nppData._nppHandle, NPPM_GETPLUGINSCONFIGDIR, MAX_PATH, reinterpret_cast<LPARAM>(configDir));
     configDir[MAX_PATH - 1] = '\0';
 
     const std::wstring parentLegacy = std::wstring(configDir) + L"\\MultiReplace";
@@ -114,20 +114,20 @@ void MultiReplace::ensurePrimaryTabExists()
     // tab has no inherent engine yet.
     tab->engine = _defaultEngine;
 
-    if (!listFilePath.empty()) {
-        std::filesystem::path p(listFilePath);
+    if (!_listFilePath.empty()) {
+        std::filesystem::path p(_listFilePath);
         tab->name = p.stem().wstring();
-        tab->filePath = listFilePath;
+        tab->filePath = _listFilePath;
     }
     else {
         tab->name = untitledTabName(1);
         tab->filePath.clear();
     }
 
-    tab->data = replaceListData;
-    tab->originalHash = originalListHash;
+    tab->data = _replaceListData;
+    tab->originalHash = _originalListHash;
     // Legacy users may have had unsaved edits when they shut down; if
-    // so, data hash will differ from the persisted originalListHash.
+    // so, data hash will differ from the persisted _originalListHash.
     // Reflect that so the bullet indicator shows up.
     tab->isDirty = !tab->originalHash.matches(tab->data);
 
@@ -136,7 +136,7 @@ void MultiReplace::ensurePrimaryTabExists()
     URM.setActiveTab(_tabs[_activeTabIndex]->id);
 
     // Capture the freshly seeded globals (and any UI state populated
-    // earlier in loadSettingsToPanelUI) into the new tab so they
+    // earlier in loadSettingsToPanelUi) into the new tab so they
     // survive the next tab-switch restore.
     captureStateIntoTab(*_tabs[_activeTabIndex]);
 }
@@ -145,31 +145,31 @@ void MultiReplace::ensurePrimaryTabExists()
 void MultiReplace::readColumnWidthsFromListView()
 {
     if (!_replaceListView) return;
-    if (columnIndices[ColumnID::FIND_COUNT] != -1)
-        findCountColumnWidth = ListView_GetColumnWidth(_replaceListView, columnIndices[ColumnID::FIND_COUNT]);
-    if (columnIndices[ColumnID::REPLACE_COUNT] != -1)
-        replaceCountColumnWidth = ListView_GetColumnWidth(_replaceListView, columnIndices[ColumnID::REPLACE_COUNT]);
-    if (columnIndices[ColumnID::FIND_TEXT] != -1)
-        findColumnWidth = ListView_GetColumnWidth(_replaceListView, columnIndices[ColumnID::FIND_TEXT]);
-    if (columnIndices[ColumnID::REPLACE_TEXT] != -1)
-        replaceColumnWidth = ListView_GetColumnWidth(_replaceListView, columnIndices[ColumnID::REPLACE_TEXT]);
-    if (columnIndices[ColumnID::COMMENTS] != -1)
-        commentsColumnWidth = ListView_GetColumnWidth(_replaceListView, columnIndices[ColumnID::COMMENTS]);
+    if (_columnIndices[ColumnId::FindCount] != -1)
+        _findCountColumnWidth = ListView_GetColumnWidth(_replaceListView, _columnIndices[ColumnId::FindCount]);
+    if (_columnIndices[ColumnId::ReplaceCount] != -1)
+        _replaceCountColumnWidth = ListView_GetColumnWidth(_replaceListView, _columnIndices[ColumnId::ReplaceCount]);
+    if (_columnIndices[ColumnId::Find] != -1)
+        _findColumnWidth = ListView_GetColumnWidth(_replaceListView, _columnIndices[ColumnId::Find]);
+    if (_columnIndices[ColumnId::Replace] != -1)
+        _replaceColumnWidth = ListView_GetColumnWidth(_replaceListView, _columnIndices[ColumnId::Replace]);
+    if (_columnIndices[ColumnId::Comments] != -1)
+        _commentsColumnWidth = ListView_GetColumnWidth(_replaceListView, _columnIndices[ColumnId::Comments]);
 }
 
 void MultiReplace::captureStateIntoTab(TabState& tab)
 {
     // List data
-    tab.data = replaceListData;
-    tab.filePath = listFilePath;
-    tab.originalHash = originalListHash;
+    tab.data = _replaceListData;
+    tab.filePath = _listFilePath;
+    tab.originalHash = _originalListHash;
 
     // Search options - read from UI controls
     tab.wholeWord = IsDlgButtonChecked(_hSelf, IDC_WHOLE_WORD_CHECKBOX) == BST_CHECKED;
     tab.matchCase = IsDlgButtonChecked(_hSelf, IDC_MATCH_CASE_CHECKBOX) == BST_CHECKED;
     tab.formulaSupport = IsDlgButtonChecked(_hSelf, IDC_FORMULA_SUPPORT_CHECKBOX) == BST_CHECKED;
     tab.wrapAround = IsDlgButtonChecked(_hSelf, IDC_WRAP_AROUND_CHECKBOX) == BST_CHECKED;
-    tab.listEnabled = useListEnabled;
+    tab.listEnabled = _useListEnabled;
     tab.replaceAtMatches = IsDlgButtonChecked(_hSelf, IDC_REPLACE_AT_MATCHES_CHECKBOX) == BST_CHECKED;
     tab.replaceAtMatchesEdit = getTextFromDialogItem(_hSelf, IDC_REPLACE_HIT_EDIT);
 
@@ -192,7 +192,7 @@ void MultiReplace::captureStateIntoTab(TabState& tab)
     // Files / OpenDocs - the filter edit shows either _filesFilter or
     // _docsFilter depending on the current mode. Sync the currently
     // visible value back into its member before snapshotting.
-    const bool docsMode = (isFindAllInDocs || isReplaceAllInDocs);
+    const bool docsMode = (_isFindAllInDocs || _isReplaceAllInDocs);
     if (docsMode) _docsFilter = getTextFromDialogItem(_hSelf, IDC_FILTER_EDIT);
     else          _filesFilter = getTextFromDialogItem(_hSelf, IDC_FILTER_EDIT);
     tab.filesFilter = _filesFilter;
@@ -206,30 +206,30 @@ void MultiReplace::captureStateIntoTab(TabState& tab)
     // (widths from resize handles, order from drag-and-drop), then copy.
     readColumnWidthsFromListView();
     syncColumnOrderFromHeader();
-    tab.findCountWidth = findCountColumnWidth;
-    tab.replaceCountWidth = replaceCountColumnWidth;
-    tab.findWidth = findColumnWidth;
-    tab.replaceWidth = replaceColumnWidth;
-    tab.commentsWidth = commentsColumnWidth;
-    tab.findCountVisible = isFindCountVisible;
-    tab.replaceCountVisible = isReplaceCountVisible;
-    tab.commentsVisible = isCommentsColumnVisible;
-    tab.timestampVisible = isTimestampColumnVisible;
-    tab.deleteButtonVisible = isDeleteButtonVisible;
-    tab.findLocked = findColumnLockedEnabled;
-    tab.replaceLocked = replaceColumnLockedEnabled;
-    tab.commentsLocked = commentsColumnLockedEnabled;
-    tab.columnOrder = columnOrder;
-    tab.columnSortOrder = columnSortOrder;
-    tab.unsortedOrder = unsortedOrder;
+    tab.findCountWidth = _findCountColumnWidth;
+    tab.replaceCountWidth = _replaceCountColumnWidth;
+    tab.findWidth = _findColumnWidth;
+    tab.replaceWidth = _replaceColumnWidth;
+    tab.commentsWidth = _commentsColumnWidth;
+    tab.findCountVisible = _isFindCountVisible;
+    tab.replaceCountVisible = _isReplaceCountVisible;
+    tab.commentsVisible = _isCommentsColumnVisible;
+    tab.timestampVisible = _isTimestampColumnVisible;
+    tab.deleteButtonVisible = _isDeleteButtonVisible;
+    tab.findLocked = _findColumnLockedEnabled;
+    tab.replaceLocked = _replaceColumnLockedEnabled;
+    tab.commentsLocked = _commentsColumnLockedEnabled;
+    tab.columnOrder = _columnOrder;
+    tab.columnSortOrder = _columnSortOrder;
+    tab.unsortedOrder = _unsortedOrder;
 }
 
 void MultiReplace::restoreStateFromTab(const TabState& tab)
 {
     // List data
-    replaceListData = tab.data;
-    listFilePath = tab.filePath;
-    originalListHash = tab.originalHash;
+    _replaceListData = tab.data;
+    _listFilePath = tab.filePath;
+    _originalListHash = tab.originalHash;
 
     // Search options - push into UI
     CheckDlgButton(_hSelf, IDC_WHOLE_WORD_CHECKBOX, tab.wholeWord ? BST_CHECKED : BST_UNCHECKED);
@@ -246,8 +246,8 @@ void MultiReplace::restoreStateFromTab(const TabState& tab)
 
     // Per-tab list state applies in Library Mode only; the flag is kept
     // regardless so it takes effect again once Library Mode is re-enabled.
-    if (keepListVisible && useListEnabled != tab.listEnabled) {
-        useListEnabled = tab.listEnabled;
+    if (_keepListVisible && _useListEnabled != tab.listEnabled) {
+        _useListEnabled = tab.listEnabled;
         updateUseListState(false);
     }
 
@@ -293,7 +293,7 @@ void MultiReplace::restoreStateFromTab(const TabState& tab)
     // Files / OpenDocs - show the filter that matches the current mode
     _filesFilter = tab.filesFilter;
     _docsFilter = tab.docsFilter;
-    const bool docsMode = (isFindAllInDocs || isReplaceAllInDocs);
+    const bool docsMode = (_isFindAllInDocs || _isReplaceAllInDocs);
     setTextInDialogItem(_hSelf, IDC_FILTER_EDIT, docsMode ? _docsFilter : _filesFilter);
     setTextInDialogItem(_hSelf, IDC_DIR_EDIT, tab.directory);
     CheckDlgButton(_hSelf, IDC_SUBFOLDERS_CHECKBOX, tab.inSubfolders ? BST_CHECKED : BST_UNCHECKED);
@@ -302,22 +302,22 @@ void MultiReplace::restoreStateFromTab(const TabState& tab)
     updateFilterControlsState();
 
     // Column layout - push into globals; ListView rebuild happens in switchToTab
-    findCountColumnWidth = tab.findCountWidth;
-    replaceCountColumnWidth = tab.replaceCountWidth;
-    findColumnWidth = tab.findWidth;
-    replaceColumnWidth = tab.replaceWidth;
-    commentsColumnWidth = tab.commentsWidth;
-    isFindCountVisible = tab.findCountVisible;
-    isReplaceCountVisible = tab.replaceCountVisible;
-    isCommentsColumnVisible = tab.commentsVisible;
-    isTimestampColumnVisible = tab.timestampVisible;
-    isDeleteButtonVisible = tab.deleteButtonVisible;
-    findColumnLockedEnabled = tab.findLocked;
-    replaceColumnLockedEnabled = tab.replaceLocked;
-    commentsColumnLockedEnabled = tab.commentsLocked;
-    columnOrder = tab.columnOrder;
-    columnSortOrder = tab.columnSortOrder;
-    unsortedOrder = tab.unsortedOrder;
+    _findCountColumnWidth = tab.findCountWidth;
+    _replaceCountColumnWidth = tab.replaceCountWidth;
+    _findColumnWidth = tab.findWidth;
+    _replaceColumnWidth = tab.replaceWidth;
+    _commentsColumnWidth = tab.commentsWidth;
+    _isFindCountVisible = tab.findCountVisible;
+    _isReplaceCountVisible = tab.replaceCountVisible;
+    _isCommentsColumnVisible = tab.commentsVisible;
+    _isTimestampColumnVisible = tab.timestampVisible;
+    _isDeleteButtonVisible = tab.deleteButtonVisible;
+    _findColumnLockedEnabled = tab.findLocked;
+    _replaceColumnLockedEnabled = tab.replaceLocked;
+    _commentsColumnLockedEnabled = tab.commentsLocked;
+    _columnOrder = tab.columnOrder;
+    _columnSortOrder = tab.columnSortOrder;
+    _unsortedOrder = tab.unsortedOrder;
 }
 
 // Flag all inactive tabs for relayout on next activation (on WM_SIZE).
@@ -422,7 +422,7 @@ void MultiReplace::writeTabsToConfig()
         CFG.writeBool(L"Tabs", prefix + L"_ReplaceLocked", t.replaceLocked);
         CFG.writeBool(L"Tabs", prefix + L"_CommentsLocked", t.commentsLocked);
 
-        // Column order serialized as comma-separated ColumnID ints
+        // Column order serialized as comma-separated ColumnId ints
         std::wstring orderStr;
         for (size_t k = 0; k < t.columnOrder.size(); ++k) {
             if (k > 0) orderStr += L",";
@@ -563,7 +563,7 @@ void MultiReplace::loadTabsFromConfig()
         tab->replaceLocked = CFG.readBool(L"Tabs", prefix + L"_ReplaceLocked", false);
         tab->commentsLocked = CFG.readBool(L"Tabs", prefix + L"_CommentsLocked", true);
 
-        // Column order: comma-separated ColumnID ints. Default empty
+        // Column order: comma-separated ColumnId ints. Default empty
         // triggers a fallback to the standard order elsewhere.
         std::wstring orderStr = CFG.readString(L"Tabs", prefix + L"_ColumnOrder", L"");
         tab->columnOrder.clear();
@@ -573,7 +573,7 @@ void MultiReplace::loadTabsFromConfig()
             while (std::getline(ss, token, L',')) {
                 try {
                     int val = std::stoi(token);
-                    tab->columnOrder.push_back(static_cast<ColumnID>(val));
+                    tab->columnOrder.push_back(static_cast<ColumnId>(val));
                 }
                 catch (...) { /* skip invalid tokens */ }
             }
@@ -673,18 +673,18 @@ void MultiReplace::migrateLegacyList()
     // [v5-legacy] V5 kept the working list (incl. unsaved edits) in
     // MultiReplaceList.ini in the internal format; v6 has no such
     // auto-restore. Load it here so the primary tab picks it up. Users
-    // not coming from V5 have no such file - then replaceListData stays
+    // not coming from V5 have no such file - then _replaceListData stays
     // empty and the primary tab starts blank.
     const std::wstring legacyListPath = getLegacyListPath();
     std::error_code ec;
     if (std::filesystem::exists(legacyListPath, ec)) {
         // .ini resolves to the internal (Mr) dialect; bad file: stay blank.
-        try { loadListFromFileSilent(legacyListPath, replaceListData); }
-        catch (const ListLoadException&) { replaceListData.clear(); }
+        try { loadListFromFileSilent(legacyListPath, _replaceListData); }
+        catch (const ListLoadException&) { _replaceListData.clear(); }
     }
 
     // [v5-legacy] The baseline V5 stored for this list, in the hash of that time
-    originalListHash = ListHash::rebase(CFG.readSizeT(L"File", L"OriginalListHash", 0), replaceListData, nullptr);
+    _originalListHash = ListHash::rebase(CFG.readSizeT(L"File", L"OriginalListHash", 0), _replaceListData, nullptr);
 
     // Wrap the (possibly loaded) state into a primary tab so further
     // code paths uniformly use the tab model. snapshots/ is created
@@ -752,7 +752,7 @@ void MultiReplace::checkSingleTabForFileChange(int tabIndex)
             std::wstring shortenedFilePath = getShortenedFilePath(tab.filePath, 500);
             std::wstring message = LM.get(L"msgbox_file_modified_prompt", { shortenedFilePath });
 
-            int response = MessageBox(nppData._nppHandle, message.c_str(),
+            int response = MessageBox(g_nppData._nppHandle, message.c_str(),
                 LM.get(L"msgbox_title_reload").c_str(),
                 MB_YESNO | MB_ICONWARNING | MB_SETFOREGROUND);
             if (response == IDYES) {
@@ -780,23 +780,23 @@ void MultiReplace::checkSingleTabForFileChange(int tabIndex)
 // DPI-scaled defaults. Used by bootstrap paths creating the primary tab.
 void MultiReplace::applyDefaultColumnState()
 {
-    findColumnWidth = DEFAULT_COLUMN_WIDTH_FIND_scaled;
-    replaceColumnWidth = DEFAULT_COLUMN_WIDTH_REPLACE_scaled;
-    commentsColumnWidth = DEFAULT_COLUMN_WIDTH_COMMENTS_scaled;
-    findCountColumnWidth = DEFAULT_COLUMN_WIDTH_FIND_COUNT_scaled;
-    replaceCountColumnWidth = DEFAULT_COLUMN_WIDTH_REPLACE_COUNT_scaled;
+    _findColumnWidth = _defaultColumnWidthFindScaled;
+    _replaceColumnWidth = _defaultColumnWidthReplaceScaled;
+    _commentsColumnWidth = _defaultColumnWidthCommentsScaled;
+    _findCountColumnWidth = _defaultColumnWidthFindCountScaled;
+    _replaceCountColumnWidth = _defaultColumnWidthReplaceCountScaled;
 
-    isFindCountVisible = false;
-    isReplaceCountVisible = false;
-    isCommentsColumnVisible = false;
-    isTimestampColumnVisible = false;
-    isDeleteButtonVisible = true;
+    _isFindCountVisible = false;
+    _isReplaceCountVisible = false;
+    _isCommentsColumnVisible = false;
+    _isTimestampColumnVisible = false;
+    _isDeleteButtonVisible = true;
 
-    findColumnLockedEnabled = true;
-    replaceColumnLockedEnabled = false;
-    commentsColumnLockedEnabled = true;
+    _findColumnLockedEnabled = true;
+    _replaceColumnLockedEnabled = false;
+    _commentsColumnLockedEnabled = true;
 
-    columnOrder.clear();
+    _columnOrder.clear();
     initColumnOrder();
 }
 

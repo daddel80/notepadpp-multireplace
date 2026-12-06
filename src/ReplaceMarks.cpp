@@ -116,14 +116,14 @@ namespace ReplaceMarks {
     void Marks::applyStyle(const Send& view, const EditorPalette::Theme& theme) const
     {
         const auto color = static_cast<std::intptr_t>(EditorPalette::visible(theme.dark ? DARK_COLOR : LIGHT_COLOR, theme));
-        if (id_ >= 0) {
-            const auto id = static_cast<std::uintptr_t>(id_);
+        if (_id >= 0) {
+            const auto id = static_cast<std::uintptr_t>(_id);
             view(SCI_INDICSETSTYLE, id, INDIC_DOTS);
             view(SCI_INDICSETFORE, id, color);
             applyStroke(view);
         }
-        if (deletionId_ >= 0) {   // Scintilla sizes the triangle by the line's descent itself
-            const auto id = static_cast<std::uintptr_t>(deletionId_);
+        if (_deletionId >= 0) {   // Scintilla sizes the triangle by the line's descent itself
+            const auto id = static_cast<std::uintptr_t>(_deletionId);
             view(SCI_INDICSETSTYLE, id, INDIC_POINT);
             view(SCI_INDICSETFORE, id, color);
         }
@@ -131,8 +131,8 @@ namespace ReplaceMarks {
 
     void Marks::applyStroke(const Send& view) const
     {
-        if (id_ < 0) return;
-        const auto id = static_cast<std::uintptr_t>(id_);
+        if (_id < 0) return;
+        const auto id = static_cast<std::uintptr_t>(_id);
         const std::intptr_t dots = std::max<std::intptr_t>(1, (view(SCI_TEXTHEIGHT, 0, 0) + LINE_PER_DOT / 2) / LINE_PER_DOT);
         if (view(SCI_INDICGETSTROKEWIDTH, id, 0) != dots * 100) view(SCI_INDICSETSTROKEWIDTH, id, dots * 100);
     }
@@ -140,32 +140,32 @@ namespace ReplaceMarks {
     void Marks::setSource(Source source)
     {
         if (source.entry == 0) source = {};   // without an entry the rest names nothing
-        if (source == source_.source()) return;
-        source_ = { source.list, source.entry, std::string(source.find) };
+        if (source == _source.source()) return;
+        _source = { source.list, source.entry, std::string(source.find) };
     }
 
     void Marks::beforeReplace(const Send& doc, std::intptr_t pos, std::intptr_t length)
     {
-        pending_ = {};
+        _pending = {};
         const std::intptr_t docLength = doc(SCI_GETLENGTH, 0, 0);
-        if (id_ < 0 || pos < 0 || length < 0 || pos + length > docLength) return;
+        if (_id < 0 || pos < 0 || length < 0 || pos + length > docLength) return;
         const std::intptr_t document = doc(SCI_GETDOCPOINTER, 0, 0);
         dropStaleOf(doc, document);
-        pending_.doc = document;
-        pending_.pos = pos;
-        pending_.start = pos;
-        pending_.end = pos + length;
-        pending_.length = length;
+        _pending.doc = document;
+        _pending.pos = pos;
+        _pending.start = pos;
+        _pending.end = pos + length;
+        _pending.length = length;
 
         const Store* store = storeOf(document);
         if (!store) {   // the document has no marks yet
-            pending_.original.assign(textAt(doc, pos, length));
-            pending_.before = std::min(pending_.end + 1, docLength) - pos;
+            _pending.original.assign(textAt(doc, pos, length));
+            _pending.before = std::min(_pending.end + 1, docLength) - pos;
             return;
         }
 
         // The area takes in every mark the replaced text touches: marks give their record, the rest its text
-        const auto id = static_cast<std::uintptr_t>(id_);
+        const auto id = static_cast<std::uintptr_t>(_id);
         std::vector<Run> pieces;   // the marks, and the text between them with value 0
         const std::intptr_t stop = pos + length;
         std::intptr_t at = pos;
@@ -173,8 +173,8 @@ namespace ReplaceMarks {
             const std::intptr_t value = doc(SCI_INDICATORVALUEAT, id, pos - 1);
             const std::intptr_t end = value ? doc(SCI_INDICATOREND, id, pos - 1) : 0;
             if (end > pos) {
-                pending_.start = doc(SCI_INDICATORSTART, id, pos - 1);
-                pieces.push_back({ pending_.start, end, value });
+                _pending.start = doc(SCI_INDICATORSTART, id, pos - 1);
+                pieces.push_back({ _pending.start, end, value });
                 at = end;
             }
         }
@@ -186,64 +186,64 @@ namespace ReplaceMarks {
             pieces.push_back({ at, end, value });
             at = end;
         }
-        pending_.end = std::max(stop, at);
+        _pending.end = std::max(stop, at);
 
         // Deletions in the area, or at the place of an insertion, give their text where they were
         std::vector<Run> deletions;
-        for (Run cut = nextRun(doc, *store, deletionId_, pending_.start);
-             cut.start >= pending_.start && (cut.start < pending_.end || cut.start == pending_.start);
-             cut = nextRun(doc, *store, deletionId_, cut.end))
+        for (Run cut = nextRun(doc, *store, _deletionId, _pending.start);
+             cut.start >= _pending.start && (cut.start < _pending.end || cut.start == _pending.start);
+             cut = nextRun(doc, *store, _deletionId, cut.end))
             deletions.push_back(cut);
 
         std::size_t next = 0;
         for (const Run& piece : pieces) {
             if (piece.value) {   // the deletions on a mark's characters lie before its text
                 for (; next < deletions.size() && deletions[next].start < piece.end; ++next)
-                    pending_.original.append(recordText(*store, deletions[next].value));
-                if (known(*store, piece.value)) pending_.original.append(recordText(*store, piece.value));
-                else pending_.original.append(textAt(doc, piece.start, piece.end - piece.start));
+                    _pending.original.append(recordText(*store, deletions[next].value));
+                if (known(*store, piece.value)) _pending.original.append(recordText(*store, piece.value));
+                else _pending.original.append(textAt(doc, piece.start, piece.end - piece.start));
                 continue;
             }
             std::intptr_t from = piece.start;
             for (; next < deletions.size() && deletions[next].start < piece.end; ++next) {
-                pending_.original.append(textAt(doc, from, deletions[next].start - from));
-                pending_.original.append(recordText(*store, deletions[next].value));
+                _pending.original.append(textAt(doc, from, deletions[next].start - from));
+                _pending.original.append(recordText(*store, deletions[next].value));
                 from = deletions[next].start;
             }
-            pending_.original.append(textAt(doc, from, piece.end - from));
+            _pending.original.append(textAt(doc, from, piece.end - from));
         }
-        for (; next < deletions.size(); ++next) pending_.original.append(recordText(*store, deletions[next].value));
+        for (; next < deletions.size(); ++next) _pending.original.append(recordText(*store, deletions[next].value));
 
         if (pieces.size() + deletions.size() == 1) {   // one whole mark or deletion: its record stays
             const std::intptr_t only = pieces.empty() ? deletions.front().value : pieces.front().value;
-            pending_.reuse = known(*store, only) ? only : 0;
+            _pending.reuse = known(*store, only) ? only : 0;
         }
-        pending_.deletionAfter = pieces.empty() && !deletions.empty();
+        _pending.deletionAfter = pieces.empty() && !deletions.empty();
 
         // The area with the character after it, for undo: the replacement changes the marks of nothing else
-        const std::intptr_t to = std::min(pending_.end + 1, docLength);
-        pending_.before = to - pending_.start;
-        snapshot(doc, pending_.start, to, pending_.pieces);
+        const std::intptr_t to = std::min(_pending.end + 1, docLength);
+        _pending.before = to - _pending.start;
+        snapshot(doc, _pending.start, to, _pending.pieces);
     }
 
     bool Marks::afterReplace(const Send& doc, std::intptr_t newLength)
     {
-        Pending pending = std::move(pending_);
-        pending_ = {};
-        if (id_ < 0 || pending.doc == 0 || newLength < 0 || doc(SCI_GETDOCPOINTER, 0, 0) != pending.doc) return false;
+        Pending pending = std::move(_pending);
+        _pending = {};
+        if (_id < 0 || pending.doc == 0 || newLength < 0 || doc(SCI_GETDOCPOINTER, 0, 0) != pending.doc) return false;
         if (pending.length == 0 && newLength == 0) return false;   // nothing replaced
         const std::intptr_t end = pending.end + newLength - pending.length;
         const std::intptr_t length = doc(SCI_GETLENGTH, 0, 0);
         const bool removed = end <= pending.start;   // no text left: the mark goes on the character after it
 
         bool first = false;
-        if (!removed || (deletionId_ >= 0 && !pending.original.empty() && pending.start < length)) {
-            const auto found = stores_.find(pending.doc);
-            first = found == stores_.end();
-            Store& store = first ? stores_[pending.doc] : found->second;
+        if (!removed || (_deletionId >= 0 && !pending.original.empty() && pending.start < length)) {
+            const auto found = _stores.find(pending.doc);
+            first = found == _stores.end();
+            Store& store = first ? _stores[pending.doc] : found->second;
             const KeepCurrent keep(doc);
             if (removed) {   // a deletion right after the area now has the same place: it joins this one
-                const auto deletion = static_cast<std::uintptr_t>(deletionId_);
+                const auto deletion = static_cast<std::uintptr_t>(_deletionId);
                 const std::intptr_t after = doc(SCI_INDICATORVALUEAT, deletion, pending.start);
                 if (known(store, after) && doc(SCI_INDICATORSTART, deletion, pending.start) == pending.start) {
                     pending.original.append(recordText(store, after));
@@ -256,12 +256,12 @@ namespace ReplaceMarks {
             else if (store.records[static_cast<std::size_t>(pending.reuse) - 1].source == source) value = pending.reuse;
             else value = shareRecord(store, pending.reuse, source);
             if (removed) {
-                fill(doc, deletionId_, pending.start, 1, value);
+                fill(doc, _deletionId, pending.start, 1, value);
             }
             else {
-                fill(doc, id_, pending.start, end - pending.start, value);
-                fill(doc, deletionId_, pending.start, end - pending.start, 0);   // the deletions it took in, or one it inherited
-                if (pending.deletionAfter && end < length) fill(doc, deletionId_, end, 1, 0);
+                fill(doc, _id, pending.start, end - pending.start, value);
+                fill(doc, _deletionId, pending.start, end - pending.start, 0);   // the deletions it took in, or one it inherited
+                if (pending.deletionAfter && end < length) fill(doc, _deletionId, end, 1, 0);
             }
         }
 
@@ -281,46 +281,46 @@ namespace ReplaceMarks {
 
     void Marks::inserted(const Send& doc, std::intptr_t pos, std::intptr_t length, Step step)
     {
-        if (step != Step::Undo) replay_ = {};
-        if (id_ < 0 || length <= 0 || stores_.empty() || busy_) return;
+        if (step != Step::Undo) _replay = {};
+        if (_id < 0 || length <= 0 || _stores.empty() || _busy) return;
         const std::intptr_t document = doc(SCI_GETDOCPOINTER, 0, 0);
-        if (document == pending_.doc) return;   // MultiReplace's own replacement
+        if (document == _pending.doc) return;   // MultiReplace's own replacement
         if (step == Step::Undo && settle(doc, document, true, pos, length)) return;
 
         const KeepCurrent keep(doc);
         const std::intptr_t end = pos + length;
-        if (holds(doc, deletionId_, pos, length)) fill(doc, deletionId_, pos, length, 0);   // a neighbour's deletion
+        if (holds(doc, _deletionId, pos, length)) fill(doc, _deletionId, pos, length, 0);   // a neighbour's deletion
 
-        const auto id = static_cast<std::uintptr_t>(id_);
+        const auto id = static_cast<std::uintptr_t>(_id);
         const std::intptr_t around = (pos > 0 && end < doc(SCI_GETLENGTH, 0, 0)) ? doc(SCI_INDICATORVALUEAT, id, pos - 1) : 0;
         if (around && around == doc(SCI_INDICATORVALUEAT, id, end)) return;   // inside one mark: Scintilla filled it in
-        if (holds(doc, id_, pos, length)) fill(doc, id_, pos, length, 0);
+        if (holds(doc, _id, pos, length)) fill(doc, _id, pos, length, 0);
     }
 
     void Marks::deleting(const Send& doc, std::intptr_t pos, std::intptr_t length, Step step)
     {
-        capture_ = {};
-        if (step != Step::Edit || id_ < 0 || length <= 0 || busy_) return;
-        replay_ = {};
+        _capture = {};
+        if (step != Step::Edit || _id < 0 || length <= 0 || _busy) return;
+        _replay = {};
         const std::intptr_t document = doc(SCI_GETDOCPOINTER, 0, 0);
-        if (document == pending_.doc || !storeOf(document)) return;
+        if (document == _pending.doc || !storeOf(document)) return;
         std::vector<Piece> pieces;
         snapshot(doc, pos, pos + length, pieces);
-        if (!pieces.empty()) capture_ = { document, pos, length, std::move(pieces) };
+        if (!pieces.empty()) _capture = { document, pos, length, std::move(pieces) };
     }
 
     void Marks::deleted(const Send& doc, std::intptr_t pos, std::intptr_t length, Step step)
     {
-        if (step != Step::Undo) replay_ = {};
-        if (id_ < 0 || length <= 0 || busy_) return;
+        if (step != Step::Undo) _replay = {};
+        if (_id < 0 || length <= 0 || _busy) return;
         const std::intptr_t document = doc(SCI_GETDOCPOINTER, 0, 0);
         if (step == Step::Undo) {
             settle(doc, document, false, pos, length);
             return;
         }
-        if (step != Step::Edit || capture_.doc != document || capture_.pos != pos || capture_.length != length) return;
-        const Capture capture = std::move(capture_);
-        capture_ = {};
+        if (step != Step::Edit || _capture.doc != document || _capture.pos != pos || _capture.length != length) return;
+        const Capture capture = std::move(_capture);
+        _capture = {};
         if (!fits32(length)) return;
         Entry entry;
         entry.pos = pos;
@@ -334,15 +334,15 @@ namespace ReplaceMarks {
     {
         if ((token >> 24) != TOKEN_TAG) return false;
         const std::intptr_t document = doc(SCI_GETDOCPOINTER, 0, 0);
-        const auto found = journals_.find(document);
+        const auto found = _journals.find(document);
         const auto index = static_cast<std::uint32_t>(token & TOKEN_INDEXES);
-        replay_ = {};
-        if (found == journals_.end() || index < found->second.base || index - found->second.base >= found->second.entries.size())
+        _replay = {};
+        if (found == _journals.end() || index < found->second.base || index - found->second.base >= found->second.entries.size())
             return true;   // from before a clear
         Journal& journal = found->second;
         if (undo) {   // the step comes before the change's text: the marks follow once the text is back
             journal.redoFrom = index;
-            replay_ = { document, index, -1 };
+            _replay = { document, index, -1 };
             return true;
         }
         journal.redoFrom = index + 1;
@@ -354,30 +354,30 @@ namespace ReplaceMarks {
     // An undo under way: the entry's text is back with its last change, then its marks; the other view reports that again
     bool Marks::settle(const Send& doc, std::intptr_t document, bool insertion, std::intptr_t pos, std::intptr_t length)
     {
-        if (replay_.doc == 0) return false;
-        const auto found = journals_.find(replay_.doc);
-        if (replay_.doc != document || found == journals_.end() || replay_.index - found->second.base >= found->second.entries.size()) {
-            replay_ = {};
+        if (_replay.doc == 0) return false;
+        const auto found = _journals.find(_replay.doc);
+        if (_replay.doc != document || found == _journals.end() || _replay.index - found->second.base >= found->second.entries.size()) {
+            _replay = {};
             return false;
         }
         const Journal& journal = found->second;
-        const Entry& entry = journal.entries[replay_.index - journal.base];
+        const Entry& entry = journal.entries[_replay.index - journal.base];
         const bool last = pos == entry.pos
             && (insertion ? (entry.removed > 0 && static_cast<std::uintmax_t>(length) == entry.removed)
                           : (entry.removed == 0 && static_cast<std::uintmax_t>(length) == entry.inserted));
         const std::intptr_t now = doc(SCI_GETLENGTH, 0, 0);
-        if (replay_.done >= 0) {
-            if (last && now == replay_.done) return true;
-            replay_ = {};
+        if (_replay.done >= 0) {
+            if (last && now == _replay.done) return true;
+            _replay = {};
             return false;
         }
         if (last) {
             restore(doc, entry.start, entry.before, journal.pieces.data() + entry.first, entry.beforePieces);
-            replay_.done = now;
+            _replay.done = now;
             return true;
         }
         const bool firstOfTwo = !insertion && entry.removed > 0 && pos == entry.pos && static_cast<std::uintmax_t>(length) == entry.inserted;
-        if (!firstOfTwo) replay_ = {};   // the inserted text goes first, then the removed text comes back
+        if (!firstOfTwo) _replay = {};   // the inserted text goes first, then the removed text comes back
         return false;
     }
 
@@ -400,16 +400,16 @@ namespace ReplaceMarks {
     template <typename Visit>
     void Marks::eachMark(const Send& doc, const Store& store, std::intptr_t pos, Visit visit) const
     {
-        Run mark = nextRun(doc, store, id_, pos);
-        Run deletion = nextRun(doc, store, deletionId_, pos);
+        Run mark = nextRun(doc, store, _id, pos);
+        Run deletion = nextRun(doc, store, _deletionId, pos);
         while (mark.start >= 0 || deletion.start >= 0) {
             if (deletion.start >= 0 && (mark.start < 0 || deletion.start <= mark.start)) {
                 if (!visit(Span{ deletion.start, deletion.start }, deletion.value)) return;
-                deletion = nextRun(doc, store, deletionId_, deletion.end);
+                deletion = nextRun(doc, store, _deletionId, deletion.end);
             }
             else {
                 if (!visit(Span{ mark.start, mark.end }, mark.value)) return;
-                mark = nextRun(doc, store, id_, mark.end);
+                mark = nextRun(doc, store, _id, mark.end);
             }
         }
     }
@@ -426,16 +426,16 @@ namespace ReplaceMarks {
     {
         const Store* store = storeOf(doc);
         if (!store || pos < 0 || pos >= doc(SCI_GETLENGTH, 0, 0)) return {};
-        const auto id = static_cast<std::uintptr_t>(id_);
+        const auto id = static_cast<std::uintptr_t>(_id);
         if (!known(*store, doc(SCI_INDICATORVALUEAT, id, pos))) return {};
         return { doc(SCI_INDICATORSTART, id, pos), doc(SCI_INDICATOREND, id, pos) };
     }
 
     Span Marks::deletionAt(const Send& doc, std::intptr_t pos) const
     {
-        const Store* store = deletionId_ < 0 ? nullptr : storeOf(doc);
+        const Store* store = _deletionId < 0 ? nullptr : storeOf(doc);
         if (!store || pos < 0 || pos >= doc(SCI_GETLENGTH, 0, 0)) return {};
-        const auto id = static_cast<std::uintptr_t>(deletionId_);
+        const auto id = static_cast<std::uintptr_t>(_deletionId);
         if (!known(*store, doc(SCI_INDICATORVALUEAT, id, pos)) || doc(SCI_INDICATORSTART, id, pos) != pos) return {};
         return { pos, pos };
     }
@@ -462,7 +462,7 @@ namespace ReplaceMarks {
 
     const Marks::Record* Marks::recordOf(const Send& doc, Span mark, const Store*& store) const
     {
-        const int id = mark.start < mark.end ? id_ : deletionId_;
+        const int id = mark.start < mark.end ? _id : _deletionId;
         store = (id < 0 || mark.start < 0) ? nullptr : storeOf(doc);
         if (!store || mark.start >= doc(SCI_GETLENGTH, 0, 0)) return nullptr;
         const std::intptr_t value = doc(SCI_INDICATORVALUEAT, static_cast<std::uintptr_t>(id), mark.start);
@@ -532,16 +532,16 @@ namespace ReplaceMarks {
         const Store& store = *storeOf(document);
         std::intptr_t shift = 0;   // how much longer the restored texts are than their marks
         const KeepCurrent keep(doc);
-        busy_ = true;
+        _busy = true;
         doc(SCI_BEGINUNDOACTION, 0, 0);
         for (auto mark = marks.rbegin(); mark != marks.rend(); ++mark) {   // from the last one: the earlier stay in place
             const bool deletion = mark->start == mark->end;
-            const auto id = static_cast<std::uintptr_t>(deletion ? deletionId_ : id_);
+            const auto id = static_cast<std::uintptr_t>(deletion ? _deletionId : _id);
             const std::intptr_t value = doc(SCI_INDICATORVALUEAT, id, mark->start);
             if (!known(store, value)) continue;
             std::intptr_t before = 0;   // a deletion right before a mark sits on its first character: it stays there
             if (!deletion && deletionAt(doc, mark->start).found())
-                before = doc(SCI_INDICATORVALUEAT, static_cast<std::uintptr_t>(deletionId_), mark->start);
+                before = doc(SCI_INDICATORVALUEAT, static_cast<std::uintptr_t>(_deletionId), mark->start);
             const std::string_view original = recordText(store, value);
             const auto length = static_cast<std::intptr_t>(original.size());
 
@@ -551,10 +551,10 @@ namespace ReplaceMarks {
 
             doc(SCI_SETTARGETRANGE, static_cast<std::uintptr_t>(mark->start), mark->end);
             doc(SCI_REPLACETARGET, original.size(), reinterpret_cast<std::intptr_t>(original.data()));
-            fill(doc, id_, mark->start, length, 0);   // the value Scintilla gave the text from its neighbours
-            fill(doc, deletionId_, mark->start, deletion ? length + 1 : length, 0);   // with a deletion, the one undone
+            fill(doc, _id, mark->start, length, 0);   // the value Scintilla gave the text from its neighbours
+            fill(doc, _deletionId, mark->start, deletion ? length + 1 : length, 0);   // with a deletion, the one undone
             const std::intptr_t now = doc(SCI_GETLENGTH, 0, 0);
-            if (before && mark->start < now) fill(doc, deletionId_, mark->start, 1, before);
+            if (before && mark->start < now) fill(doc, _deletionId, mark->start, 1, before);
             shift += length - (mark->end - mark->start);
 
             if (fits32(mark->end - mark->start) && fits32(length) && fits32(wasEnd - mark->start)) {
@@ -569,41 +569,41 @@ namespace ReplaceMarks {
             }
         }
         doc(SCI_ENDUNDOACTION, 0, 0);
-        busy_ = false;
+        _busy = false;
         return { marks.front().start, marks.back().end + shift };
     }
 
     void Marks::clear(const Send& doc)
     {
-        pending_ = {};
-        if (id_ < 0) return;
+        _pending = {};
+        if (_id < 0) return;
         const std::intptr_t document = doc(SCI_GETDOCPOINTER, 0, 0);
         dropJournal(document);
-        const bool marked = stores_.erase(document) > 0;
-        if (stale_.erase(document) > 0 || marked) clearAll(doc, id_, deletionId_);
+        const bool marked = _stores.erase(document) > 0;
+        if (_stale.erase(document) > 0 || marked) clearAll(doc, _id, _deletionId);
     }
 
     void Marks::retire()
     {
-        pending_ = {};
-        for (const auto& entry : stores_) stale_.insert(entry.first);
-        stores_.clear();
-        for (auto& journal : journals_) dropJournal(journal.first);
+        _pending = {};
+        for (const auto& entry : _stores) _stale.insert(entry.first);
+        _stores.clear();
+        for (auto& journal : _journals) dropJournal(journal.first);
     }
 
     void Marks::dropStale(const Send& doc)
     {
-        if (id_ < 0 || stale_.empty()) return;
+        if (_id < 0 || _stale.empty()) return;
         dropStaleOf(doc, doc(SCI_GETDOCPOINTER, 0, 0));
     }
 
     void Marks::forget(std::intptr_t document)
     {
         dropJournal(document);
-        journals_.erase(document);
-        stores_.erase(document);
-        stale_.erase(document);
-        if (pending_.doc == document) pending_ = {};
+        _journals.erase(document);
+        _stores.erase(document);
+        _stale.erase(document);
+        if (_pending.doc == document) _pending = {};
     }
 
     bool Marks::known(const Store& store, std::intptr_t value) noexcept
@@ -639,35 +639,35 @@ namespace ReplaceMarks {
     // The current source among those of the store, added on its first use; 0 for none
     std::uint32_t Marks::sourceIn(Store& store) const
     {
-        if (source_.entry == 0) return 0;
+        if (_source.entry == 0) return 0;
         for (std::size_t i = store.sources.size(); i-- > 0;) {   // mostly the last one
-            if (store.sources[i].source() == source_.source()) return static_cast<std::uint32_t>(i + 1);
+            if (store.sources[i].source() == _source.source()) return static_cast<std::uint32_t>(i + 1);
         }
-        store.sources.push_back(source_);
+        store.sources.push_back(_source);
         return static_cast<std::uint32_t>(store.sources.size());
     }
 
     const Marks::Store* Marks::storeOf(std::intptr_t document) const
     {
-        const auto found = stores_.find(document);
-        return found == stores_.end() ? nullptr : &found->second;
+        const auto found = _stores.find(document);
+        return found == _stores.end() ? nullptr : &found->second;
     }
 
     const Marks::Store* Marks::storeOf(const Send& doc) const
     {
-        return (id_ < 0 || stores_.empty()) ? nullptr : storeOf(doc(SCI_GETDOCPOINTER, 0, 0));
+        return (_id < 0 || _stores.empty()) ? nullptr : storeOf(doc(SCI_GETDOCPOINTER, 0, 0));
     }
 
     void Marks::dropStaleOf(const Send& doc, std::intptr_t document)
     {
-        if (stale_.erase(document) > 0) clearAll(doc, id_, deletionId_);
+        if (_stale.erase(document) > 0) clearAll(doc, _id, _deletionId);
     }
 
     // The runs of both indicators in [from, to), appended to pieces; their number
     std::uint32_t Marks::snapshot(const Send& doc, std::intptr_t from, std::intptr_t to, std::vector<Piece>& pieces) const
     {
         const std::size_t count = pieces.size();
-        for (const int id : { id_, deletionId_ }) {
+        for (const int id : { _id, _deletionId }) {
             if (id < 0) continue;
             const auto indicator = static_cast<std::uintptr_t>(id);
             for (std::intptr_t pos = from; pos < to;) {
@@ -676,7 +676,7 @@ namespace ReplaceMarks {
                 if (end <= pos || end > to) end = to;   // the document never held it, or the run goes on
                 if (value > 0 && static_cast<std::size_t>(value) <= VALUE_LIMIT) {
                     pieces.push_back({ static_cast<std::uint32_t>(pos - from), static_cast<std::uint32_t>(end - pos),
-                        static_cast<std::uint32_t>(value) | (id == deletionId_ ? DELETION_PIECE : 0u) });
+                        static_cast<std::uint32_t>(value) | (id == _deletionId ? DELETION_PIECE : 0u) });
                 }
                 pos = end;
             }
@@ -689,11 +689,11 @@ namespace ReplaceMarks {
     {
         if (length == 0 || from < 0 || from + static_cast<std::intptr_t>(length) > doc(SCI_GETLENGTH, 0, 0)) return;
         const KeepCurrent keep(doc);
-        fill(doc, id_, from, length, 0);
-        fill(doc, deletionId_, from, length, 0);
+        fill(doc, _id, from, length, 0);
+        fill(doc, _deletionId, from, length, 0);
         for (std::uint32_t i = 0; i < count; ++i) {
             const Piece& piece = pieces[i];
-            fill(doc, (piece.value & DELETION_PIECE) ? deletionId_ : id_, from + piece.offset, piece.length, piece.value & ~DELETION_PIECE);
+            fill(doc, (piece.value & DELETION_PIECE) ? _deletionId : _id, from + piece.offset, piece.length, piece.value & ~DELETION_PIECE);
         }
     }
 
@@ -701,7 +701,7 @@ namespace ReplaceMarks {
     bool Marks::record(const Send& doc, std::intptr_t document, Entry entry, const std::vector<Piece>& before, bool coalesce)
     {
         if (!doc(SCI_GETUNDOCOLLECTION, 0, 0)) return false;
-        Journal& journal = journals_[document];
+        Journal& journal = _journals[document];
         const std::size_t live = journal.entries.size();
         const std::size_t undone = journal.redoFrom >= journal.base ? journal.redoFrom - journal.base : live;
         if (undone < live) {   // the undo history dropped these with the change that reached it
@@ -730,8 +730,8 @@ namespace ReplaceMarks {
     // Its tokens left in the undo history find no entry any more
     void Marks::dropJournal(std::intptr_t document)
     {
-        const auto found = journals_.find(document);
-        if (found != journals_.end()) {
+        const auto found = _journals.find(document);
+        if (found != _journals.end()) {
             Journal& journal = found->second;
             const std::size_t next = journal.base + journal.entries.size();
             journal.base = static_cast<std::uint32_t>(std::min<std::size_t>(next, TOKEN_INDEXES + 1));
@@ -739,8 +739,8 @@ namespace ReplaceMarks {
             journal.entries = {};
             journal.pieces = {};
         }
-        if (replay_.doc == document) replay_ = {};
-        if (capture_.doc == document) capture_ = {};
+        if (_replay.doc == document) _replay = {};
+        if (_capture.doc == document) _capture = {};
     }
 
     Tip tipText(std::string_view label, std::string_view empty, std::string_view space, std::string_view original,

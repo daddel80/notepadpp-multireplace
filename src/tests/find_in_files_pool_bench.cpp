@@ -98,7 +98,7 @@
 #include "CaseFolder.h"
 #include "Document.h"
 
-NppData nppData{};
+NppData g_nppData{};
 
 using namespace Scintilla;
 using namespace Scintilla::Internal;

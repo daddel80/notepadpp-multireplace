@@ -18,7 +18,7 @@
 #include "ListColumns.h"
 #include "StaticDialog/resource.h"
 
-const LangKV kEnglishPairs[] = {
+const LangKv ENGLISH_PAIRS[] = {
 { L"panel_find_what", L"Find what:" },
 { L"panel_replace_with", L"Replace with:" },
 { L"panel_match_whole_word_only", L"Match whole word only" },
@@ -525,13 +525,13 @@ const LangKV kEnglishPairs[] = {
 
 };
 
-const size_t kEnglishPairsCount = sizeof(kEnglishPairs) / sizeof(kEnglishPairs[0]);
+const size_t ENGLISH_PAIRS_COUNT = sizeof(ENGLISH_PAIRS) / sizeof(ENGLISH_PAIRS[0]);
 
 // ============================================================
 // Main Panel: Control Text Mappings
 // ============================================================
 
-const UITextMapping kControlTextMappings[] = {
+const UiTextMapping CONTROL_TEXT_MAPPINGS[] = {
     // Labels
     { IDC_STATIC_FIND,                 L"panel_find_what" },
     { IDC_STATIC_REPLACE,              L"panel_replace_with" },
@@ -579,13 +579,13 @@ const UITextMapping kControlTextMappings[] = {
     { IDC_CANCEL_REPLACE_BUTTON,       L"panel_cancel_replace" },
 };
 
-const size_t kControlTextMappingsCount = sizeof(kControlTextMappings) / sizeof(kControlTextMappings[0]);
+const size_t CONTROL_TEXT_MAPPINGS_COUNT = sizeof(CONTROL_TEXT_MAPPINGS) / sizeof(CONTROL_TEXT_MAPPINGS[0]);
 
 // ============================================================
 // Main Panel: Tooltip Mappings (for future use when tooltips are centralized)
 // ============================================================
 
-const UITooltipMapping kTooltipMappings[] = {
+const UiTooltipMapping TOOLTIP_MAPPINGS[] = {
     { IDC_COLUMN_NUM_EDIT,             L"tooltip_columns" },
     { IDC_DELIMITER_EDIT,              L"tooltip_delimiter" },
     { IDC_QUOTECHAR_EDIT,              L"tooltip_quote" },
@@ -602,38 +602,38 @@ const UITooltipMapping kTooltipMappings[] = {
     { IDC_SAVE_BUTTON,                 L"tooltip_save" },
 };
 
-const size_t kTooltipMappingsCount = sizeof(kTooltipMappings) / sizeof(kTooltipMappings[0]);
+const size_t TOOLTIP_MAPPINGS_COUNT = sizeof(TOOLTIP_MAPPINGS) / sizeof(TOOLTIP_MAPPINGS[0]);
 
 // ============================================================
 // ListView Header Text Mappings
 // ============================================================
 
-const UIHeaderMapping kHeaderTextMappings[] = {
-    { ColumnID::FIND_COUNT,    L"header_find_count" },
-    { ColumnID::REPLACE_COUNT, L"header_replace_count" },
-    { ColumnID::FIND_TEXT,     L"header_find" },
-    { ColumnID::REPLACE_TEXT,  L"header_replace" },
-    { ColumnID::WHOLE_WORD,    L"header_whole_word" },
-    { ColumnID::MATCH_CASE,    L"header_match_case" },
-    { ColumnID::FORMULA_SUPPORT, L"header_formula_support" },
-    { ColumnID::EXTENDED,      L"header_extended" },
-    { ColumnID::REGEX,         L"header_regex" },
-    { ColumnID::COMMENTS,      L"header_comments" },
-    { ColumnID::LAST_MODIFIED, L"header_timestamp" },
+const UiHeaderMapping HEADER_TEXT_MAPPINGS[] = {
+    { ColumnId::FindCount,    L"header_find_count" },
+    { ColumnId::ReplaceCount, L"header_replace_count" },
+    { ColumnId::Find,     L"header_find" },
+    { ColumnId::Replace,  L"header_replace" },
+    { ColumnId::WholeWord,    L"header_whole_word" },
+    { ColumnId::MatchCase,    L"header_match_case" },
+    { ColumnId::FormulaSupport, L"header_formula_support" },
+    { ColumnId::Extended,      L"header_extended" },
+    { ColumnId::Regex,         L"header_regex" },
+    { ColumnId::Comments,      L"header_comments" },
+    { ColumnId::LastModified, L"header_timestamp" },
 };
 
-const size_t kHeaderTextMappingsCount = sizeof(kHeaderTextMappings) / sizeof(kHeaderTextMappings[0]);
+const size_t HEADER_TEXT_MAPPINGS_COUNT = sizeof(HEADER_TEXT_MAPPINGS) / sizeof(HEADER_TEXT_MAPPINGS[0]);
 
 // ============================================================
 // ListView Header Tooltip Mappings
 // ============================================================
 
-const UIHeaderMapping kHeaderTooltipMappings[] = {
-    { ColumnID::WHOLE_WORD,    L"tooltip_header_whole_word" },
-    { ColumnID::MATCH_CASE,    L"tooltip_header_match_case" },
-    { ColumnID::FORMULA_SUPPORT, L"tooltip_header_formula_support" },
-    { ColumnID::EXTENDED,      L"tooltip_header_extended" },
-    { ColumnID::REGEX,         L"tooltip_header_regex" },
+const UiHeaderMapping HEADER_TOOLTIP_MAPPINGS[] = {
+    { ColumnId::WholeWord,    L"tooltip_header_whole_word" },
+    { ColumnId::MatchCase,    L"tooltip_header_match_case" },
+    { ColumnId::FormulaSupport, L"tooltip_header_formula_support" },
+    { ColumnId::Extended,      L"tooltip_header_extended" },
+    { ColumnId::Regex,         L"tooltip_header_regex" },
 };
 
-const size_t kHeaderTooltipMappingsCount = sizeof(kHeaderTooltipMappings) / sizeof(kHeaderTooltipMappings[0]);
+const size_t HEADER_TOOLTIP_MAPPINGS_COUNT = sizeof(HEADER_TOOLTIP_MAPPINGS) / sizeof(HEADER_TOOLTIP_MAPPINGS[0]);

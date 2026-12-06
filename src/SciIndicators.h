@@ -30,19 +30,19 @@ namespace SciIndicators {
     class KeepCurrent {
     public:
         explicit KeepCurrent(const Send& doc)
-            : doc_(doc), indicator_(doc(SCI_GETINDICATORCURRENT, 0, 0)), value_(doc(SCI_GETINDICATORVALUE, 0, 0)) {}
+            : _doc(doc), _indicator(doc(SCI_GETINDICATORCURRENT, 0, 0)), _value(doc(SCI_GETINDICATORVALUE, 0, 0)) {}
         ~KeepCurrent()
         {
-            doc_(SCI_SETINDICATORCURRENT, static_cast<std::uintptr_t>(indicator_), 0);
-            doc_(SCI_SETINDICATORVALUE, static_cast<std::uintptr_t>(value_), 0);
+            _doc(SCI_SETINDICATORCURRENT, static_cast<std::uintptr_t>(_indicator), 0);
+            _doc(SCI_SETINDICATORVALUE, static_cast<std::uintptr_t>(_value), 0);
         }
         KeepCurrent(const KeepCurrent&) = delete;
         KeepCurrent& operator=(const KeepCurrent&) = delete;
 
     private:
-        const Send& doc_;
-        const std::intptr_t indicator_;
-        const std::intptr_t value_;
+        const Send& _doc;
+        const std::intptr_t _indicator;
+        const std::intptr_t _value;
     };
 
     // Calls visit(start, end, value) for every run of the indicator, the unmarked ones with value 0

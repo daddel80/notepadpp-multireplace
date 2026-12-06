@@ -116,7 +116,7 @@ namespace MultiReplaceEngine {
 
         // Case-insensitive byte compare for ASCII names. NAME_TABLE entries
         // are stored in lowercase, so we only fold the input side.
-        inline bool nameMatchesCI(const char* input, const char* name, std::size_t n)
+        inline bool nameMatchesCi(const char* input, const char* name, std::size_t n)
         {
             for (std::size_t k = 0; k < n; ++k) {
                 if (asciiToLower(input[k]) != name[k]) {
@@ -140,7 +140,7 @@ namespace MultiReplaceEngine {
                 // to our functions at runtime. The analyzer must follow the
                 // same rule or it would silently skip those calls and the ring
                 // would be sized at 0, making `Num(1, 1)` always return NaN.
-                if (!nameMatchesCI(text.data() + i, entry.name, entry.length)) {
+                if (!nameMatchesCi(text.data() + i, entry.name, entry.length)) {
                     continue;
                 }
                 const std::size_t after = i + entry.length;

@@ -17,19 +17,19 @@
 #pragma once
 
 // Columns of the replace list
-enum ColumnID {
-    INVALID = -1,
-    FIND_COUNT,         // 0
-    REPLACE_COUNT,      // 1
-    SELECTION,          // 2
-    FIND_TEXT,          // 3
-    REPLACE_TEXT,       // 4
-    WHOLE_WORD,         // 5
-    MATCH_CASE,         // 6
-    FORMULA_SUPPORT,      // 7
-    EXTENDED,           // 8
-    REGEX,              // 9
-    COMMENTS,           // 10
-    LAST_MODIFIED,      // 11
-    DELETE_BUTTON       // 12
+enum class ColumnId {
+    Invalid = -1,
+    FindCount,         // 0
+    ReplaceCount,      // 1
+    Selection,          // 2
+    Find,          // 3
+    Replace,       // 4
+    WholeWord,         // 5
+    MatchCase,         // 6
+    FormulaSupport,      // 7
+    Extended,           // 8
+    Regex,              // 9
+    Comments,           // 10
+    LastModified,      // 11
+    DeleteButton       // 12
 };

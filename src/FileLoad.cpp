@@ -83,7 +83,7 @@ namespace FileLoad {
         };
 
         // Check for BOM (Byte Order Mark) - files with BOM are definitely text
-        bool hasBOM(const char* data, size_t len)
+        bool hasBom(const char* data, size_t len)
         {
             if (len < 2) return false;
 
@@ -113,11 +113,11 @@ namespace FileLoad {
 
         // UTF-16 LE without BOM: the pre-checks and probe of N++, which tests its first block of 128 KB + 4 bytes.
         // A file of odd length within that block is no UTF-16; a longer one is, its dangling last byte dropped.
-        bool isUtf16NoBomLE(const char* data, size_t len, uint64_t fileSize)
+        bool isUtf16NoBomLe(const char* data, size_t len, uint64_t fileSize)
         {
-            constexpr uint64_t nppFirstBlock = 128 * 1024 + 4;
+            constexpr uint64_t NPP_FIRST_BLOCK = 128 * 1024 + 4;
             const unsigned char* u = reinterpret_cast<const unsigned char*>(data);
-            if (!(len > 1 && (std::min)(fileSize, nppFirstBlock) % 2 == 0 && u[0] != 0 && u[1] == 0))
+            if (!(len > 1 && (std::min)(fileSize, NPP_FIRST_BLOCK) % 2 == 0 && u[0] != 0 && u[1] == 0))
                 return false;
             INT uniTest = IS_TEXT_UNICODE_STATISTICS;
             return ::IsTextUnicode(data, static_cast<int>(len), &uniTest) != FALSE;
@@ -152,8 +152,8 @@ namespace FileLoad {
             if (!in.read(content.data(), headerSize, headerLen, nullptr)) return skip(SkipReason::Unreadable);
             content.resize(headerLen);
 
-            const bool bom = hasBOM(content.data(), content.size());
-            const bool utf16NoBom = !bom && isUtf16NoBomLE(content.data(), content.size(), fileSize);
+            const bool bom = hasBom(content.data(), content.size());
+            const bool utf16NoBom = !bom && isUtf16NoBomLe(content.data(), content.size(), fileSize);
             const bool binary = !bom && !utf16NoBom && hasNullBytes(content.data(), content.size());
             if (binary && options.skipBinary) return skip(SkipReason::Binary);
 
@@ -175,8 +175,8 @@ namespace FileLoad {
                 // Binary skip off: the bytes are searched as they are (N++ behavior). Valid UTF-8 only sets the
                 // codepage for patterns and dock lines; detectEncoding's text heuristics would guess wrong here.
                 if (Encoding::isValidUtf8(content.data(), content.size())) {
-                    r.enc.kind = Encoding::Kind::UTF8;
-                    r.enc.withBOM = false;
+                    r.enc.kind = Encoding::Kind::Utf8;
+                    r.enc.withBom = false;
                     r.enc.bomBytes = 0;
                 }
                 r.kind = LoadKind::RawBytes;
@@ -184,11 +184,11 @@ namespace FileLoad {
             }
 
             // UTF-16 without BOM stays decided on the header: the whole file may have an odd length
-            if (utf16NoBom) r.enc.kind = Encoding::Kind::UTF16LE;
+            if (utf16NoBom) r.enc.kind = Encoding::Kind::Utf16Le;
             else r.enc = Encoding::detectEncoding(content.data(), content.size());
 
             // UTF-8 is searched as it is: decoding would copy the same bytes, and they write back unchanged
-            if (r.enc.kind == Encoding::Kind::UTF8) {
+            if (r.enc.kind == Encoding::Kind::Utf8) {
                 content.erase(0, static_cast<size_t>(r.enc.bomBytes));
                 return r;
             }

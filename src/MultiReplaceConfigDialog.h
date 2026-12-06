@@ -31,7 +31,7 @@ public:
     ~MultiReplaceConfigDialog();
 
     void init(HINSTANCE hInst, HWND hParent);
-    void refreshUILanguage();
+    void refreshUiLanguage();
     void onThemeChanged();
 
 protected:
@@ -41,9 +41,9 @@ private:
     // -------------------------------------------------------------------------
     // UI Creation & Management
     // -------------------------------------------------------------------------
-    void createUI();
-    void initUI();
-    void resizeUI();
+    void createUi();
+    void initUi();
+    void resizeUi();
     void showCategory(int index);
     HWND createPanel();
     void applyInternalTheme();
@@ -64,7 +64,7 @@ private:
     // Business Logic
     // -------------------------------------------------------------------------
     void resetToDefaults();
-    void loadSettingsToConfigUI(bool reloadFile = true);
+    void loadSettingsToConfigUi(bool reloadFile = true);
     void applyConfigToSettings();
 
     // -------------------------------------------------------------------------
@@ -118,14 +118,14 @@ private:
     HWND _hHelpTip = nullptr;   // balloon of the (?) markers, asks the dialog for their text
 
     // Subclass procedure for checkbox to notify dialog on click
-    static LRESULT CALLBACK CheckboxSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData);
+    static LRESULT CALLBACK checkboxSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData);
 
     // Subclass for Panels
-    static LRESULT CALLBACK PanelSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData);
+    static LRESULT CALLBACK panelSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData);
 
     // State
     int _currentCategory = -1;
-    DPIManager* dpiMgr = nullptr;
+    DpiManager* _dpiMgr = nullptr;
     HFONT _hCategoryFont = nullptr;
 
     // Store user scale locally (from INI) to combine with System DPI
@@ -160,36 +160,36 @@ private:
 
     // Simplified layout manager for grid-like positioning
     struct LayoutBuilder {
-        MultiReplaceConfigDialog* dlg;
-        HWND parent;
-        int x, y, width;
-        int stepY;
+        MultiReplaceConfigDialog* _dlg;
+        HWND _parent;
+        int _x, _y, _width;
+        int _stepY;
 
         LayoutBuilder(MultiReplaceConfigDialog* d, HWND p, int px, int py, int w, int step)
-            : dlg(d), parent(p), x(px), y(py), width(w), stepY(step) {
+            : _dlg(d), _parent(p), _x(px), _y(py), _width(w), _stepY(step) {
         }
 
-        void AddCheckbox(int id, const TCHAR* text) {
-            dlg->createCheckBox(parent, x, y, width, id, text);
-            y += stepY;
+        void addCheckbox(int id, const TCHAR* text) {
+            _dlg->createCheckBox(_parent, _x, _y, _width, id, text);
+            _y += _stepY;
         }
 
-        void AddLabel(int id, const TCHAR* text, int w = 160, int h = 18) {
-            dlg->createStaticText(parent, x, y, w, h, id, text);
+        void addLabel(int id, const TCHAR* text, int w = 160, int h = 18) {
+            _dlg->createStaticText(_parent, _x, _y, w, h, id, text);
         }
 
-        void AddNumberEdit(int id, int ex, int ey, int ew, int eh) {
-            dlg->createNumberEdit(parent, x + ex, y + ey, ew, eh, id);
+        void addNumberEdit(int id, int ex, int ey, int ew, int eh) {
+            _dlg->createNumberEdit(_parent, _x + ex, _y + ey, ew, eh, id);
         }
 
-        void AddSpace(int pixels) { y += pixels; }
+        void addSpace(int pixels) { _y += pixels; }
 
-        LayoutBuilder BeginGroup(int gx, int gy, int gw, int gh, int padX, int padTop, int id, const TCHAR* title) {
-            dlg->createGroupBox(parent, gx, gy, gw, gh, id, title);
-            return LayoutBuilder(dlg, parent, gx + padX, gy + padTop, gw - 2 * padX, stepY);
+        LayoutBuilder beginGroup(int gx, int gy, int gw, int gh, int padX, int padTop, int id, const TCHAR* title) {
+            _dlg->createGroupBox(_parent, gx, gy, gw, gh, id, title);
+            return LayoutBuilder(_dlg, _parent, gx + padX, gy + padTop, gw - 2 * padX, _stepY);
         }
 
-        void AddLabeledSlider(int labelId, const TCHAR* text, int sliderId,
+        void addLabeledSlider(int labelId, const TCHAR* text, int sliderId,
             int sliderX, int sliderW, int minV, int maxV,
             int rowAdvance = 40,
             int labelW = 150,
@@ -198,10 +198,10 @@ private:
             int tickMark = -1)
         {
             int labelH = 18;
-            AddLabel(labelId, text, labelW, labelH);
-            HWND hTrack = dlg->createSlider(parent, x + sliderX, y + sliderYOffset, sliderW, sliderH, sliderId, minV, maxV, tickMark);
+            addLabel(labelId, text, labelW, labelH);
+            HWND hTrack = _dlg->createSlider(_parent, _x + sliderX, _y + sliderYOffset, sliderW, sliderH, sliderId, minV, maxV, tickMark);
             (void)hTrack;
-            y += rowAdvance;
+            _y += rowAdvance;
         }
     };
 
@@ -211,7 +211,7 @@ private:
 
     struct Binding {
         HWND* panelHandlePtr;
-        int controlID;
+        int controlId;
         ControlType control;
         ValueType value;
         std::size_t offset;
@@ -223,6 +223,6 @@ private:
     bool _bindingsRegistered = false;
 
     void registerBindingsOnce();
-    void applyBindingsToUI_Generic(void* settingsPtr);
-    void readBindingsFromUI_Generic(void* settingsPtr);
+    void applyBindingsToUiGeneric(void* settingsPtr);
+    void readBindingsFromUiGeneric(void* settingsPtr);
 };

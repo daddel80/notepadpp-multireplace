@@ -111,7 +111,7 @@ bool ConfigManager::save(const std::wstring& file) const
     // Preferred section order: editable settings first (grouped by function),
     // machine state last. Any section not listed here is written afterwards
     // in alphabetical order, so nothing is ever dropped.
-    static const wchar_t* const kSectionOrder[] = {
+    static const wchar_t* const SECTION_ORDER[] = {
         L"General",
         L"SearchAndReplace", L"Interface", L"ReplaceInFiles", L"Engines", L"Lua",
         L"Scope", L"Csv", L"List", L"ListView", L"ResultDock",
@@ -120,7 +120,7 @@ bool ConfigManager::save(const std::wstring& file) const
     };
 
     std::vector<std::wstring> written;
-    for (const wchar_t* sec : kSectionOrder) {
+    for (const wchar_t* sec : SECTION_ORDER) {
         auto it = data.find(sec);
         if (it != data.end()) {
             writeSection(it->first, it->second);

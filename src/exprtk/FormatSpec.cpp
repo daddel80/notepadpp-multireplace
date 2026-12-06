@@ -698,8 +698,8 @@ namespace FormatSpec {
             // Drop subseconds; strftime only consumes integer seconds.
             // Cap to a sane range so we don't hit time_t overflow on
             // 32-bit ABIs.
-            constexpr double kMaxSeconds = 253402300800.0;  // 9999-12-31
-            if (value > kMaxSeconds) {
+            constexpr double MAX_SECONDS = 253402300800.0;  // 9999-12-31
+            if (value > MAX_SECONDS) {
                 return L"";
             }
             std::time_t t = static_cast<std::time_t>(value);
@@ -844,13 +844,13 @@ namespace FormatSpec {
     std::string formatDefault(double value) {
         if (value == 0.0) value = 0.0;  // -0 prints as 0
         // Whole numbers below 2^53 are exact: all digits, no exponent (100000, not 1e+05)
-        constexpr double kExactWhole = 9007199254740992.0;
+        constexpr double EXACT_WHOLE = 9007199254740992.0;
         std::array<char, 64> buf{};
         std::to_chars_result res;
         if (std::trunc(value) != value) {
             res = std::to_chars(buf.data(), buf.data() + buf.size(), value, std::chars_format::general, 15);
         }
-        else if (std::fabs(value) < kExactWhole) {
+        else if (std::fabs(value) < EXACT_WHOLE) {
             res = std::to_chars(buf.data(), buf.data() + buf.size(), value, std::chars_format::fixed);
         }
         else {

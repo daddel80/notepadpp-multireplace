@@ -18,7 +18,7 @@
 // Docks MR to a N++ edge (Bottom/Right/Left) and follows it, Winamp-style
 // magnet. _tandemEnabled = user intent, _tandemDocked = runtime state.
 // Persisted under [Tandem] (LastDockEdge, Enabled). Geometry/snap math
-// lives in the tandem_dock library; this file is orchestration only.
+// lives in the TandemDock library; this file is orchestration only.
 // Split out of MultiReplacePanel.cpp; these remain MultiReplace members.
 
 #define NOMINMAX
@@ -31,29 +31,29 @@
 HHOOK MultiReplace::_hTandemSnapKeyHook = nullptr;
 
 namespace {
-    // Bridge: MultiReplace::TandemDockEdge <-> tandem_dock::DockEdge.
-    tandem_dock::DockEdge toLibEdge(MultiReplace::TandemDockEdge e)
+    // Bridge: MultiReplace::TandemDockEdge <-> TandemDock::DockEdge.
+    TandemDock::DockEdge toLibEdge(MultiReplace::TandemDockEdge e)
     {
         switch (e) {
-        case MultiReplace::TandemDockEdge::Bottom: return tandem_dock::DockEdge::Bottom;
-        case MultiReplace::TandemDockEdge::Right:  return tandem_dock::DockEdge::Right;
-        case MultiReplace::TandemDockEdge::Left:   return tandem_dock::DockEdge::Left;
+        case MultiReplace::TandemDockEdge::Bottom: return TandemDock::DockEdge::Bottom;
+        case MultiReplace::TandemDockEdge::Right:  return TandemDock::DockEdge::Right;
+        case MultiReplace::TandemDockEdge::Left:   return TandemDock::DockEdge::Left;
         }
-        return tandem_dock::DockEdge::Bottom;
+        return TandemDock::DockEdge::Bottom;
     }
-    MultiReplace::TandemDockEdge fromLibEdge(tandem_dock::DockEdge e)
+    MultiReplace::TandemDockEdge fromLibEdge(TandemDock::DockEdge e)
     {
         switch (e) {
-        case tandem_dock::DockEdge::Bottom: return MultiReplace::TandemDockEdge::Bottom;
-        case tandem_dock::DockEdge::Right:  return MultiReplace::TandemDockEdge::Right;
-        case tandem_dock::DockEdge::Left:   return MultiReplace::TandemDockEdge::Left;
+        case TandemDock::DockEdge::Bottom: return MultiReplace::TandemDockEdge::Bottom;
+        case TandemDock::DockEdge::Right:  return MultiReplace::TandemDockEdge::Right;
+        case TandemDock::DockEdge::Left:   return MultiReplace::TandemDockEdge::Left;
         }
         return MultiReplace::TandemDockEdge::Bottom;
     }
 
-    const wchar_t kTandemIniSection[] = L"Tandem";
-    const wchar_t kTandemIniKey[] = L"LastDockEdge";
-    const wchar_t kTandemIniKeyEnabled[] = L"Enabled";
+    const wchar_t TANDEM_INI_SECTION[] = L"Tandem";
+    const wchar_t TANDEM_INI_KEY[] = L"LastDockEdge";
+    const wchar_t TANDEM_INI_KEY_ENABLED[] = L"Enabled";
 
     const wchar_t* edgeToIniString(MultiReplace::TandemDockEdge e)
     {
@@ -101,7 +101,7 @@ void MultiReplace::toggleTandemMode()
         _tandemDocked = false;
         _tandemSuspendedByHide = false;
         _tandemUserDragging = false;
-        CFG.writeBool(kTandemIniSection, kTandemIniKeyEnabled, false);
+        CFG.writeBool(TANDEM_INI_SECTION, TANDEM_INI_KEY_ENABLED, false);
         // Persist immediately. Without this, signalShutdown's
         // panel-closed branch would forceReload the INI before saving
         // and clobber the toggle. Mirrors toggleReopenOnStartup.
@@ -115,7 +115,7 @@ void MultiReplace::toggleTandemMode()
     // survives an N++ shutdown even if the panel never opens this
     // session.
     _tandemEnabled = true;
-    CFG.writeBool(kTandemIniSection, kTandemIniKeyEnabled, true);
+    CFG.writeBool(TANDEM_INI_SECTION, TANDEM_INI_KEY_ENABLED, true);
     const auto settingsPath = configFilePath();
     CFG.save(settingsPath);
 
@@ -123,7 +123,7 @@ void MultiReplace::toggleTandemMode()
     // Without a panel there is nothing to dock; the next panel
     // open will pick up the persisted preference via
     // tandemRestoreFromIniIfEnabled().
-    if (!IsWindow(_hSelf) || !IsWindow(nppData._nppHandle)) {
+    if (!IsWindow(_hSelf) || !IsWindow(g_nppData._nppHandle)) {
         showStatusMessage(LM.get(L"status_tandem_enabled"), MessageStatus::Info);
         return;
     }
@@ -133,9 +133,9 @@ void MultiReplace::toggleTandemMode()
     // position so the user gets an intuitive "dock where you
     // already are" behaviour instead of a jarring jump to Bottom.
     if (!tandemLoadEdgeFromIni()) {
-        using namespace tandem_dock;
+        using namespace TandemDock;
         const RECT mrVis = getVisualBounds(_hSelf);
-        const RECT hostVis = getVisualBounds(nppData._nppHandle);
+        const RECT hostVis = getVisualBounds(g_nppData._nppHandle);
         _tandemDockEdge = fromLibEdge(pickNearestEdge(mrVis, hostVis));
     }
 
@@ -158,16 +158,16 @@ bool MultiReplace::tandemRestoreFromIniIfEnabled()
     if (_tandemEnabled) return false;
 
     const bool wantEnabled =
-        CFG.readBool(kTandemIniSection, kTandemIniKeyEnabled, false);
+        CFG.readBool(TANDEM_INI_SECTION, TANDEM_INI_KEY_ENABLED, false);
     if (!wantEnabled) return false;
 
-    if (!IsWindow(nppData._nppHandle)) return false;
+    if (!IsWindow(g_nppData._nppHandle)) return false;
 
     // Fallback if Enabled=true but LastDockEdge is missing (hand-edited INI).
     if (!tandemLoadEdgeFromIni()) {
-        using namespace tandem_dock;
+        using namespace TandemDock;
         const RECT mrVis = getVisualBounds(_hSelf);
-        const RECT hostVis = getVisualBounds(nppData._nppHandle);
+        const RECT hostVis = getVisualBounds(g_nppData._nppHandle);
         _tandemDockEdge = fromLibEdge(pickNearestEdge(mrVis, hostVis));
     }
 
@@ -184,7 +184,7 @@ bool MultiReplace::isTandemPersistedEnabled()
     // _tandemEnabled flag would return false because the restore
     // from WM_POST_INIT has not run yet. The cache has been loaded
     // by setInfo() so CFG.readBool reflects the persisted value.
-    return CFG.readBool(kTandemIniSection, kTandemIniKeyEnabled, false);
+    return CFG.readBool(TANDEM_INI_SECTION, TANDEM_INI_KEY_ENABLED, false);
 }
 
 // -------------------------------------------------------------------
@@ -193,8 +193,8 @@ bool MultiReplace::isTandemPersistedEnabled()
 
 bool MultiReplace::tandemDockIfNearHost()
 {
-    using namespace tandem_dock;
-    if (!IsWindow(nppData._nppHandle)) return false;
+    using namespace TandemDock;
+    if (!IsWindow(g_nppData._nppHandle)) return false;
 
     RECT mrRect{};
     if (!GetWindowRect(_hSelf, &mrRect)) return false;
@@ -205,7 +205,7 @@ bool MultiReplace::tandemDockIfNearHost()
     RECT probe = mrRect;
     const SnapResult snap = snapMovingRectToHost(
         &probe,
-        getVisualBounds(nppData._nppHandle),
+        getVisualBounds(g_nppData._nppHandle),
         getShadowOffsets(_hSelf));
     if (!snap.applied) return false;
 
@@ -216,7 +216,7 @@ bool MultiReplace::tandemDockIfNearHost()
 
 void MultiReplace::tandemDockToCurrentEdge()
 {
-    if (!IsWindow(nppData._nppHandle)) return;
+    if (!IsWindow(g_nppData._nppHandle)) return;
 
     RECT mrRect{};
     if (!GetWindowRect(_hSelf, &mrRect)) return;
@@ -230,7 +230,7 @@ void MultiReplace::tandemDockToCurrentEdge()
     _tandemLastNppRect = {};
 
     RECT r{};
-    if (GetWindowRect(nppData._nppHandle, &r)) {
+    if (GetWindowRect(g_nppData._nppHandle, &r)) {
         applyTandemLayout(r);
         _tandemLastNppRect = r;
     }
@@ -243,13 +243,13 @@ void MultiReplace::tandemReleaseHostStrip(TandemDockEdge edge)
     const int give = _tandemHostShrinkPx;
     _tandemHostShrinkPx = 0;
     if (give <= 0) return;
-    if (!IsWindow(nppData._nppHandle)) return;
-    if (IsZoomed(nppData._nppHandle) || IsIconic(nppData._nppHandle)) return;
+    if (!IsWindow(g_nppData._nppHandle)) return;
+    if (IsZoomed(g_nppData._nppHandle) || IsIconic(g_nppData._nppHandle)) return;
 
     RECT h{};
-    if (!GetWindowRect(nppData._nppHandle, &h)) return;
-    const RECT hVis = tandem_dock::getVisualBounds(nppData._nppHandle);
-    const RECT wa = tandem_dock::getWorkAreaUnionForRect(h);
+    if (!GetWindowRect(g_nppData._nppHandle, &h)) return;
+    const RECT hVis = TandemDock::getVisualBounds(g_nppData._nppHandle);
+    const RECT wa = TandemDock::getWorkAreaUnionForRect(h);
 
     int d = give;
     switch (edge) {
@@ -267,7 +267,7 @@ void MultiReplace::tandemReleaseHostStrip(TandemDockEdge edge)
         break;
     }
     if (d <= 0) return;
-    SetWindowPos(nppData._nppHandle, nullptr,
+    SetWindowPos(g_nppData._nppHandle, nullptr,
         h.left, h.top, h.right - h.left, h.bottom - h.top,
         SWP_NOZORDER | SWP_NOACTIVATE);
 }
@@ -301,7 +301,7 @@ LRESULT MultiReplace::tandemFilterHitTest(LRESULT hit) const
 
 void MultiReplace::tandemPersistEdgeToIni() const
 {
-    CFG.writeString(kTandemIniSection, kTandemIniKey,
+    CFG.writeString(TANDEM_INI_SECTION, TANDEM_INI_KEY,
         edgeToIniString(_tandemDockEdge));
 }
 
@@ -312,7 +312,7 @@ bool MultiReplace::tandemLoadEdgeFromIni()
     // nearest to MR's current position) rather than blindly
     // defaulting to Bottom.
     const std::wstring value =
-        CFG.readString(kTandemIniSection, kTandemIniKey, L"");
+        CFG.readString(TANDEM_INI_SECTION, TANDEM_INI_KEY, L"");
     if (value.empty()) {
         return false;
     }
@@ -334,8 +334,8 @@ LRESULT CALLBACK MultiReplace::tandemSnapKeyHookProc(int code, WPARAM wParam, LP
         if ((k->vkCode == VK_LEFT || k->vkCode == VK_RIGHT) &&
             ((GetAsyncKeyState(VK_LWIN) | GetAsyncKeyState(VK_RWIN)) & 0x8000) &&
             !(GetAsyncKeyState(VK_SHIFT) & 0x8000) &&
-            instance && instance->_tandemEnabled && instance->_tandemDocked &&
-            GetForegroundWindow() == instance->_hSelf) {
+            _instance && _instance->_tandemEnabled && _instance->_tandemDocked &&
+            GetForegroundWindow() == _instance->_hSelf) {
             // A swallowed arrow must not leave a lone Win press behind,
             // or releasing Win would open the Start menu.
             INPUT dummy{};
@@ -344,7 +344,7 @@ LRESULT CALLBACK MultiReplace::tandemSnapKeyHookProc(int code, WPARAM wParam, LP
             SendInput(1, &dummy, sizeof(INPUT));
             dummy.ki.dwFlags = KEYEVENTF_KEYUP;
             SendInput(1, &dummy, sizeof(INPUT));
-            PostMessage(instance->_hSelf, WM_TANDEM_SNAP,
+            PostMessage(_instance->_hSelf, WM_TANDEM_SNAP,
                 (k->vkCode == VK_LEFT) ? 0 : 1, 0);
             return 1;
         }
@@ -363,7 +363,7 @@ void MultiReplace::onTandemTick()
     // stays false for them and the re-assert below still fires.
     if (_tandemUserDragging) return;
 
-    if (!IsWindow(nppData._nppHandle)) {
+    if (!IsWindow(g_nppData._nppHandle)) {
         // Host went away. Drop to "enabled but not docked" so the
         // user can restore the feature once N++ returns (or simply
         // toggle it off via the menu).
@@ -382,7 +382,7 @@ void MultiReplace::onTandemTick()
     const bool mrMoved = !EqualRect(&mrNow, &_tandemLastMrRect);
 
     RECT r{};
-    if (!GetWindowRect(nppData._nppHandle, &r)) return;
+    if (!GetWindowRect(g_nppData._nppHandle, &r)) return;
 
     const bool rectChanged = !EqualRect(&r, &_tandemLastNppRect);
 
@@ -409,7 +409,7 @@ void MultiReplace::onTandemTick()
             delta = o.left - r.left;
             break;
         }
-        if (seamOnly && (tandem_dock::mouseButtonDown() || _tandemSeamFollow)) {
+        if (seamOnly && (TandemDock::mouseButtonDown() || _tandemSeamFollow)) {
             const RECT minFrame = calculateMinWindowFrame(_hSelf);
             const int minOuterH = minFrame.bottom;
             const int minOuterW = minFrame.right;
@@ -422,13 +422,13 @@ void MultiReplace::onTandemTick()
             // N++ grew on its own border; it owes us that much less back.
             _tandemHostShrinkPx -= delta;
             if (_tandemHostShrinkPx < 0) _tandemHostShrinkPx = 0;
-            _tandemSeamFollow = tandem_dock::mouseButtonDown();
+            _tandemSeamFollow = TandemDock::mouseButtonDown();
         }
         else {
             _tandemSeamFollow = false;
         }
     }
-    else if (!tandem_dock::mouseButtonDown()) {
+    else if (!TandemDock::mouseButtonDown()) {
         _tandemSeamFollow = false; // idle: drop stale latch
     }
 
@@ -442,11 +442,11 @@ void MultiReplace::onTandemFreeTick()
 {
     // MR hidden: don't snap-back to N++ while invisible.
     if (!IsWindowVisible(_hSelf)) return;
-    if (!IsWindow(nppData._nppHandle)) return;
+    if (!IsWindow(g_nppData._nppHandle)) return;
 
     // Skip while the host is minimized - the visible rect is
     // bogus (off-screen) and would never qualify as "near" anyway.
-    if (IsIconic(nppData._nppHandle)) return;
+    if (IsIconic(g_nppData._nppHandle)) return;
 
     // MR is free: dock as soon as it sits within magnet range of a
     // host edge (either window may have moved).
@@ -461,7 +461,7 @@ void MultiReplace::onTandemFreeTick()
 
 void MultiReplace::applyTandemLayout(const RECT& nppRect)
 {
-    using namespace tandem_dock;
+    using namespace TandemDock;
 
     // Ignore minimized N++ (off-screen coords).
     if (nppRect.left < -10000 || nppRect.top < -10000) return;
@@ -483,9 +483,9 @@ void MultiReplace::applyTandemLayout(const RECT& nppRect)
     // SW_RESTORE would teleport N++ to its (possibly other-monitor)
     // normal position. Restore, then hand it the work area of ITS
     // monitor minus MR's strip - together they fill the screen.
-    if (IsZoomed(nppData._nppHandle)) {
-        const RECT monWa = getMonitorWorkArea(nppData._nppHandle);
-        const ShadowOffsets hostSh = getShadowOffsets(nppData._nppHandle);
+    if (IsZoomed(g_nppData._nppHandle)) {
+        const RECT monWa = getMonitorWorkArea(g_nppData._nppHandle);
+        const ShadowOffsets hostSh = getShadowOffsets(g_nppData._nppHandle);
         const ShadowOffsets mrSh = getShadowOffsets(_hSelf);
 
         RECT hostVisTarget = monWa;
@@ -509,8 +509,8 @@ void MultiReplace::applyTandemLayout(const RECT& nppRect)
         case TandemDockEdge::Left:   hostVisTarget.left += stripVis; break;
         }
 
-        ShowWindow(nppData._nppHandle, SW_RESTORE);
-        SetWindowPos(nppData._nppHandle, nullptr,
+        ShowWindow(g_nppData._nppHandle, SW_RESTORE);
+        SetWindowPos(g_nppData._nppHandle, nullptr,
             hostVisTarget.left - hostSh.left,
             hostVisTarget.top - hostSh.top,
             (hostVisTarget.right + hostSh.right) - (hostVisTarget.left - hostSh.left),
@@ -524,14 +524,14 @@ void MultiReplace::applyTandemLayout(const RECT& nppRect)
     }
 
     RECT nppFull{};
-    if (!GetWindowRect(nppData._nppHandle, &nppFull)) return;
+    if (!GetWindowRect(g_nppData._nppHandle, &nppFull)) return;
 
     DockInputs in{};
     in.edge = toLibEdge(_tandemDockEdge);
     in.workArea = workArea;
-    in.hostVisible = getVisualBounds(nppData._nppHandle);
+    in.hostVisible = getVisualBounds(g_nppData._nppHandle);
     in.hostFull = nppFull;
-    in.hostShadow = getShadowOffsets(nppData._nppHandle);
+    in.hostShadow = getShadowOffsets(g_nppData._nppHandle);
     in.clientShadow = getShadowOffsets(_hSelf);
 
     switch (_tandemDockEdge) {
@@ -635,7 +635,7 @@ void MultiReplace::applyTandemLayout(const RECT& nppRect)
             _tandemPendingShrinkNpp = true;
         }
         else {
-            SetWindowPos(nppData._nppHandle, nullptr,
+            SetWindowPos(g_nppData._nppHandle, nullptr,
                 layout.hostOuterTarget.left,
                 layout.hostOuterTarget.top,
                 layout.hostOuterTarget.right - layout.hostOuterTarget.left,
@@ -666,9 +666,9 @@ void MultiReplace::applyTandemLayout(const RECT& nppRect)
 
 void MultiReplace::tandemHandleMoving(RECT* pTargetRect)
 {
-    using namespace tandem_dock;
+    using namespace TandemDock;
     if (!_tandemEnabled || !pTargetRect) return;
-    if (!IsWindow(nppData._nppHandle))   return;
+    if (!IsWindow(g_nppData._nppHandle))   return;
 
     // ---------------------------------------------------------------
     // Winamp / winsnap model: snap the "real" (hypothetical, free)
@@ -714,7 +714,7 @@ void MultiReplace::tandemHandleMoving(RECT* pTargetRect)
     }
 
     // Ask the library: does the hypothetical free rect want to snap?
-    const RECT          hostVis = getVisualBounds(nppData._nppHandle);
+    const RECT          hostVis = getVisualBounds(g_nppData._nppHandle);
     const ShadowOffsets clientShadow = getShadowOffsets(_hSelf);
 
     RECT probe = realBounds;
@@ -755,12 +755,12 @@ void MultiReplace::tandemHandleMoving(RECT* pTargetRect)
 
 void MultiReplace::tandemLiveSeamFollow(RECT* pSizingRect)
 {
-    using namespace tandem_dock;
-    if (!IsWindow(nppData._nppHandle)) return;
-    if (IsZoomed(nppData._nppHandle) || IsIconic(nppData._nppHandle)) return;
+    using namespace TandemDock;
+    if (!IsWindow(g_nppData._nppHandle)) return;
+    if (IsZoomed(g_nppData._nppHandle) || IsIconic(g_nppData._nppHandle)) return;
 
     RECT hostFull{};
-    if (!GetWindowRect(nppData._nppHandle, &hostFull)) return;
+    if (!GetWindowRect(g_nppData._nppHandle, &hostFull)) return;
 
     // Visual bounds of the PROPOSED rect (outer minus MR's shadow).
     const ShadowOffsets mrSh = getShadowOffsets(_hSelf);
@@ -776,9 +776,9 @@ void MultiReplace::tandemLiveSeamFollow(RECT* pSizingRect)
     const SeamLayout seam = solveSeamDrag(
         toLibEdge(_tandemDockEdge),
         mrVis,
-        getVisualBounds(nppData._nppHandle),
+        getVisualBounds(g_nppData._nppHandle),
         hostFull,
-        getShadowOffsets(nppData._nppHandle),
+        getShadowOffsets(g_nppData._nppHandle),
         mrSh);
 
     if (!EqualRect(&seam.hostOuterTarget, &hostFull)) {
@@ -788,7 +788,7 @@ void MultiReplace::tandemLiveSeamFollow(RECT* pSizingRect)
         const int newPrim = vert
             ? (seam.hostOuterTarget.bottom - seam.hostOuterTarget.top)
             : (seam.hostOuterTarget.right - seam.hostOuterTarget.left);
-        SetWindowPos(nppData._nppHandle, nullptr,
+        SetWindowPos(g_nppData._nppHandle, nullptr,
             seam.hostOuterTarget.left,
             seam.hostOuterTarget.top,
             seam.hostOuterTarget.right - seam.hostOuterTarget.left,
@@ -815,7 +815,7 @@ void MultiReplace::tandemLiveSeamFollow(RECT* pSizingRect)
 
 void MultiReplace::tandemHandleExitSizeMove()
 {
-    using namespace tandem_dock;
+    using namespace TandemDock;
     const bool wasMove = _tandemUserDragging && _tandemHasMovingRect;
     _tandemUserDragging = false;
     _tandemHasMovingRect = false;
@@ -837,7 +837,7 @@ void MultiReplace::tandemHandleExitSizeMove()
         }
     }
 
-    if (!IsWindow(nppData._nppHandle)) {
+    if (!IsWindow(g_nppData._nppHandle)) {
         // Host gone - nothing to dock to. Drop out of docked state.
         _tandemDocked = false;
         _tandemHostShrinkPx = 0;
@@ -870,13 +870,13 @@ void MultiReplace::tandemHandleExitSizeMove()
             // far edge stays put, so a top-edge drag grows MR upward
             // (host yields) instead of re-anchoring and jumping down.
             RECT hostFull{};
-            if (GetWindowRect(nppData._nppHandle, &hostFull)) {
+            if (GetWindowRect(g_nppData._nppHandle, &hostFull)) {
                 const SeamLayout seam = solveSeamDrag(
                     toLibEdge(_tandemDockEdge),
                     getVisualBounds(_hSelf),
-                    getVisualBounds(nppData._nppHandle),
+                    getVisualBounds(g_nppData._nppHandle),
                     hostFull,
-                    getShadowOffsets(nppData._nppHandle),
+                    getShadowOffsets(g_nppData._nppHandle),
                     getShadowOffsets(_hSelf));
 
                 if (!EqualRect(&seam.hostOuterTarget, &hostFull)) {
@@ -886,7 +886,7 @@ void MultiReplace::tandemHandleExitSizeMove()
                     const int newPrim = vert
                         ? (seam.hostOuterTarget.bottom - seam.hostOuterTarget.top)
                         : (seam.hostOuterTarget.right - seam.hostOuterTarget.left);
-                    SetWindowPos(nppData._nppHandle, nullptr,
+                    SetWindowPos(g_nppData._nppHandle, nullptr,
                         seam.hostOuterTarget.left,
                         seam.hostOuterTarget.top,
                         seam.hostOuterTarget.right - seam.hostOuterTarget.left,
@@ -904,7 +904,7 @@ void MultiReplace::tandemHandleExitSizeMove()
                 }
                 _tandemUserResize = true;
                 RECT r{};
-                if (GetWindowRect(nppData._nppHandle, &r)) {
+                if (GetWindowRect(g_nppData._nppHandle, &r)) {
                     applyTandemLayout(r);
                     _tandemLastNppRect = r;
                 }

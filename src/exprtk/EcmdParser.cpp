@@ -64,7 +64,7 @@ std::string readIdentifier(Cursor& c) {
 // inside `extended` doesn't trigger a false match. Returns the offset
 // of the `end` keyword on success, or SIZE_MAX on a structural failure
 // (unterminated string / comment, or EOF before `end`).
-constexpr std::size_t kNotFound = static_cast<std::size_t>(-1);
+constexpr std::size_t NOT_FOUND = static_cast<std::size_t>(-1);
 
 // Skip a line comment (we're at "//"). Advances past the newline-or-EOF.
 void skipLineComment(Cursor& c) noexcept {
@@ -133,7 +133,7 @@ std::size_t findFunctionEnd(const std::string& src, std::size_t from,
         if (ch == '/' && c.peek(1) == '*') {
             if (!skipBlockComment(c, errPosOut)) {
                 errOut = "Unterminated block comment";
-                return kNotFound;
+                return NOT_FOUND;
             }
             continue;
         }
@@ -141,7 +141,7 @@ std::size_t findFunctionEnd(const std::string& src, std::size_t from,
         if (ch == '\'') {
             if (!skipStringLiteral(c, errPosOut)) {
                 errOut = "Unterminated string literal";
-                return kNotFound;
+                return NOT_FOUND;
             }
             continue;
         }
@@ -156,7 +156,7 @@ std::size_t findFunctionEnd(const std::string& src, std::size_t from,
             if (ident == "function") {
                 errOut = "Unexpected 'function' inside body - missing 'end'?";
                 errPosOut = identStart;
-                return kNotFound;
+                return NOT_FOUND;
             }
             continue;
         }
@@ -170,7 +170,7 @@ std::size_t findFunctionEnd(const std::string& src, std::size_t from,
 
     errOut = "Function body has no matching 'end'";
     errPosOut = from;
-    return kNotFound;
+    return NOT_FOUND;
 }
 
 // Parse a single parameter: identifier with optional ": T" or ": S".
@@ -358,7 +358,7 @@ bool parseOneFunction(Cursor& c, EcmdParser::FunctionDef& out,
 
     const std::size_t bodyStart = c.pos;
     const std::size_t endPos = findFunctionEnd(c.src, bodyStart, err, errPos);
-    if (endPos == kNotFound) return false;
+    if (endPos == NOT_FOUND) return false;
 
     // Normalise 'return x;' to 'return [x];' so the user can write the
     // intuitive form. ExprTk requires the brackets.

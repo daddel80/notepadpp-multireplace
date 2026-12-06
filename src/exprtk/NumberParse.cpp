@@ -28,7 +28,7 @@ namespace MultiReplaceEngine {
 
     double parseNumber(const std::string& s)
     {
-        constexpr double nan = std::numeric_limits<double>::quiet_NaN();
+        constexpr double QUIET_NAN = std::numeric_limits<double>::quiet_NaN();
         const auto isDigit = [](char c) { return c >= '0' && c <= '9'; };
 
         std::size_t i = 0;
@@ -62,7 +62,7 @@ namespace MultiReplaceEngine {
             }
         }
         if (!digits || separators > 1) {
-            return nan;
+            return QUIET_NAN;
         }
 
         // Optional exponent; anything after the number is ignored ("1.5abc" -> 1.5)
@@ -78,7 +78,7 @@ namespace MultiReplaceEngine {
         double value = 0.0;
         const auto res = std::from_chars(buf.data(), buf.data() + buf.size(), value);
         if (res.ec != std::errc{} || res.ptr != buf.data() + buf.size()) {
-            return nan;
+            return QUIET_NAN;
         }
         return value;
     }

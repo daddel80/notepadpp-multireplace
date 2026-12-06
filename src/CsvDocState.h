@@ -90,6 +90,6 @@ namespace CsvDocState {
             bool bookmarks = false;   // Find Duplicates replaced the bookmarks
         };
 
-        std::unordered_map<Buffer, Record> docs_;
+        std::unordered_map<Buffer, Record> _docs;
     };
 }

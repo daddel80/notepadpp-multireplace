@@ -37,8 +37,8 @@ extern const ImageData gimp_image_tab_light;
 extern const ImageData gimp_image_tab_dark;
 
 // Icon creation functions
-void CalculateIconSize(UINT dpi, int& iconWidth, int& iconHeight);
-HBITMAP CreateBitmapFromImageData(const ImageData& img, UINT dpi);
-HICON CreateIconFromImageData(const ImageData& img, UINT dpi);
+void calculateIconSize(UINT dpi, int& iconWidth, int& iconHeight);
+HBITMAP createBitmapFromImageData(const ImageData& img, UINT dpi);
+HICON createIconFromImageData(const ImageData& img, UINT dpi);
 
 #endif // IMAGE_DATA_H

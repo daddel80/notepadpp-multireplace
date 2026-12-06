@@ -20,25 +20,25 @@ namespace EditorIndicators {
 
     int Pool::id(Kind kind)
     {
-        int& id = ids_[static_cast<std::size_t>(kind)];
+        int& id = _ids[static_cast<std::size_t>(kind)];
         if (id == UNASKED) id = ask();
         return id;
     }
 
     int Pool::peek(Kind kind) const noexcept
     {
-        const int id = ids_[static_cast<std::size_t>(kind)];
+        const int id = _ids[static_cast<std::size_t>(kind)];
         return id == UNASKED ? NONE_LEFT : id;
     }
 
     int Pool::ask()
     {
-        if (!picking_) {
-            const int got = allocate_ ? allocate_() : NOT_HANDED_OUT;
+        if (!_picking) {
+            const int got = _allocate ? _allocate() : NOT_HANDED_OUT;
             if (got != NOT_HANDED_OUT) return got >= 0 ? got : NONE_LEFT;
-            picking_ = true;
+            _picking = true;
         }
-        return nextPick_ <= LAST_PLUGIN ? nextPick_++ : NONE_LEFT;
+        return _nextPick <= LAST_PLUGIN ? _nextPick++ : NONE_LEFT;
     }
 
     Pool& shared()

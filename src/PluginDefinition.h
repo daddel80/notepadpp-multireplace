@@ -45,7 +45,7 @@ namespace MenuPos {
         Count
     };
 }
-const int nbFunc = MenuPos::Count;
+const int NB_FUNC = MenuPos::Count;
 
 
 //

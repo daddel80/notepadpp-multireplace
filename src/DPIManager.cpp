@@ -17,7 +17,7 @@
 #include "DPIManager.h"
 
 // Constructor: Initializes DPI values.
-DPIManager::DPIManager(HWND hwnd)
+DpiManager::DpiManager(HWND hwnd)
     : _hwnd(hwnd)
     , _dpiX(96)
     , _dpiY(96)
@@ -29,13 +29,13 @@ DPIManager::DPIManager(HWND hwnd)
 }
 
 // Destructor: Currently not used, but can be expanded for resource management.
-DPIManager::~DPIManager()
+DpiManager::~DpiManager()
 {
     // No dynamic resources to release at this time.
 }
 
 // Initializes the DPI values using Win32 APIs.
-void DPIManager::init()
+void DpiManager::init()
 {
     UINT dpiX = 96, dpiY = 96;  // Default DPI (96 is the standard base DPI)
 
@@ -98,7 +98,7 @@ void DPIManager::init()
 }
 
 // Function for custom metrics with fallback.
-int DPIManager::getCustomMetricOrFallback(int nIndex, UINT dpi, int fallbackValue) const
+int DpiManager::getCustomMetricOrFallback(int nIndex, UINT dpi, int fallbackValue) const
 {
     if (_isSystemMetricsForDpiSupported && _pGetSystemMetricsForDpi)
     {
@@ -110,14 +110,14 @@ int DPIManager::getCustomMetricOrFallback(int nIndex, UINT dpi, int fallbackValu
 }
 
 // Updates the DPI values, typically called when DPI changes.
-void DPIManager::updateDPI(HWND hwnd)
+void DpiManager::updateDpi(HWND hwnd)
 {
     _hwnd = hwnd;  // Update window handle in case it has changed.
     init();        // Reinitialize DPI values.
 }
 
 // Scales a RECT structure.
-void DPIManager::scaleRect(RECT* pRect) const
+void DpiManager::scaleRect(RECT* pRect) const
 {
     if (pRect)
     {
@@ -129,7 +129,7 @@ void DPIManager::scaleRect(RECT* pRect) const
 }
 
 // Scales a POINT structure.
-void DPIManager::scalePoint(POINT* pPoint) const
+void DpiManager::scalePoint(POINT* pPoint) const
 {
     if (pPoint)
     {
@@ -139,7 +139,7 @@ void DPIManager::scalePoint(POINT* pPoint) const
 }
 
 // Scales a SIZE structure.
-void DPIManager::scaleSize(SIZE* pSize) const
+void DpiManager::scaleSize(SIZE* pSize) const
 {
     if (pSize)
     {

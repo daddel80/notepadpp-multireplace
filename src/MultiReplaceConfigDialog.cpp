@@ -27,10 +27,10 @@
 #include <commctrl.h>
 
 namespace {
-    static const wchar_t* kDefaultReportTemplate = L"%FIND%\\t%REPLACE%\\t%FCOUNT%\\t%RCOUNT%\\t%COMMENT%\\t%MODIFIED%";
+    static const wchar_t* DEFAULT_REPORT_TEMPLATE = L"%FIND%\\t%REPLACE%\\t%FCOUNT%\\t%RCOUNT%\\t%COMMENT%\\t%MODIFIED%";
 }
 
-extern NppData nppData;
+extern NppData g_nppData;
 
 static LanguageManager& LM = LanguageManager::instance();
 
@@ -90,7 +90,7 @@ void MultiReplaceConfigDialog::registerBindingsOnce()
     _bindings.push_back(Binding{ &_hFileSearchPanel, IDC_CFG_SEARCH_OPEN_DOCS, ControlType::Checkbox, ValueType::Bool, offsetof(MultiReplace::Settings, searchOpenDocsEnabled), 0, 0 });
 }
 
-void MultiReplaceConfigDialog::applyBindingsToUI_Generic(void* settingsPtr)
+void MultiReplaceConfigDialog::applyBindingsToUiGeneric(void* settingsPtr)
 {
     unsigned char* base = reinterpret_cast<unsigned char*>(settingsPtr);
     for (const auto& b : _bindings) {
@@ -99,17 +99,17 @@ void MultiReplaceConfigDialog::applyBindingsToUI_Generic(void* settingsPtr)
         if (!panel) continue;
         if (b.value == ValueType::Bool) {
             bool v = *reinterpret_cast<bool*>(base + b.offset);
-            ::CheckDlgButton(panel, b.controlID, v ? BST_CHECKED : BST_UNCHECKED);
+            ::CheckDlgButton(panel, b.controlId, v ? BST_CHECKED : BST_UNCHECKED);
         }
         else {
             int v = *reinterpret_cast<int*>(base + b.offset);
             v = clampInt(v, b.minVal, b.maxVal);
-            ::SetDlgItemInt(panel, b.controlID, (UINT)v, FALSE);
+            ::SetDlgItemInt(panel, b.controlId, (UINT)v, FALSE);
         }
     }
 }
 
-void MultiReplaceConfigDialog::readBindingsFromUI_Generic(void* settingsPtr)
+void MultiReplaceConfigDialog::readBindingsFromUiGeneric(void* settingsPtr)
 {
     unsigned char* base = reinterpret_cast<unsigned char*>(settingsPtr);
     for (const auto& b : _bindings) {
@@ -121,7 +121,7 @@ void MultiReplaceConfigDialog::readBindingsFromUI_Generic(void* settingsPtr)
         HWND hCtrl = nullptr;
         HWND hChild = ::GetWindow(panel, GW_CHILD);
         while (hChild) {
-            if (::GetDlgCtrlID(hChild) == b.controlID) {
+            if (::GetDlgCtrlID(hChild) == b.controlId) {
                 hCtrl = hChild;
                 break;
             }
@@ -149,8 +149,8 @@ void MultiReplaceConfigDialog::readBindingsFromUI_Generic(void* settingsPtr)
 
 MultiReplaceConfigDialog::~MultiReplaceConfigDialog()
 {
-    delete dpiMgr;
-    dpiMgr = nullptr;
+    delete _dpiMgr;
+    _dpiMgr = nullptr;
     if (_hCategoryFont) { ::DeleteObject(_hCategoryFont); _hCategoryFont = nullptr; }
     if (_hHelpTip) {
         DestroyWindow(_hHelpTip);
@@ -163,7 +163,7 @@ void MultiReplaceConfigDialog::init(HINSTANCE hInst, HWND hParent)
     StaticDialog::init(hInst, hParent);
 }
 
-void MultiReplaceConfigDialog::refreshUILanguage()
+void MultiReplaceConfigDialog::refreshUiLanguage()
 {
     // Only update if dialog exists
     if (!_hSelf || !IsWindow(_hSelf))
@@ -171,22 +171,22 @@ void MultiReplaceConfigDialog::refreshUILanguage()
 
     // Update main dialog buttons
     if (_hCloseButton) {
-        SetWindowTextW(_hCloseButton, LM.getLPCW(L"config_btn_close"));
+        SetWindowTextW(_hCloseButton, LM.getLpcw(L"config_btn_close"));
     }
     if (_hResetButton) {
-        SetWindowTextW(_hResetButton, LM.getLPCW(L"config_btn_reset"));
+        SetWindowTextW(_hResetButton, LM.getLpcw(L"config_btn_reset"));
     }
 
     // Update category list
     if (_hCategoryList) {
         int currentSel = static_cast<int>(SendMessage(_hCategoryList, LB_GETCURSEL, 0, 0));
         SendMessage(_hCategoryList, LB_RESETCONTENT, 0, 0);
-        SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLPCW(L"config_cat_search_replace")));
-        SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLPCW(L"config_cat_file_search")));
-        SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLPCW(L"config_cat_list_view")));
-        SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLPCW(L"config_cat_csv")));
-        SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLPCW(L"config_cat_report")));
-        SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLPCW(L"config_cat_appearance")));
+        SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLpcw(L"config_cat_search_replace")));
+        SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLpcw(L"config_cat_file_search")));
+        SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLpcw(L"config_cat_list_view")));
+        SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLpcw(L"config_cat_csv")));
+        SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLpcw(L"config_cat_report")));
+        SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLpcw(L"config_cat_appearance")));
         if (currentSel >= 0) {
             SendMessage(_hCategoryList, LB_SETCURSEL, currentSel, 0);
         }
@@ -265,7 +265,7 @@ void MultiReplaceConfigDialog::refreshUILanguage()
             if (!panel) continue;
             HWND hCtrl = GetDlgItem(panel, mapping.controlId);
             if (hCtrl) {
-                SetWindowTextW(hCtrl, LM.getLPCW(mapping.langKey));
+                SetWindowTextW(hCtrl, LM.getLpcw(mapping.langKey));
                 break;
             }
         }
@@ -287,7 +287,7 @@ intptr_t CALLBACK MultiReplaceConfigDialog::run_dlgProc(UINT message, WPARAM wPa
     {
     case WM_INITDIALOG:
     {
-        dpiMgr = new DPIManager(_hSelf);
+        _dpiMgr = new DpiManager(_hSelf);
         _userScaleFactor = 1.0;
 
         // Load custom scale
@@ -301,7 +301,7 @@ intptr_t CALLBACK MultiReplaceConfigDialog::run_dlgProc(UINT message, WPARAM wPa
             if (_userScaleFactor > 2.0) _userScaleFactor = 2.0;
         }
 
-        dpiMgr->setCustomScaleFactor((float)_userScaleFactor);
+        _dpiMgr->setCustomScaleFactor((float)_userScaleFactor);
 
         // Calculate dimensions based on scale
         const SIZE windowSize = scaledWindowSize();
@@ -321,22 +321,22 @@ intptr_t CALLBACK MultiReplaceConfigDialog::run_dlgProc(UINT message, WPARAM wPa
         createFonts();  // Create fonts FIRST so we can calculate control heights
         calculateControlHeights();  // Calculate heights based on font metrics
 
-        createUI();
-        initUI();
-        loadSettingsToConfigUI();
+        createUi();
+        initUi();
+        loadSettingsToConfigUi();
 
         applyFonts();
-        resizeUI();
+        resizeUi();
 
         // Initial Dark Mode application
         WPARAM mode = static_cast<WPARAM>(NppDarkMode::dmfInit);
-        SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hSelf));
-        SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hSearchReplacePanel));
-        SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hFileSearchPanel));
-        SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hListViewLayoutPanel));
-        SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hAppearancePanel));
-        SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hCsvFlowTabsPanel));
-        SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hReportPanel));
+        SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hSelf));
+        SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hSearchReplacePanel));
+        SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hFileSearchPanel));
+        SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hListViewLayoutPanel));
+        SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hAppearancePanel));
+        SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hCsvFlowTabsPanel));
+        SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hReportPanel));
 
         return TRUE;
     }
@@ -344,7 +344,7 @@ intptr_t CALLBACK MultiReplaceConfigDialog::run_dlgProc(UINT message, WPARAM wPa
     case WM_CTLCOLOREDIT:
     {
         HDC hdc = reinterpret_cast<HDC>(wParam);
-        bool isDark = NppStyleKit::ThemeUtils::isDarkMode(nppData._nppHandle);
+        bool isDark = NppStyleKit::ThemeUtils::isDarkMode(g_nppData._nppHandle);
         static HBRUSH hEditBrushDark = nullptr;
         static HBRUSH hEditBrushLight = nullptr;
 
@@ -372,7 +372,7 @@ intptr_t CALLBACK MultiReplaceConfigDialog::run_dlgProc(UINT message, WPARAM wPa
             GetWindowTextW(pdis->hwndItem, buffer, 16);
 
             // Colored like Notepad++'s (?) markers, as on the panel
-            SetTextColor(pdis->hDC, NppStyleKit::ThemeUtils::linkTextColor(nppData._nppHandle));
+            SetTextColor(pdis->hDC, NppStyleKit::ThemeUtils::linkTextColor(g_nppData._nppHandle));
             SetBkMode(pdis->hDC, TRANSPARENT);
 
             DrawTextW(pdis->hDC, buffer, -1, &pdis->rcItem, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
@@ -382,12 +382,12 @@ intptr_t CALLBACK MultiReplaceConfigDialog::run_dlgProc(UINT message, WPARAM wPa
     }
 
     case WM_SIZE:
-        resizeUI();
+        resizeUi();
         return TRUE;
 
     case WM_SHOWWINDOW:
         if (wParam == TRUE) {
-            loadSettingsToConfigUI(false);
+            loadSettingsToConfigUi(false);
         }
         return TRUE;
 
@@ -398,7 +398,7 @@ intptr_t CALLBACK MultiReplaceConfigDialog::run_dlgProc(UINT message, WPARAM wPa
             // A (?) marker's text, asked for when its balloon shows, so it is in the current language
             NMTTDISPINFO* pdi = reinterpret_cast<NMTTDISPINFO*>(lParam);
             if (const wchar_t* key = helpTextKey(GetDlgCtrlID(reinterpret_cast<HWND>(pdi->hdr.idFrom)))) {
-                pdi->lpszText = const_cast<LPWSTR>(LM.getLPCW(key));
+                pdi->lpszText = const_cast<LPWSTR>(LM.getLpcw(key));
                 pdi->hinst = nullptr;
             }
             return TRUE;
@@ -429,14 +429,14 @@ intptr_t CALLBACK MultiReplaceConfigDialog::run_dlgProc(UINT message, WPARAM wPa
 
     case WM_DPICHANGED:
     {
-        if (dpiMgr) {
-            dpiMgr->updateDPI(_hSelf);
-            dpiMgr->setCustomScaleFactor((float)_userScaleFactor);
+        if (_dpiMgr) {
+            _dpiMgr->updateDpi(_hSelf);
+            _dpiMgr->setCustomScaleFactor((float)_userScaleFactor);
         }
         createFonts();
         calculateControlHeights();
         applyFonts();
-        resizeUI();
+        resizeUi();
         return TRUE;
     }
 
@@ -453,12 +453,12 @@ intptr_t CALLBACK MultiReplaceConfigDialog::run_dlgProc(UINT message, WPARAM wPa
 // ============================================================================
 
 int MultiReplaceConfigDialog::scaleX(int value) const {
-    int sysScaled = dpiMgr ? dpiMgr->scaleX(value) : value;
+    int sysScaled = _dpiMgr ? _dpiMgr->scaleX(value) : value;
     return sysScaled;
 }
 
 int MultiReplaceConfigDialog::scaleY(int value) const {
-    int sysScaled = dpiMgr ? dpiMgr->scaleY(value) : value;
+    int sysScaled = _dpiMgr ? _dpiMgr->scaleY(value) : value;
     return sysScaled;
 }
 
@@ -474,7 +474,7 @@ SIZE MultiReplaceConfigDialog::scaledWindowSize() const {
 INT_PTR MultiReplaceConfigDialog::handleCtlColorStatic(WPARAM wParam, LPARAM lParam) {
     (void)lParam;
     HDC hdc = reinterpret_cast<HDC>(wParam);
-    if (NppStyleKit::ThemeUtils::isDarkMode(nppData._nppHandle)) {
+    if (NppStyleKit::ThemeUtils::isDarkMode(g_nppData._nppHandle)) {
         ::SetTextColor(hdc, RGB(220, 220, 220));
         ::SetBkMode(hdc, TRANSPARENT);
         return reinterpret_cast<INT_PTR>(::GetStockObject(NULL_BRUSH));
@@ -483,10 +483,10 @@ INT_PTR MultiReplaceConfigDialog::handleCtlColorStatic(WPARAM wParam, LPARAM lPa
 }
 
 void MultiReplaceConfigDialog::showCategory(int index) {
-    // Keep in sync with the entries added to _hCategoryList in initUI().
-    constexpr int kCategoryCount = 6;
+    // Keep in sync with the entries added to _hCategoryList in initUi().
+    constexpr int CATEGORY_COUNT = 6;
     if (index == _currentCategory) return;
-    if (index < 0 || index >= kCategoryCount) return;
+    if (index < 0 || index >= CATEGORY_COUNT) return;
     _currentCategory = index;
     ShowWindow(_hSearchReplacePanel, index == 0 ? SW_SHOW : SW_HIDE);
     ShowWindow(_hFileSearchPanel, index == 1 ? SW_SHOW : SW_HIDE);
@@ -496,20 +496,20 @@ void MultiReplaceConfigDialog::showCategory(int index) {
     ShowWindow(_hAppearancePanel, index == 5 ? SW_SHOW : SW_HIDE);
 }
 
-void MultiReplaceConfigDialog::createUI() {
+void MultiReplaceConfigDialog::createUi() {
     // One balloon for all (?) markers, made anew with the controls so it takes the current theme
     if (_hHelpTip) ::DestroyWindow(_hHelpTip);
     _hHelpTip = ::CreateWindowEx(0, TOOLTIPS_CLASS, nullptr, WS_POPUP | TTS_ALWAYSTIP | TTS_BALLOON | TTS_NOPREFIX,
         CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, _hSelf, nullptr, _hInst, nullptr);
     if (_hHelpTip) {
-        if (NppStyleKit::ThemeUtils::isDarkMode(nppData._nppHandle))
+        if (NppStyleKit::ThemeUtils::isDarkMode(g_nppData._nppHandle))
             ::SetWindowTheme(_hHelpTip, L"DarkMode_Explorer", nullptr);
         ::SendMessage(_hHelpTip, TTM_SETMAXTIPWIDTH, 0, 350);
     }
 
     _hCategoryList = ::CreateWindowEx(0, WC_LISTBOX, TEXT(""), WS_CHILD | WS_VISIBLE | WS_BORDER | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, 0, 0, 0, 0, _hSelf, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_CONFIG_CATEGORY_LIST)), _hInst, nullptr);
-    _hCloseButton = ::CreateWindowEx(0, WC_BUTTON, LM.getLPCW(L"config_btn_close"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0, 0, 0, 0, _hSelf, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDCANCEL)), _hInst, nullptr);
-    _hResetButton = ::CreateWindowEx(0, WC_BUTTON, LM.getLPCW(L"config_btn_reset"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0, 0, 0, 0, _hSelf, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_BTN_RESET)), _hInst, nullptr);
+    _hCloseButton = ::CreateWindowEx(0, WC_BUTTON, LM.getLpcw(L"config_btn_close"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0, 0, 0, 0, _hSelf, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDCANCEL)), _hInst, nullptr);
+    _hResetButton = ::CreateWindowEx(0, WC_BUTTON, LM.getLpcw(L"config_btn_reset"), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, 0, 0, 0, 0, _hSelf, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_BTN_RESET)), _hInst, nullptr);
     _hSearchReplacePanel = createPanel();
     _hFileSearchPanel = createPanel();
     _hListViewLayoutPanel = createPanel();
@@ -525,13 +525,13 @@ void MultiReplaceConfigDialog::createUI() {
     createExportPanelControls();
 }
 
-void MultiReplaceConfigDialog::initUI() {
-    SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLPCW(L"config_cat_search_replace")));
-    SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLPCW(L"config_cat_file_search")));
-    SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLPCW(L"config_cat_list_view")));
-    SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLPCW(L"config_cat_csv")));
-    SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLPCW(L"config_cat_report")));
-    SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLPCW(L"config_cat_appearance")));
+void MultiReplaceConfigDialog::initUi() {
+    SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLpcw(L"config_cat_search_replace")));
+    SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLpcw(L"config_cat_file_search")));
+    SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLpcw(L"config_cat_list_view")));
+    SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLpcw(L"config_cat_csv")));
+    SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLpcw(L"config_cat_report")));
+    SendMessage(_hCategoryList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LM.getLpcw(L"config_cat_appearance")));
 
     int catToSelect = (_currentCategory >= 0) ? _currentCategory : 0;
     ::SendMessage(_hCategoryList, LB_SETCURSEL, catToSelect, 0);
@@ -540,12 +540,12 @@ void MultiReplaceConfigDialog::initUI() {
 }
 
 void MultiReplaceConfigDialog::createFonts() {
-    if (!dpiMgr) return;
+    if (!_dpiMgr) return;
     cleanupFonts();
 
     auto create = [&](int height, int weight, const wchar_t* fontName) -> HFONT {
         HFONT hf = ::CreateFont(
-            dpiMgr->scaleY(height), 0, 0, 0, weight, FALSE, FALSE, FALSE,
+            _dpiMgr->scaleY(height), 0, 0, 0, weight, FALSE, FALSE, FALSE,
             DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
             DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, fontName
         );
@@ -617,8 +617,8 @@ void MultiReplaceConfigDialog::applyFonts() {
     placeHelpMarkers();
 }
 
-void MultiReplaceConfigDialog::resizeUI() {
-    if (!dpiMgr) return;
+void MultiReplaceConfigDialog::resizeUi() {
+    if (!_dpiMgr) return;
     RECT rc{};
     ::GetClientRect(_hSelf, &rc);
     const int clientW = rc.right - rc.left;
@@ -655,7 +655,7 @@ void MultiReplaceConfigDialog::resizeUI() {
     MoveWindow(_hReportPanel, panelLeft, contentTop, panelWidth, panelHeight, TRUE);
 }
 
-LRESULT CALLBACK MultiReplaceConfigDialog::CheckboxSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData) {
+LRESULT CALLBACK MultiReplaceConfigDialog::checkboxSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData) {
     (void)uIdSubclass;
     (void)dwRefData;
 
@@ -679,7 +679,7 @@ LRESULT CALLBACK MultiReplaceConfigDialog::CheckboxSubclassProc(HWND hWnd, UINT 
     return ::DefSubclassProc(hWnd, uMsg, wParam, lParam);
 }
 
-LRESULT CALLBACK MultiReplaceConfigDialog::PanelSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData) {
+LRESULT CALLBACK MultiReplaceConfigDialog::panelSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData) {
     (void)uIdSubclass;
     (void)dwRefData;
 
@@ -716,7 +716,7 @@ LRESULT CALLBACK MultiReplaceConfigDialog::PanelSubclassProc(HWND hWnd, UINT uMs
         if (::GetClassName(hCtrl, className, 64)) {
             if (lstrcmpi(className, TRACKBAR_CLASS) == 0) {
 
-                bool isDark = NppStyleKit::ThemeUtils::isDarkMode(nppData._nppHandle);
+                bool isDark = NppStyleKit::ThemeUtils::isDarkMode(g_nppData._nppHandle);
 
                 if (isDark) {
                     static HBRUSH hBrushDark = ::CreateSolidBrush(RGB(45, 45, 48));
@@ -747,7 +747,7 @@ LRESULT CALLBACK MultiReplaceConfigDialog::PanelSubclassProc(HWND hWnd, UINT uMs
 
         // Standard handling for Labels (Transparent)
         ::SetBkMode(hdc, TRANSPARENT);
-        if (NppStyleKit::ThemeUtils::isDarkMode(nppData._nppHandle)) {
+        if (NppStyleKit::ThemeUtils::isDarkMode(g_nppData._nppHandle)) {
             ::SetTextColor(hdc, RGB(220, 220, 220));
         }
         else {
@@ -765,29 +765,29 @@ void MultiReplaceConfigDialog::createSearchReplacePanelControls() {
     const int innerLeft = GROUP_LEFT + GROUP_PAD_X;
     const int innerWidth = GROUP_WIDTH - 2 * GROUP_PAD_X;
 
-    const int behaviourY = PAGE_TOP;
-    const int behaviourH = groupHeight(checkboxRowsHeight(4));
-    createGroupBox(_hSearchReplacePanel, GROUP_LEFT, behaviourY, GROUP_WIDTH, behaviourH, IDC_CFG_GRP_SEARCH_BEHAVIOUR, LM.getLPCW(L"config_grp_search_behaviour"));
+    const int behaviorY = PAGE_TOP;
+    const int behaviorH = groupHeight(checkboxRowsHeight(4));
+    createGroupBox(_hSearchReplacePanel, GROUP_LEFT, behaviorY, GROUP_WIDTH, behaviorH, IDC_CFG_GRP_SEARCH_BEHAVIOUR, LM.getLpcw(L"config_grp_search_behaviour"));
 
-    LayoutBuilder lb(this, _hSearchReplacePanel, innerLeft, behaviourY + GROUP_PAD_TOP, innerWidth, ROW_STEP);
-    lb.AddCheckbox(IDC_CFG_STAY_AFTER_REPLACE, LM.getLPCW(L"config_chk_stay_after_replace"));
-    const int fromCursorY = lb.y;
-    lb.AddCheckbox(IDC_CFG_ALL_FROM_CURSOR, LM.getLPCW(L"config_chk_all_from_cursor"));
+    LayoutBuilder lb(this, _hSearchReplacePanel, innerLeft, behaviorY + GROUP_PAD_TOP, innerWidth, ROW_STEP);
+    lb.addCheckbox(IDC_CFG_STAY_AFTER_REPLACE, LM.getLpcw(L"config_chk_stay_after_replace"));
+    const int fromCursorY = lb._y;
+    lb.addCheckbox(IDC_CFG_ALL_FROM_CURSOR, LM.getLpcw(L"config_chk_all_from_cursor"));
     // Moves behind the option's text once the font is set (placeHelpMarkers)
     createHelpMarker(_hSearchReplacePanel, IDC_CFG_ALL_FROM_CURSOR_HELP,
         scaleX(innerLeft + innerWidth - 22), scaleY(fromCursorY), scaleX(22), _checkboxHeight);
-    lb.AddCheckbox(IDC_CFG_MUTE_SOUNDS, LM.getLPCW(L"config_chk_mute_sounds"));
-    lb.AddCheckbox(IDC_CFG_SHOW_FORMULA_ERRORS, LM.getLPCW(L"config_chk_show_formula_errors"));
+    lb.addCheckbox(IDC_CFG_MUTE_SOUNDS, LM.getLpcw(L"config_chk_mute_sounds"));
+    lb.addCheckbox(IDC_CFG_SHOW_FORMULA_ERRORS, LM.getLpcw(L"config_chk_show_formula_errors"));
 
     // Second group: Find input from selection
-    const int findInputY = behaviourY + behaviourH + GROUP_GAP;
+    const int findInputY = behaviorY + behaviorH + GROUP_GAP;
     const int findInputH = groupHeight(checkboxRowsHeight(2));
     createGroupBox(_hSearchReplacePanel, GROUP_LEFT, findInputY, GROUP_WIDTH, findInputH,
-        IDC_CFG_GRP_FIND_INPUT, LM.getLPCW(L"config_grp_find_input"));
+        IDC_CFG_GRP_FIND_INPUT, LM.getLpcw(L"config_grp_find_input"));
     {
         LayoutBuilder fi(this, _hSearchReplacePanel, innerLeft, findInputY + GROUP_PAD_TOP, innerWidth, ROW_STEP);
-        fi.AddCheckbox(IDC_CFG_PICKUP_SELECTION, LM.getLPCW(L"config_chk_pickup_selection"));
-        fi.AddCheckbox(IDC_CFG_AUTO_ESCAPE_FIND, LM.getLPCW(L"config_chk_auto_escape_find"));
+        fi.addCheckbox(IDC_CFG_PICKUP_SELECTION, LM.getLpcw(L"config_chk_pickup_selection"));
+        fi.addCheckbox(IDC_CFG_AUTO_ESCAPE_FIND, LM.getLpcw(L"config_chk_auto_escape_find"));
     }
 }
 
@@ -796,30 +796,30 @@ void MultiReplaceConfigDialog::createFileSearchPanelControls() {
     const int innerLeft = GROUP_LEFT + GROUP_PAD_X;
     const int innerWidth = GROUP_WIDTH - 2 * GROUP_PAD_X;
 
-    createGroupBox(_hFileSearchPanel, GROUP_LEFT, PAGE_TOP, GROUP_WIDTH, groupHeight(checkboxRowsHeight(3)), IDC_CFG_GRP_FILE_SEARCH, LM.getLPCW(L"config_grp_file_handling"));
+    createGroupBox(_hFileSearchPanel, GROUP_LEFT, PAGE_TOP, GROUP_WIDTH, groupHeight(checkboxRowsHeight(3)), IDC_CFG_GRP_FILE_SEARCH, LM.getLpcw(L"config_grp_file_handling"));
 
     LayoutBuilder lb(this, _hFileSearchPanel, innerLeft, PAGE_TOP + GROUP_PAD_TOP, innerWidth, ROW_STEP);
 
     // File size limit: Checkbox + Edit + "MB" label
-    HWND hChkLimit = createCheckBox(_hFileSearchPanel, innerLeft, lb.y, 260, IDC_CFG_LIMIT_FILESIZE, LM.getLPCW(L"config_chk_limit_filesize"));
-    lb.y += lb.stepY;
+    HWND hChkLimit = createCheckBox(_hFileSearchPanel, innerLeft, lb._y, 260, IDC_CFG_LIMIT_FILESIZE, LM.getLpcw(L"config_chk_limit_filesize"));
+    lb._y += lb._stepY;
 
     // Subclass the checkbox to notify dialog on click
     if (hChkLimit) {
-        ::SetWindowSubclass(hChkLimit, CheckboxSubclassProc, 0, reinterpret_cast<DWORD_PTR>(_hSelf));
+        ::SetWindowSubclass(hChkLimit, checkboxSubclassProc, 0, reinterpret_cast<DWORD_PTR>(_hSelf));
     }
 
-    lb.AddNumberEdit(IDC_CFG_MAX_FILESIZE_EDIT, 270, -24, 45, 20);
-    createStaticText(_hFileSearchPanel, innerLeft + 325, lb.y - 22, 30, 18, IDC_CFG_FILESIZE_MB_LABEL, LM.getLPCW(L"config_lbl_max_filesize_mb"));
-    lb.AddCheckbox(IDC_CFG_SKIP_BINARY, LM.getLPCW(L"config_chk_skip_binary"));
-    lb.AddCheckbox(IDC_CFG_SEARCH_OPEN_DOCS, LM.getLPCW(L"config_chk_search_open_docs"));
+    lb.addNumberEdit(IDC_CFG_MAX_FILESIZE_EDIT, 270, -24, 45, 20);
+    createStaticText(_hFileSearchPanel, innerLeft + 325, lb._y - 22, 30, 18, IDC_CFG_FILESIZE_MB_LABEL, LM.getLpcw(L"config_lbl_max_filesize_mb"));
+    lb.addCheckbox(IDC_CFG_SKIP_BINARY, LM.getLpcw(L"config_chk_skip_binary"));
+    lb.addCheckbox(IDC_CFG_SEARCH_OPEN_DOCS, LM.getLpcw(L"config_chk_search_open_docs"));
 }
 
 HWND MultiReplaceConfigDialog::createPanel() {
     HWND hPanel = ::CreateWindowEx(0, WC_STATIC, TEXT(""), WS_CHILD, 0, 0, 0, 0, _hSelf, nullptr, _hInst, nullptr);
 
     if (hPanel) {
-        ::SetWindowSubclass(hPanel, PanelSubclassProc, 0, 0);
+        ::SetWindowSubclass(hPanel, panelSubclassProc, 0, 0);
     }
 
     return hPanel;
@@ -875,7 +875,7 @@ void MultiReplaceConfigDialog::placeHelpMarkers() {
     const Marker markers[] = {
         { _hSearchReplacePanel, IDC_CFG_ALL_FROM_CURSOR, IDC_CFG_ALL_FROM_CURSOR_HELP },
     };
-    const int dpi = dpiMgr ? dpiMgr->getDPIX() : 96;
+    const int dpi = _dpiMgr ? _dpiMgr->getDpiX() : 96;
     const int rowRight = scaleX(GROUP_LEFT + GROUP_WIDTH - GROUP_PAD_X);
     const int markerWidth = scaleX(22);
 
@@ -923,27 +923,27 @@ void MultiReplaceConfigDialog::createListViewLayoutPanelControls() {
     const int behaviorY = PAGE_TOP;
     const int behaviorH = groupHeight(6 * ROW_STEP + 6 + 20);
     createGroupBox(_hListViewLayoutPanel, GROUP_LEFT, behaviorY, GROUP_WIDTH, behaviorH,
-        IDC_CFG_GRP_LIST_BEHAVIOR, LM.getLPCW(L"config_grp_list_behavior"));
+        IDC_CFG_GRP_LIST_BEHAVIOR, LM.getLpcw(L"config_grp_list_behavior"));
     {
         LayoutBuilder lb(this, _hListViewLayoutPanel, innerLeft, behaviorY + GROUP_PAD_TOP, innerWidth, ROW_STEP);
-        lb.AddCheckbox(IDC_CFG_DOUBLECLICK_EDITS, LM.getLPCW(L"config_chk_doubleclick"));
-        lb.AddCheckbox(IDC_CFG_HOVER_TEXT_ENABLED, LM.getLPCW(L"config_chk_hover_text"));
-        lb.AddCheckbox(IDC_CFG_HIGHLIGHT_MATCH, LM.getLPCW(L"config_chk_highlight_match"));
-        lb.AddCheckbox(IDC_CFG_KEEP_LIST_VISIBLE, LM.getLPCW(L"config_chk_keep_list_visible"));
-        lb.AddCheckbox(IDC_CFG_NEW_ENTRIES_AT_TOP, LM.getLPCW(L"config_chk_new_entries_at_top"));
-        lb.AddCheckbox(IDC_CFG_SCROLL_TO_NEW_ENTRIES, LM.getLPCW(L"config_chk_scroll_new_entries"));
-        lb.AddSpace(6);
-        lb.AddLabel(IDC_CFG_EDITFIELD_LABEL, LM.getLPCW(L"config_lbl_edit_height"), 190, 18);
-        lb.AddNumberEdit(IDC_CFG_EDITFIELD_SIZE_COMBO, 198, -2, 45, 22);
+        lb.addCheckbox(IDC_CFG_DOUBLECLICK_EDITS, LM.getLpcw(L"config_chk_doubleclick"));
+        lb.addCheckbox(IDC_CFG_HOVER_TEXT_ENABLED, LM.getLpcw(L"config_chk_hover_text"));
+        lb.addCheckbox(IDC_CFG_HIGHLIGHT_MATCH, LM.getLpcw(L"config_chk_highlight_match"));
+        lb.addCheckbox(IDC_CFG_KEEP_LIST_VISIBLE, LM.getLpcw(L"config_chk_keep_list_visible"));
+        lb.addCheckbox(IDC_CFG_NEW_ENTRIES_AT_TOP, LM.getLpcw(L"config_chk_new_entries_at_top"));
+        lb.addCheckbox(IDC_CFG_SCROLL_TO_NEW_ENTRIES, LM.getLpcw(L"config_chk_scroll_new_entries"));
+        lb.addSpace(6);
+        lb.addLabel(IDC_CFG_EDITFIELD_LABEL, LM.getLpcw(L"config_lbl_edit_height"), 190, 18);
+        lb.addNumberEdit(IDC_CFG_EDITFIELD_SIZE_COMBO, 198, -2, 45, 22);
     }
 
     const int dockY = behaviorY + behaviorH + GROUP_GAP;
     createGroupBox(_hListViewLayoutPanel, GROUP_LEFT, dockY, GROUP_WIDTH, groupHeight(checkboxRowsHeight(2)),
-        IDC_CFG_GRP_RESULT_DOCK, LM.getLPCW(L"config_grp_result_dock"));
+        IDC_CFG_GRP_RESULT_DOCK, LM.getLpcw(L"config_grp_result_dock"));
     {
         LayoutBuilder lb(this, _hListViewLayoutPanel, innerLeft, dockY + GROUP_PAD_TOP, innerWidth, ROW_STEP);
-        lb.AddCheckbox(IDC_CFG_GROUPRESULTS_ENABLED, LM.getLPCW(L"config_chk_group_results"));
-        lb.AddCheckbox(IDC_CFG_RESULT_DOCK_ENTRY_COLORS, LM.getLPCW(L"config_chk_result_dock_entry_colors"));
+        lb.addCheckbox(IDC_CFG_GROUPRESULTS_ENABLED, LM.getLpcw(L"config_chk_group_results"));
+        lb.addCheckbox(IDC_CFG_RESULT_DOCK_ENTRY_COLORS, LM.getLpcw(L"config_chk_result_dock_entry_colors"));
     }
 }
 
@@ -957,16 +957,16 @@ void MultiReplaceConfigDialog::createAppearancePanelControls() {
 
     LayoutBuilder root(this, _hAppearancePanel, GROUP_LEFT, PAGE_TOP, GROUP_WIDTH, ROW_STEP);
 
-    auto iface = root.BeginGroup(GROUP_LEFT, PAGE_TOP, GROUP_WIDTH, interfaceH, GROUP_PAD_X, GROUP_PAD_TOP, IDC_CFG_GRP_INTERFACE, LM.getLPCW(L"config_grp_interface"));
+    auto iface = root.beginGroup(GROUP_LEFT, PAGE_TOP, GROUP_WIDTH, interfaceH, GROUP_PAD_X, GROUP_PAD_TOP, IDC_CFG_GRP_INTERFACE, LM.getLpcw(L"config_grp_interface"));
 
-    iface.AddLabeledSlider(IDC_CFG_FOREGROUND_LABEL, LM.getLPCW(L"config_lbl_foreground"), IDC_CFG_FOREGROUND_SLIDER, 190, 160, MultiReplace::MIN_TRANSPARENCY, MultiReplace::MAX_TRANSPARENCY, sliderRow, 170, 18, -4);
-    iface.AddLabeledSlider(IDC_CFG_BACKGROUND_LABEL, LM.getLPCW(L"config_lbl_background"), IDC_CFG_BACKGROUND_SLIDER, 190, 160, MultiReplace::MIN_TRANSPARENCY, MultiReplace::MAX_TRANSPARENCY, sliderRow, 170, 18, -4);
-    iface.AddLabeledSlider(IDC_CFG_SCALE_LABEL, LM.getLPCW(L"config_lbl_scale_factor"), IDC_CFG_SCALE_SLIDER, 190, 160, 50, 200, sliderRow, 170, 18, -4, 100);
-    iface.AddCheckbox(IDC_CFG_TOOLTIPS_ENABLED, LM.getLPCW(L"config_chk_enable_tooltips"));
+    iface.addLabeledSlider(IDC_CFG_FOREGROUND_LABEL, LM.getLpcw(L"config_lbl_foreground"), IDC_CFG_FOREGROUND_SLIDER, 190, 160, MultiReplace::MIN_TRANSPARENCY, MultiReplace::MAX_TRANSPARENCY, sliderRow, 170, 18, -4);
+    iface.addLabeledSlider(IDC_CFG_BACKGROUND_LABEL, LM.getLpcw(L"config_lbl_background"), IDC_CFG_BACKGROUND_SLIDER, 190, 160, MultiReplace::MIN_TRANSPARENCY, MultiReplace::MAX_TRANSPARENCY, sliderRow, 170, 18, -4);
+    iface.addLabeledSlider(IDC_CFG_SCALE_LABEL, LM.getLpcw(L"config_lbl_scale_factor"), IDC_CFG_SCALE_SLIDER, 190, 160, 50, 200, sliderRow, 170, 18, -4, 100);
+    iface.addCheckbox(IDC_CFG_TOOLTIPS_ENABLED, LM.getLpcw(L"config_chk_enable_tooltips"));
 
-    auto marking = root.BeginGroup(GROUP_LEFT, markingY, GROUP_WIDTH, groupHeight(checkboxRowsHeight(1)), GROUP_PAD_X, GROUP_PAD_TOP, IDC_CFG_GRP_EDITOR_MARKING, LM.getLPCW(L"config_grp_editor_marking"));
+    auto marking = root.beginGroup(GROUP_LEFT, markingY, GROUP_WIDTH, groupHeight(checkboxRowsHeight(1)), GROUP_PAD_X, GROUP_PAD_TOP, IDC_CFG_GRP_EDITOR_MARKING, LM.getLpcw(L"config_grp_editor_marking"));
 
-    marking.AddCheckbox(IDC_CFG_USE_LIST_COLORS_MARKING, LM.getLPCW(L"config_chk_use_list_colors_marking"));
+    marking.addCheckbox(IDC_CFG_USE_LIST_COLORS_MARKING, LM.getLpcw(L"config_chk_use_list_colors_marking"));
 }
 
 void MultiReplaceConfigDialog::createCsvOptionsPanelControls() {
@@ -976,14 +976,14 @@ void MultiReplaceConfigDialog::createCsvOptionsPanelControls() {
 
     // Three checkbox rows, then the header lines row whose field ends 20 below it
     createGroupBox(_hCsvFlowTabsPanel, GROUP_LEFT, PAGE_TOP, GROUP_WIDTH, groupHeight(3 * ROW_STEP + 20),
-        IDC_CFG_GRP_CSV_SETTINGS, LM.getLPCW(L"config_grp_csv_settings"));
+        IDC_CFG_GRP_CSV_SETTINGS, LM.getLpcw(L"config_grp_csv_settings"));
     {
         LayoutBuilder lb(this, _hCsvFlowTabsPanel, innerLeft, PAGE_TOP + GROUP_PAD_TOP, innerWidth, ROW_STEP);
-        lb.AddCheckbox(IDC_CFG_FLOWTABS_NUMERIC_ALIGN, LM.getLPCW(L"config_chk_numeric_align"));
-        lb.AddCheckbox(IDC_CFG_FLOWTABS_INTRO_DONTSHOW, LM.getLPCW(L"config_chk_flowtabs_intro_dontshow"));
-        lb.AddCheckbox(IDC_CFG_DUPLICATE_BOOKMARKS, LM.getLPCW(L"config_chk_duplicate_bookmarks"));
-        lb.AddLabel(IDC_CFG_CSV_SORT_LABEL, LM.getLPCW(L"config_lbl_csv_sort"), 280);
-        lb.AddNumberEdit(IDC_CFG_HEADERLINES_EDIT, 290, -2, 45, 22);
+        lb.addCheckbox(IDC_CFG_FLOWTABS_NUMERIC_ALIGN, LM.getLpcw(L"config_chk_numeric_align"));
+        lb.addCheckbox(IDC_CFG_FLOWTABS_INTRO_DONTSHOW, LM.getLpcw(L"config_chk_flowtabs_intro_dontshow"));
+        lb.addCheckbox(IDC_CFG_DUPLICATE_BOOKMARKS, LM.getLpcw(L"config_chk_duplicate_bookmarks"));
+        lb.addLabel(IDC_CFG_CSV_SORT_LABEL, LM.getLpcw(L"config_lbl_csv_sort"), 280);
+        lb.addNumberEdit(IDC_CFG_HEADERLINES_EDIT, 290, -2, 45, 22);
     }
 
     if (_hCategoryFont) applyFonts();
@@ -998,10 +998,10 @@ void MultiReplaceConfigDialog::createExportPanelControls() {
     const int row3Y = row2Y + 42;
 
     createGroupBox(_hReportPanel, GROUP_LEFT, PAGE_TOP, GROUP_WIDTH, groupHeight(row3Y - innerTop + CHECKBOX_ROW_H),
-        IDC_CFG_GRP_REPORT, LM.getLPCW(L"config_grp_report"));
+        IDC_CFG_GRP_REPORT, LM.getLpcw(L"config_grp_report"));
     {
         createStaticText(_hReportPanel, innerLeft, innerTop, 70, 18,
-            IDC_CFG_REPORT_TEMPLATE_LABEL, LM.getLPCW(L"config_lbl_report_template"));
+            IDC_CFG_REPORT_TEMPLATE_LABEL, LM.getLpcw(L"config_lbl_report_template"));
 
         createHelpMarker(_hReportPanel, IDC_CFG_REPORT_TEMPLATE_HELP,
             scaleX(innerLeft + 75), scaleY(innerTop - 2), scaleX(22), scaleY(18));
@@ -1012,7 +1012,7 @@ void MultiReplaceConfigDialog::createExportPanelControls() {
         SetWindowLong(hEdit, GWL_STYLE, style & ~ES_NUMBER);
 
         createCheckBox(_hReportPanel, innerLeft, row3Y, 200,
-            IDC_CFG_REPORT_HEADER_CHECK, LM.getLPCW(L"config_chk_report_header"));
+            IDC_CFG_REPORT_HEADER_CHECK, LM.getLpcw(L"config_chk_report_header"));
     }
 
     if (_hCategoryFont) applyFonts();
@@ -1022,7 +1022,7 @@ void MultiReplaceConfigDialog::createExportPanelControls() {
 // CONFIG LOADING / SAVING
 // ============================================================================
 
-void MultiReplaceConfigDialog::loadSettingsToConfigUI(bool reloadFile)
+void MultiReplaceConfigDialog::loadSettingsToConfigUi(bool reloadFile)
 {
     (void)reloadFile;  // Parameter no longer used - cache is always current
 
@@ -1055,7 +1055,7 @@ void MultiReplaceConfigDialog::loadSettingsToConfigUI(bool reloadFile)
     s.autoEscapeForFindInput = CFG.readBool(MultiReplace::optSec(L"AutoEscapeForFindInput"), L"AutoEscapeForFindInput", false);
 
     registerBindingsOnce();
-    applyBindingsToUI_Generic((void*)&s);
+    applyBindingsToUiGeneric((void*)&s);
 
     if (_hAppearancePanel) {
         const int fg = MultiReplace::readTransparency(L"ForegroundTransparency", MultiReplace::DEFAULT_FOREGROUND_TRANSPARENCY);
@@ -1100,7 +1100,7 @@ void MultiReplaceConfigDialog::loadSettingsToConfigUI(bool reloadFile)
 
     // Export Data settings
     if (_hReportPanel) {
-        std::wstring reportTemplate = CFG.readString(MultiReplace::optSec(L"ReportTemplate"), L"ReportTemplate", kDefaultReportTemplate);
+        std::wstring reportTemplate = CFG.readString(MultiReplace::optSec(L"ReportTemplate"), L"ReportTemplate", DEFAULT_REPORT_TEMPLATE);
         bool reportHeader = CFG.readBool(MultiReplace::optSec(L"ReportHeader"), L"ReportHeader", true);
 
         if (HWND hEdit = GetDlgItem(_hReportPanel, IDC_CFG_REPORT_TEMPLATE_EDIT)) {
@@ -1117,8 +1117,8 @@ void MultiReplaceConfigDialog::applyConfigToSettings()
     const std::wstring iniFilePath = MultiReplace::configFilePath();
 
     // Sync or reload to get latest state
-    if (MultiReplace::instance && ::IsWindow(MultiReplace::instance->getDialogHandle())) {
-        MultiReplace::instance->syncUIToCache();
+    if (MultiReplace::_instance && ::IsWindow(MultiReplace::_instance->getDialogHandle())) {
+        MultiReplace::_instance->syncUiToCache();
     }
     else {
         // MPanel closed - reload INI to get any changes it wrote
@@ -1126,7 +1126,7 @@ void MultiReplaceConfigDialog::applyConfigToSettings()
     }
 
     MultiReplace::Settings s = MultiReplace::getSettings();
-    readBindingsFromUI_Generic((void*)&s);
+    readBindingsFromUiGeneric((void*)&s);
 
     double newScaleFactor = _userScaleFactor;
     if (_hAppearancePanel) {
@@ -1168,14 +1168,14 @@ void MultiReplaceConfigDialog::applyConfigToSettings()
     MultiReplace::writeStructToConfig(s);
     ConfigManager::instance().save(L"");
 
-    if (MultiReplace::instance) {
-        MultiReplace::instance->applyConfigSettingsOnly();
-        MultiReplace::instance->loadUIConfigFromIni();
+    if (MultiReplace::_instance) {
+        MultiReplace::_instance->applyConfigSettingsOnly();
+        MultiReplace::_instance->loadUiConfigFromIni();
     }
 
     if (std::abs(newScaleFactor - _userScaleFactor) > 0.001) {
         _userScaleFactor = newScaleFactor;
-        dpiMgr->setCustomScaleFactor((float)_userScaleFactor);
+        _dpiMgr->setCustomScaleFactor((float)_userScaleFactor);
 
         const SIZE windowSize = scaledWindowSize();
         SetWindowPos(_hSelf, nullptr, 0, 0, windowSize.cx, windowSize.cy, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
@@ -1190,23 +1190,23 @@ void MultiReplaceConfigDialog::applyConfigToSettings()
         createFonts();
         calculateControlHeights();
 
-        createUI();
+        createUi();
         _currentCategory = savedCategory;
-        initUI();
+        initUi();
 
-        loadSettingsToConfigUI(false);
+        loadSettingsToConfigUi(false);
 
         applyFonts();
-        resizeUI();
+        resizeUi();
 
         WPARAM mode = static_cast<WPARAM>(NppDarkMode::dmfInit);
-        SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hSelf));
-        SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hSearchReplacePanel));
-        SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hFileSearchPanel));
-        SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hListViewLayoutPanel));
-        SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hAppearancePanel));
-        SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hCsvFlowTabsPanel));
-        SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hReportPanel));
+        SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hSelf));
+        SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hSearchReplacePanel));
+        SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hFileSearchPanel));
+        SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hListViewLayoutPanel));
+        SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hAppearancePanel));
+        SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hCsvFlowTabsPanel));
+        SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hReportPanel));
     }
 }
 
@@ -1215,8 +1215,8 @@ void MultiReplaceConfigDialog::resetToDefaults()
     const std::wstring iniFilePath = MultiReplace::configFilePath();
 
     // Sync or reload to preserve session state
-    if (MultiReplace::instance && ::IsWindow(MultiReplace::instance->getDialogHandle())) {
-        MultiReplace::instance->syncUIToCache();
+    if (MultiReplace::_instance && ::IsWindow(MultiReplace::_instance->getDialogHandle())) {
+        MultiReplace::_instance->syncUiToCache();
     }
     else {
         ConfigManager::instance().forceReload(iniFilePath);
@@ -1257,7 +1257,7 @@ void MultiReplaceConfigDialog::resetToDefaults()
     cm.writeInt(L"Window", L"BackgroundTransparency", MultiReplace::DEFAULT_BACKGROUND_TRANSPARENCY);
     cm.writeString(L"Window", L"ScaleFactor", L"1.0");
 
-    cm.writeString(MultiReplace::optSec(L"ReportTemplate"), L"ReportTemplate", kDefaultReportTemplate);
+    cm.writeString(MultiReplace::optSec(L"ReportTemplate"), L"ReportTemplate", DEFAULT_REPORT_TEMPLATE);
     cm.writeBool(MultiReplace::optSec(L"ReportHeader"), L"ReportHeader", true);
 
     // Engine-level defaults
@@ -1267,14 +1267,14 @@ void MultiReplaceConfigDialog::resetToDefaults()
 
     double oldScale = _userScaleFactor;
     _userScaleFactor = 1.0;
-    dpiMgr->setCustomScaleFactor(1.0f);
+    _dpiMgr->setCustomScaleFactor(1.0f);
 
-    if (MultiReplace::instance) {
-        MultiReplace::instance->applyConfigSettingsOnly();
-        MultiReplace::instance->loadUIConfigFromIni();
+    if (MultiReplace::_instance) {
+        MultiReplace::_instance->applyConfigSettingsOnly();
+        MultiReplace::_instance->loadUiConfigFromIni();
     }
 
-    loadSettingsToConfigUI(false);
+    loadSettingsToConfigUi(false);
 
     if (std::abs(oldScale - 1.0) > 0.001) {
         const SIZE windowSize = scaledWindowSize();
@@ -1287,23 +1287,23 @@ void MultiReplaceConfigDialog::resetToDefaults()
         safeDestroy(_hSearchReplacePanel); safeDestroy(_hFileSearchPanel); safeDestroy(_hListViewLayoutPanel);
         safeDestroy(_hCsvFlowTabsPanel); safeDestroy(_hAppearancePanel); safeDestroy(_hReportPanel);
 
-        createUI();
+        createUi();
         _currentCategory = savedCategory;
-        initUI();
-        loadSettingsToConfigUI(false);
+        initUi();
+        loadSettingsToConfigUi(false);
 
         createFonts();
         applyFonts();
-        resizeUI();
+        resizeUi();
         
         WPARAM mode = static_cast<WPARAM>(NppDarkMode::dmfInit);
-        SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hSelf));
-        SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hSearchReplacePanel));
-        SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hFileSearchPanel));
-        SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hListViewLayoutPanel));
-        SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hAppearancePanel));
-        SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hCsvFlowTabsPanel));
-        SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hReportPanel));
+        SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hSelf));
+        SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hSearchReplacePanel));
+        SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hFileSearchPanel));
+        SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hListViewLayoutPanel));
+        SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hAppearancePanel));
+        SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hCsvFlowTabsPanel));
+        SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hReportPanel));
     }
 }
 
@@ -1316,7 +1316,7 @@ void MultiReplaceConfigDialog::onThemeChanged() {
     // Save current UI values in memory before destroying controls
     registerBindingsOnce();
     MultiReplace::Settings savedSettings{};
-    readBindingsFromUI_Generic((void*)&savedSettings);
+    readBindingsFromUiGeneric((void*)&savedSettings);
 
     int savedFg = MultiReplace::DEFAULT_FOREGROUND_TRANSPARENCY, savedBg = MultiReplace::DEFAULT_BACKGROUND_TRANSPARENCY, savedScale = 100;
     if (_hAppearancePanel) {
@@ -1350,12 +1350,12 @@ void MultiReplaceConfigDialog::onThemeChanged() {
     createFonts();
     calculateControlHeights();
 
-    createUI();
+    createUi();
     _currentCategory = savedCategory;
-    initUI();
+    initUi();
 
     // Restore saved values directly into new controls
-    applyBindingsToUI_Generic((void*)&savedSettings);
+    applyBindingsToUiGeneric((void*)&savedSettings);
 
     if (_hAppearancePanel) {
         if (HWND h = ::GetDlgItem(_hAppearancePanel, IDC_CFG_FOREGROUND_SLIDER)) {
@@ -1387,16 +1387,16 @@ void MultiReplaceConfigDialog::onThemeChanged() {
     }
 
     applyFonts();
-    resizeUI();
+    resizeUi();
 
     WPARAM mode = static_cast<WPARAM>(NppDarkMode::dmfInit);
-    SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hSelf));
-    SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hSearchReplacePanel));
-    SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hFileSearchPanel));
-    SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hListViewLayoutPanel));
-    SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hAppearancePanel));
-    SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hCsvFlowTabsPanel));
-    SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hReportPanel));
+    SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hSelf));
+    SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hSearchReplacePanel));
+    SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hFileSearchPanel));
+    SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hListViewLayoutPanel));
+    SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hAppearancePanel));
+    SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hCsvFlowTabsPanel));
+    SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hReportPanel));
 
     RedrawWindow(_hSelf, nullptr, nullptr, RDW_ERASE | RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
 }
@@ -1404,7 +1404,7 @@ void MultiReplaceConfigDialog::onThemeChanged() {
 void MultiReplaceConfigDialog::applyInternalTheme() {
     WPARAM mode = static_cast<WPARAM>(NppDarkMode::dmfInit);
 
-    SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hSelf));
+    SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hSelf));
 
     HWND panels[] = {
         _hSearchReplacePanel,
@@ -1417,11 +1417,11 @@ void MultiReplaceConfigDialog::applyInternalTheme() {
 
     for (HWND hPanel : panels) {
         if (hPanel) {
-            SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(hPanel));
+            SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(hPanel));
         }
     }
 
-    if (_hCategoryList) SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hCategoryList));
-    if (_hCloseButton) SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hCloseButton));
-    if (_hResetButton) SendMessage(nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hResetButton));
+    if (_hCategoryList) SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hCategoryList));
+    if (_hCloseButton) SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hCloseButton));
+    if (_hResetButton) SendMessage(g_nppData._nppHandle, NPPM_DARKMODESUBCLASSANDTHEME, mode, reinterpret_cast<LPARAM>(_hResetButton));
 }

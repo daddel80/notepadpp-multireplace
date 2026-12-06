@@ -48,12 +48,12 @@ public:
 
     // Returns cached pointer (LPCWSTR) - stable for lifetime of LanguageManager
     // Use for APIs that accept const wchar_t* (e.g., MessageBox, SetWindowText)
-    LPCWSTR getLPCW(const std::wstring& id,
+    LPCWSTR getLpcw(const std::wstring& id,
         const std::vector<std::wstring>& repl = {}) const;
 
     // Returns non-const pointer (LPWSTR) for legacy Win32 APIs that require it
     // (e.g., LVCOLUMN.pszText, TOOLINFO.lpszText)
-    // Safe: backed by same cache as getLPCW - pointer is stable
+    // Safe: backed by same cache as getLpcw - pointer is stable
     LPWSTR getW(const std::wstring& id,
         const std::vector<std::wstring>& repl = {}) const;
 

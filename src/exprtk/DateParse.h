@@ -39,7 +39,7 @@
 #include <ctime>
 #include <string_view>
 
-namespace MultiReplace {
+namespace MultiReplaceEngine {
 
     // Parses `input` against `format`. Writes the consumed fields into
     // `tm`; fields not mentioned in `format` are left untouched, so the
@@ -54,4 +54,4 @@ namespace MultiReplace {
         std::string_view format,
         std::tm& tm);
 
-}  // namespace MultiReplace
+}  // namespace MultiReplaceEngine

@@ -17,18 +17,18 @@
 #include "MultiReplacePanel.h"
 #include <windows.h>
 
-// Window state for batch operations; the controls are frozen by BatchUIGuard
+// Window state for batch operations; the controls are frozen by BatchUiGuard
 void MultiReplace::setBatchWindowState(HWND hDlg, bool inProgress) {
     // Keep above owner during batch (not global topmost)
     _keepOnTopDuringBatch = inProgress;
-    SetWindowLongPtr(hDlg, GWLP_HWNDPARENT, (LONG_PTR)nppData._nppHandle);
+    SetWindowLongPtr(hDlg, GWLP_HWNDPARENT, (LONG_PTR)g_nppData._nppHandle);
 
     if (inProgress) {
         SetWindowPos(hDlg, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
-        setWindowTransparency(hDlg, foregroundTransparency);
+        setWindowTransparency(hDlg, _foregroundTransparency);
     }
     else {
         const bool isActive = (GetActiveWindow() == hDlg);
-        setWindowTransparency(hDlg, isActive ? foregroundTransparency : backgroundTransparency);
+        setWindowTransparency(hDlg, isActive ? _foregroundTransparency : _backgroundTransparency);
     }
 }

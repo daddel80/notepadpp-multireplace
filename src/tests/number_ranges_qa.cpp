@@ -140,15 +140,15 @@ int main()
 
     // ---- A range is tested as a range
     std::vector<NumberRanges::Range> ranges;
-    check(NumberRanges::parse(L"1-999999999", NumberRanges::noLimit, ranges) && ranges.size() == 1, "1-999999999 is one range");
+    check(NumberRanges::parse(L"1-999999999", NumberRanges::NO_LIMIT, ranges) && ranges.size() == 1, "1-999999999 is one range");
     check(NumberRanges::contains(ranges, 1) && NumberRanges::contains(ranges, 999999999)
         && !NumberRanges::contains(ranges, 1000000000), "its ends belong to it, the next number not");
-    check(NumberRanges::parse(L"5-3, 10", NumberRanges::noLimit, ranges) && NumberRanges::contains(ranges, 4)
+    check(NumberRanges::parse(L"5-3, 10", NumberRanges::NO_LIMIT, ranges) && NumberRanges::contains(ranges, 4)
         && NumberRanges::contains(ranges, 10) && !NumberRanges::contains(ranges, 2) && !NumberRanges::contains(ranges, 6)
         && !NumberRanges::contains(ranges, 9), "a range typed downwards and a single number");
-    check(NumberRanges::parse(L"2147483646-2147483647", NumberRanges::noLimit, ranges) && NumberRanges::expand(ranges)
+    check(NumberRanges::parse(L"2147483646-2147483647", NumberRanges::NO_LIMIT, ranges) && NumberRanges::expand(ranges)
         == std::vector<int>{ 2147483646, 2147483647 }, "listing ends at the largest int without overflow");
-    check(NumberRanges::parse(L"", NumberRanges::noLimit, ranges) && ranges.empty() && !NumberRanges::contains(ranges, 1), "an empty list holds nothing");
+    check(NumberRanges::parse(L"", NumberRanges::NO_LIMIT, ranges) && ranges.empty() && !NumberRanges::contains(ranges, 1), "an empty list holds nothing");
 
     std::printf("%d/%d checks passed\n", g_checks - g_fail, g_checks);
     return g_fail ? 1 : 0;

@@ -362,7 +362,7 @@ int main()
 #include "LiteralPrefilter.h"
 #include "DirectoryWalk.h"
 
-NppData nppData{};
+NppData g_nppData{};
 
 namespace fs = std::filesystem;
 
@@ -427,7 +427,7 @@ namespace {
         if (a.skip != b.skip || a.handOver != b.handOver || a.text != b.text) return false;
         if (a.skip != FileLoad::SkipReason::None) return true;
         return a.kind == b.kind && a.enc.kind == b.enc.kind && a.enc.codepage == b.enc.codepage
-            && a.enc.withBOM == b.enc.withBOM && a.enc.bomBytes == b.enc.bomBytes && a.mayMatch == b.mayMatch;
+            && a.enc.withBom == b.enc.withBom && a.enc.bomBytes == b.enc.bomBytes && a.mayMatch == b.mayMatch;
     }
 
     struct Mode {

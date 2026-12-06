@@ -43,25 +43,23 @@
 #include <string_view>
 #include <cstddef>
 
-namespace mr {
-    namespace num {
+namespace NumericToken {
 
-        struct NumericToken {
-            bool        ok = false;
-            std::size_t start = 0;      // inclusive index in input
-            std::size_t end = 0;      // exclusive index in input
-            bool        hasSign = false;
-            bool        hasDecimal = false;
-            int         intDigits = 0;      // count of digits before decimal
-            std::string normalized;          // normalized ASCII form (e.g. "-123.45")
-            double      value = 0.0;    // parsed numeric value
-        };
+    struct Token {
+        bool        ok = false;
+        std::size_t start = 0;      // inclusive index in input
+        std::size_t end = 0;      // exclusive index in input
+        bool        hasSign = false;
+        bool        hasDecimal = false;
+        int         intDigits = 0;      // count of digits before decimal
+        std::string normalized;          // normalized ASCII form (e.g. "-123.45")
+        double      value = 0.0;    // parsed numeric value
+    };
 
-        // Classifies a trimmed field as numeric.
-        // Returns true if field contains exactly one numeric token with optional
-        // prefix/suffix (e.g. currency symbols). outTok receives the parsed token.
-        // Input must be pre-trimmed (no leading/trailing whitespace).
-        bool classify_numeric_field(std::string_view trimmedField, NumericToken& outTok);
+    // Classifies a trimmed field as numeric.
+    // Returns true if field contains exactly one numeric token with optional
+    // prefix/suffix (e.g. currency symbols). outTok receives the parsed token.
+    // Input must be pre-trimmed (no leading/trailing whitespace).
+    bool classifyNumericField(std::string_view trimmedField, Token& outTok);
 
-    }
-} // namespace mr::num
+} // namespace NumericToken

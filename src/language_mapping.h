@@ -17,52 +17,52 @@
 #pragma once
 #include <string_view>
 #include <cstddef>
+#include "ListColumns.h"
 
 // ============================================================
 // Language Key-Value Pairs (English defaults)
 // ============================================================
-struct LangKV {
+struct LangKv {
     std::wstring_view k;
     std::wstring_view v;
 };
 
-extern const LangKV kEnglishPairs[];
-extern const size_t kEnglishPairsCount;
+extern const LangKv ENGLISH_PAIRS[];
+extern const size_t ENGLISH_PAIRS_COUNT;
 
 // ============================================================
 // UI Control Mappings for Language Refresh
 // ============================================================
 
 // Control ID -> Language Key (for SetWindowText)
-struct UITextMapping {
+struct UiTextMapping {
     int controlId;
     const wchar_t* langKey;
 };
 
 // Control ID -> Language Key (for Tooltips - future use)
-struct UITooltipMapping {
+struct UiTooltipMapping {
     int controlId;
     const wchar_t* langKey;
 };
 
-// ColumnID -> Language Key (for ListView headers)
-// Note: columnId corresponds to ColumnID enum values
-struct UIHeaderMapping {
-    int columnId;
+// ColumnId -> Language Key (for ListView headers)
+struct UiHeaderMapping {
+    ColumnId columnId;
     const wchar_t* langKey;
 };
 
 // ============================================================
 // Main Panel Mappings
 // ============================================================
-extern const UITextMapping kControlTextMappings[];
-extern const size_t kControlTextMappingsCount;
+extern const UiTextMapping CONTROL_TEXT_MAPPINGS[];
+extern const size_t CONTROL_TEXT_MAPPINGS_COUNT;
 
-extern const UITooltipMapping kTooltipMappings[];
-extern const size_t kTooltipMappingsCount;
+extern const UiTooltipMapping TOOLTIP_MAPPINGS[];
+extern const size_t TOOLTIP_MAPPINGS_COUNT;
 
-extern const UIHeaderMapping kHeaderTextMappings[];
-extern const size_t kHeaderTextMappingsCount;
+extern const UiHeaderMapping HEADER_TEXT_MAPPINGS[];
+extern const size_t HEADER_TEXT_MAPPINGS_COUNT;
 
-extern const UIHeaderMapping kHeaderTooltipMappings[];
-extern const size_t kHeaderTooltipMappingsCount;
+extern const UiHeaderMapping HEADER_TOOLTIP_MAPPINGS[];
+extern const size_t HEADER_TOOLTIP_MAPPINGS_COUNT;

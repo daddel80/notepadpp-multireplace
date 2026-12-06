@@ -41,8 +41,8 @@ namespace EditorIndicators {
         // One indicator from Notepad++: its id, NONE_LEFT or NOT_HANDED_OUT
         using Allocate = std::function<int()>;
 
-        Pool() { ids_.fill(UNASKED); }
-        void setAllocate(Allocate allocate) { allocate_ = std::move(allocate); }
+        Pool() { _ids.fill(UNASKED); }
+        void setAllocate(Allocate allocate) { _allocate = std::move(allocate); }
 
         // The kind's indicator, asked for on its first use; -1 when none was left, then for good
         int id(Kind kind);
@@ -53,10 +53,10 @@ namespace EditorIndicators {
         static constexpr int UNASKED = -3;
         int ask();
 
-        Allocate allocate_;
-        std::array<int, static_cast<std::size_t>(Kind::Count)> ids_{};
-        bool picking_ = false;   // Notepad++ hands out none: MR picks
-        int nextPick_ = FIRST_PLUGIN;
+        Allocate _allocate;
+        std::array<int, static_cast<std::size_t>(Kind::Count)> _ids{};
+        bool _picking = false;   // Notepad++ hands out none: MR picks
+        int _nextPick = FIRST_PLUGIN;
     };
 
     // The pool of the two editor views

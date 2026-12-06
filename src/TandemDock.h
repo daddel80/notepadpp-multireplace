@@ -51,7 +51,7 @@
 
 #include <windows.h>
 
-namespace tandem_dock {
+namespace TandemDock {
 
     // -------------------------------------------------------------------
     //  Constants
@@ -63,7 +63,7 @@ namespace tandem_dock {
     // rect" reconstruction model measure distance against the
     // cursor-driven position, not the held snapped rect - which
     // makes release behaviour speed-independent.
-    constexpr int kDefaultSnapThresholdPx = 30;
+    constexpr int DEFAULT_SNAP_THRESHOLD_PX = 30;
 
     // -------------------------------------------------------------------
     //  Types
@@ -226,7 +226,7 @@ namespace tandem_dock {
     SnapResult snapMovingRectToHost(RECT* pClientRect,
         const RECT& hostVisible,
         const ShadowOffsets& clientShadow,
-        int thresholdPx = kDefaultSnapThresholdPx);
+        int thresholdPx = DEFAULT_SNAP_THRESHOLD_PX);
 
     // WM_EXITSIZEMOVE helper. Decides the dock edge based on which
     // host edge the client ended up closest to (with secondary-axis
@@ -257,4 +257,4 @@ namespace tandem_dock {
     // Typically called once after the main placement call.
     void nudgeClientToFlush(HWND clientHwnd, const DockLayout& layout);
 
-} // namespace tandem_dock
+} // namespace TandemDock

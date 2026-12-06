@@ -183,7 +183,7 @@ namespace Encoding {
         EncodingInfo ei;
 
         if (!data || len == 0) {
-            ei.kind = Kind::ANSI;
+            ei.kind = Kind::Ansi;
             ei.codepage = GetACP();
             return ei;
         }
@@ -192,18 +192,18 @@ namespace Encoding {
 
         // BOM checks
         if (len >= 3 && p[0] == 0xEF && p[1] == 0xBB && p[2] == 0xBF) {
-            ei.kind = Kind::UTF8;
-            ei.withBOM = true; ei.bomBytes = 3;
+            ei.kind = Kind::Utf8;
+            ei.withBom = true; ei.bomBytes = 3;
             return ei;
         }
         if (len >= 2 && p[0] == 0xFF && p[1] == 0xFE) {
-            ei.kind = Kind::UTF16LE;
-            ei.withBOM = true; ei.bomBytes = 2;
+            ei.kind = Kind::Utf16Le;
+            ei.withBom = true; ei.bomBytes = 2;
             return ei;
         }
         if (len >= 2 && p[0] == 0xFE && p[1] == 0xFF) {
-            ei.kind = Kind::UTF16BE;
-            ei.withBOM = true; ei.bomBytes = 2;
+            ei.kind = Kind::Utf16Be;
+            ei.withBom = true; ei.bomBytes = 2;
             return ei;
         }
 
@@ -219,29 +219,29 @@ namespace Encoding {
         // trip it in Replace in Files). N++'s own BE branch is commented out
         // citing weak detection. If a real case ever surfaces: use a strict
         // structural test (even length, even-indexed NULs), not IsTextUnicode.
-        if (opt.enableUtf16NoBomLE && len > 1 && (len % 2) == 0 && p[0] != 0 && p[1] == 0) {
+        if (opt.enableUtf16NoBomLe && len > 1 && (len % 2) == 0 && p[0] != 0 && p[1] == 0) {
             INT uniTest = IS_TEXT_UNICODE_STATISTICS;
             const int probeLen = static_cast<int>((std::min)(len, static_cast<size_t>(64 * 1024)));
             if (::IsTextUnicode(data, probeLen, &uniTest)) {
-                ei.kind = Kind::UTF16LE;
-                ei.withBOM = false; ei.bomBytes = 0;
+                ei.kind = Kind::Utf16Le;
+                ei.withBom = false; ei.bomBytes = 0;
                 return ei;
             }
         }
 
         // UTF-8 (no BOM)
-        if (opt.preferUtf8NoBOM && isValidUtf8(data, len)) {
-            ei.kind = Kind::UTF8;
-            ei.withBOM = false; ei.bomBytes = 0;
+        if (opt.preferUtf8NoBom && isValidUtf8(data, len)) {
+            ei.kind = Kind::Utf8;
+            ei.withBom = false; ei.bomBytes = 0;
             return ei;
         }
 
         // ANSI fallback
-        ei.kind = Kind::ANSI;
+        ei.kind = Kind::Ansi;
         ei.codepage = GetACP();
-        ei.withBOM = false; ei.bomBytes = 0;
+        ei.withBom = false; ei.bomBytes = 0;
 
-        if (opt.enableAutoCJK) {
+        if (opt.enableAutoCjk) {
             UINT cp = autoDetectAnsiCodepage(data, static_cast<int>(len), ei.codepage, opt);
             ei.codepage = cp;
         }
@@ -309,16 +309,16 @@ namespace Encoding {
 
     // ---------- buffer conversions + BOM ----------
 
-    static inline void appendBOM(Kind kind, std::string& out) {
-        if (kind == Kind::UTF8) {
+    static inline void appendBom(Kind kind, std::string& out) {
+        if (kind == Kind::Utf8) {
             const unsigned char b[3] = { 0xEF, 0xBB, 0xBF };
             out.append(reinterpret_cast<const char*>(b), 3);
         }
-        else if (kind == Kind::UTF16LE) {
+        else if (kind == Kind::Utf16Le) {
             const unsigned char b[2] = { 0xFF, 0xFE };
             out.append(reinterpret_cast<const char*>(b), 2);
         }
-        else if (kind == Kind::UTF16BE) {
+        else if (kind == Kind::Utf16Be) {
             const unsigned char b[2] = { 0xFE, 0xFF };
             out.append(reinterpret_cast<const char*>(b), 2);
         }
@@ -334,17 +334,17 @@ namespace Encoding {
             len -= src.bomBytes;
         }
 
-        if (src.kind == Kind::UTF8) {
+        if (src.kind == Kind::Utf8) {
             outUtf8.assign(data, data + len);
             return true;
         }
 
-        if (src.kind == Kind::UTF16LE || src.kind == Kind::UTF16BE) {
+        if (src.kind == Kind::Utf16Le || src.kind == Kind::Utf16Be) {
             // A dangling last byte belongs to no character; N++ drops it as well
             size_t wcharCount = len / sizeof(wchar_t);
             std::wstring wstr(wcharCount, L'\0');
 
-            if (src.kind == Kind::UTF16LE) {
+            if (src.kind == Kind::Utf16Le) {
                 // UTF-16LE is native wchar_t on Windows - use memcpy for alignment safety
                 std::memcpy(wstr.data(), data, wcharCount * sizeof(wchar_t));
             }
@@ -369,8 +369,8 @@ namespace Encoding {
     bool convertUtf8ToOriginal(const std::string& u8, const EncodingInfo& dst, std::string& outBytes) {
         outBytes.clear();
 
-        if (dst.kind == Kind::UTF8) {
-            if (dst.withBOM) appendBOM(Kind::UTF8, outBytes);
+        if (dst.kind == Kind::Utf8) {
+            if (dst.withBom) appendBom(Kind::Utf8, outBytes);
             outBytes.append(u8);
             return true;
         }
@@ -378,10 +378,10 @@ namespace Encoding {
         std::wstring w = utf8ToWString(u8);
         if (w.empty() && !u8.empty()) return false;
 
-        if (dst.kind == Kind::UTF16LE || dst.kind == Kind::UTF16BE) {
-            if (dst.withBOM) appendBOM(dst.kind, outBytes);
+        if (dst.kind == Kind::Utf16Le || dst.kind == Kind::Utf16Be) {
+            if (dst.withBom) appendBom(dst.kind, outBytes);
 
-            if (dst.kind == Kind::UTF16LE) {
+            if (dst.kind == Kind::Utf16Le) {
                 // UTF-16LE is native wchar_t on Windows - direct copy
                 size_t byteLen = w.size() * sizeof(wchar_t);
                 size_t offset = outBytes.size();

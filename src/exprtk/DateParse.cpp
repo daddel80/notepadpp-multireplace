@@ -19,7 +19,7 @@
 #include <cctype>
 #include <cstring>
 
-namespace MultiReplace {
+namespace MultiReplaceEngine {
 
     namespace {
 
@@ -96,10 +96,10 @@ namespace MultiReplace {
         // Days of month month0 (0..11) in year, Gregorian leap years.
         int daysInMonth(int year, int month0) noexcept
         {
-            static constexpr int kDays[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+            static constexpr int DAYS[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
             if (month0 < 0 || month0 > 11) return 31;
             const bool leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-            return (month0 == 1 && leap) ? 29 : kDays[month0];
+            return (month0 == 1 && leap) ? 29 : DAYS[month0];
         }
 
         // Result of a single specifier dispatch. Lets handleSpecifier
@@ -203,18 +203,18 @@ namespace MultiReplace {
                 // %F expands to "%Y-%m-%d". Recurse on the sub-format
                 // so all range-checks and digit-count limits stay in
                 // one code path.
-                constexpr std::string_view sub("%Y-%m-%d");
+                constexpr std::string_view SUB("%Y-%m-%d");
                 std::size_t subF = 0;
-                if (!parseImpl(input, i, sub, subF, tm)) {
+                if (!parseImpl(input, i, SUB, subF, tm)) {
                     return { false, false };
                 }
                 return { true, true };
             }
 
             case 'T': {
-                constexpr std::string_view sub("%H:%M:%S");
+                constexpr std::string_view SUB("%H:%M:%S");
                 std::size_t subF = 0;
-                if (!parseImpl(input, i, sub, subF, tm)) {
+                if (!parseImpl(input, i, SUB, subF, tm)) {
                     return { false, false };
                 }
                 return { true, true };
@@ -291,4 +291,4 @@ namespace MultiReplace {
         return true;
     }
 
-}  // namespace MultiReplace
+}  // namespace MultiReplaceEngine

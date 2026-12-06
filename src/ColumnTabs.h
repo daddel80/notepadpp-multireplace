@@ -57,8 +57,8 @@ namespace ColumnTabs {
         Aligner(const Aligner&) = delete;
         Aligner& operator=(const Aligner&) = delete;
 
-        void setIndicator(int id) noexcept { indicator_ = id; }
-        int indicator() const noexcept { return indicator_; }
+        void setIndicator(int id) noexcept { _indicator = id; }
+        int indicator() const noexcept { return _indicator; }
         // Reported after delayMs at the earliest, then every intervalMs at most
         void setProgress(Progress progress, int delayMs = 300, int intervalMs = 150);
 
@@ -100,11 +100,11 @@ namespace ColumnTabs {
         Doc* find(const Send& view) const;
         Doc& at(const Send& view);
 
-        int indicator_ = -1;
-        bool busy_ = false;
-        Progress progress_;
-        int progressDelayMs_ = 300;
-        int progressIntervalMs_ = 150;
-        std::unordered_map<std::intptr_t, std::unique_ptr<Doc>> docs_;
+        int _indicator = -1;
+        bool _busy = false;
+        Progress _progress;
+        int _progressDelayMs = 300;
+        int _progressIntervalMs = 150;
+        std::unordered_map<std::intptr_t, std::unique_ptr<Doc>> _docs;
     };
 }

@@ -19,7 +19,7 @@
 
 
 // ---------- Original Lua Source Code  ----------
-static const char* luaSourceCode = R"(
+static const char* const LUA_SOURCE_CODE = R"(
 -- error(msg, 2): a message points at the formula line that called the helper.
 ------------------------------------------------------------------
 -- 1) cond function

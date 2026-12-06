@@ -80,46 +80,46 @@ static std::vector<std::wstring> oldSplitOnWhitespace(const std::wstring& filter
 
 // --------------------------- VERBATIM: HiddenSciGuard::parseFilter
 struct Guard {
-    std::vector<std::wstring> include_patterns, exclude_patterns,
-                              exclude_folders, exclude_folders_recursive;
+    std::vector<std::wstring> _includePatterns, _excludePatterns,
+                              _excludeFolders, _excludeFoldersRecursive;
 
     void parseFilter(const std::wstring& filterString) {
-        include_patterns.clear(); exclude_patterns.clear();
-        exclude_folders.clear(); exclude_folders_recursive.clear();
+        _includePatterns.clear(); _excludePatterns.clear();
+        _excludeFolders.clear(); _excludeFoldersRecursive.clear();
 
         for (const std::wstring& tok : splitFilterPatterns(filterString)) {
             if (tok.rfind(L"!+", 0) == 0) {
-                exclude_folders_recursive.push_back(tok.substr(2));
+                _excludeFoldersRecursive.push_back(tok.substr(2));
             }
             else if (tok.rfind(L"!", 0) == 0) {
                 if (tok.size() > 1 && tok[1] == L'\\')
-                    exclude_folders.push_back(tok.substr(2));
+                    _excludeFolders.push_back(tok.substr(2));
                 else
-                    exclude_patterns.push_back(tok.substr(1));
+                    _excludePatterns.push_back(tok.substr(1));
             }
             else {
-                include_patterns.push_back(tok);
+                _includePatterns.push_back(tok);
             }
         }
-        if (include_patterns.empty() &&
-            (!exclude_patterns.empty() || !exclude_folders.empty()
-             || !exclude_folders_recursive.empty()))
+        if (_includePatterns.empty() &&
+            (!_excludePatterns.empty() || !_excludeFolders.empty()
+             || !_excludeFoldersRecursive.empty()))
         {
-            include_patterns.push_back(L"*.*");
+            _includePatterns.push_back(L"*.*");
         }
     }
 
     // VERBATIM: HiddenSciGuard::matchFileName
     bool matchFileName(const wchar_t* fileName) const
     {
-        for (const auto& pat : exclude_patterns)
+        for (const auto& pat : _excludePatterns)
             if (PathMatchSpecW(fileName, pat.c_str()))
                 return false;
 
-        if (include_patterns.empty())
+        if (_includePatterns.empty())
             return true;
 
-        for (const auto& pat : include_patterns)
+        for (const auto& pat : _includePatterns)
             if (PathMatchSpecW(fileName, pat.c_str()))
                 return true;
 
@@ -190,7 +190,7 @@ int main() {
     std::printf("\n=== ordinary filters keep working ===\n\n");
     {
         Guard g; g.parseFilter(L"*.cpp; *.h; *.txt");
-        CHECK("O1 three include patterns", g.include_patterns.size() == 3);
+        CHECK("O1 three include patterns", g._includePatterns.size() == 3);
         CHECK("O1 *.cpp matches", g.matchFileName(L"a.cpp"));
         CHECK("O1 *.bak does not", !g.matchFileName(L"a.bak"));
     }
@@ -207,17 +207,17 @@ int main() {
     {
         Guard g; g.parseFilter(L"*.*; !\\tests\\; !+\\logs\\; !*.bak");
         CHECK("O6 non-recursive folder exclude classified",
-              g.exclude_folders.size() == 1 && g.exclude_folders[0] == L"tests\\");
+              g._excludeFolders.size() == 1 && g._excludeFolders[0] == L"tests\\");
         CHECK("O6 recursive folder exclude classified",
-              g.exclude_folders_recursive.size() == 1
-              && g.exclude_folders_recursive[0] == L"\\logs\\");
+              g._excludeFoldersRecursive.size() == 1
+              && g._excludeFoldersRecursive[0] == L"\\logs\\");
         CHECK("O6 file exclude classified",
-              g.exclude_patterns.size() == 1 && g.exclude_patterns[0] == L"*.bak");
+              g._excludePatterns.size() == 1 && g._excludePatterns[0] == L"*.bak");
     }
     {
         Guard g; g.parseFilter(L"!*.bak");
         CHECK("O7 exclusion-only filter gets the implicit *.* base",
-              g.include_patterns.size() == 1 && g.include_patterns[0] == L"*.*");
+              g._includePatterns.size() == 1 && g._includePatterns[0] == L"*.*");
     }
 
     std::printf("\n=== the two filter paths must agree ===\n\n");

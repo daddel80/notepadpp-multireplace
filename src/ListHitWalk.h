@@ -155,12 +155,12 @@ namespace ListHitWalk {
             }
 
             // the nearest hit ahead, the upper entry first
-            std::size_t best = none;
+            std::size_t best = NONE;
             for (std::size_t i = 0; i < _ahead.size(); ++i) {
-                if (_ahead[i].hit.found() && (best == none || _ahead[i].hit.pos < _ahead[best].hit.pos))
+                if (_ahead[i].hit.found() && (best == NONE || _ahead[i].hit.pos < _ahead[best].hit.pos))
                     best = i;
             }
-            if (best == none) return {};
+            if (best == NONE) return {};
 
             const Stop taken{ _ahead[best].hit, true, _ahead[best].asked, false };
             // entries below that found the same range have used it up as well
@@ -196,12 +196,12 @@ namespace ListHitWalk {
 
             for (;;) {
                 // the nearest hit before, the lower entry first
-                std::size_t best = none;
+                std::size_t best = NONE;
                 for (std::size_t i = 0; i < _back.size(); ++i) {
-                    if (_back[i].hit.found() && (best == none || _back[i].hit.pos >= _back[best].hit.pos))
+                    if (_back[i].hit.found() && (best == NONE || _back[i].hit.pos >= _back[best].hit.pos))
                         best = i;
                 }
-                if (best == none) return {};
+                if (best == NONE) return {};
 
                 const Stop taken{ _back[best].hit, false, _back[best].asked, _back[best].emptyAtBound };
                 // the same range found by an entry further up is that entry's stop
@@ -230,7 +230,7 @@ namespace ListHitWalk {
         }
 
     private:
-        static constexpr std::size_t none = static_cast<std::size_t>(-1);
+        static constexpr std::size_t NONE = static_cast<std::size_t>(-1);
 
         struct Head {
             Hit hit;
