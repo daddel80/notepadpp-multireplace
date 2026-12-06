@@ -754,8 +754,8 @@ void MultiReplace::positionAndResizeControls(int windowWidth, int windowHeight)
     _ctrlMap[IDC_SAVE_BUTTON] = { buttonX + sx(52), statusRowY, sx(24), sy(24), WC_BUTTON, L"💾", BS_PUSHBUTTON | WS_TABSTOP, LM.getLPCW(L"tooltip_save"), false, FontRole::Normal3 };
     _ctrlMap[IDC_SAVE_AS_BUTTON] = { buttonX + sx(52), statusRowY, sx(24), sy(24), WC_BUTTON, LM.getLPCW(L"panel_save_as"), BS_PUSHBUTTON | WS_TABSTOP, nullptr, false, FontRole::Standard };
 
-    // List (full width)
-    _ctrlMap[IDC_REPLACE_LIST] = { sx(14), listStartY, listWidth, listHeight, WC_LISTVIEW, nullptr, LVS_REPORT | LVS_OWNERDATA | WS_BORDER | WS_TABSTOP | WS_VSCROLL | LVS_SHOWSELALWAYS, nullptr, false, FontRole::Standard };
+    // List (full width); WS_CLIPCHILDREN keeps its row painting (hot rows) off the cell editor
+    _ctrlMap[IDC_REPLACE_LIST] = { sx(14), listStartY, listWidth, listHeight, WC_LISTVIEW, nullptr, LVS_REPORT | LVS_OWNERDATA | WS_BORDER | WS_TABSTOP | WS_VSCROLL | WS_CLIPCHILDREN | LVS_SHOWSELALWAYS, nullptr, false, FontRole::Standard };
 
     // List Search Bar (between list and path display)
     int searchComboWidth = listWidth - sx(24 + 24 + 4);  // 2 buttons + spacing
