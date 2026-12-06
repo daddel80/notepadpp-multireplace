@@ -16,7 +16,7 @@
 
 // -----------------------------------------------------------------------------
 //  Handles user settings stored in "MultiReplace.ini".
-//  • wrap IniFileCache for typed read access
+//  • wrap INIFileCache for typed read access
 //  • simple write helpers modify the in-memory cache
 //  • save() serialises the full cache back to disk (UTF-8 +BOM)
 //  • Differentiates between numeric values (no escaping) and strings (escaped)
@@ -91,9 +91,9 @@ bool ConfigManager::save(const std::wstring& file) const
     // Write a single section (header + keys + trailing blank line). The
     // string-key escaping is identical to the legacy path; kept in one place.
     auto writeSection = [&](const std::wstring& section,
-        const IniFileCache::Section& keys)
+        const INIFileCache::Section& keys)
         {
-            out << Encoding::wstringToUtf8(L"[" + section + L"]\n");
+            out << Encoding::wstringToUTF8(L"[" + section + L"]\n");
             for (const auto& kv : keys) {
                 const std::wstring fullKey = section + L"|" + kv.first;
                 std::wstring line;
@@ -103,7 +103,7 @@ bool ConfigManager::save(const std::wstring& file) const
                 else {
                     line = kv.first + L"=" + kv.second + L"\n";
                 }
-                out << Encoding::wstringToUtf8(line);
+                out << Encoding::wstringToUTF8(line);
             }
             out << '\n';
         };

@@ -50,7 +50,7 @@ namespace FileLoad {
     // The file as it was opened
     struct Stamp {
         uint32_t volume = 0;
-        uint64_t fileId = 0;
+        uint64_t fileID = 0;
         uint64_t size = 0;
         uint64_t lastWrite = 0;
         bool valid = false;
@@ -81,7 +81,7 @@ namespace FileLoad {
     inline int codepageFor(LoadKind kind, const Encoding::EncodingInfo& enc)
     {
         if (kind != LoadKind::RawBytes) return SC_CP_UTF8;
-        return (enc.kind == Encoding::Kind::Utf8) ? SC_CP_UTF8 : 0;
+        return (enc.kind == Encoding::Kind::UTF8) ? SC_CP_UTF8 : 0;
     }
 
     // True if the file at fp is still the one the stamp was taken of (links followed)

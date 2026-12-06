@@ -3,7 +3,7 @@
 // Mirrors the shipped composition 1:1:
 //   MultiReplace::buildSkipBreakdown / buildScanSuffix / buildSkipSentence
 //   (MultiReplacePanel.cpp) plus the status-line and dock-header assembly.
-// String values are the English defaults verbatim from language_mapping.cpp;
+// String values are the English defaults verbatim from LanguageMapping.cpp;
 // LM_get() reproduces LanguageManager::get()'s $REPLACE_STRINGn substitution
 // (highest index first, then the bare form), so placeholder handling is tested
 // the same way the plugin does it.
@@ -15,7 +15,7 @@
 #include <algorithm>
 
 // ----------------------------------------------------------- language strings
-// verbatim from src/language_mapping.cpp (English base = fallback for all)
+// verbatim from src/LanguageMapping.cpp (English base = fallback for all)
 static const std::string L_replace_summary =
     "Replace in files: $REPLACE_STRING1 of $REPLACE_STRING2 file(s) modified.";
 static const std::string L_scan_suffix   = " [$REPLACE_STRING1 file(s) searched$REPLACE_STRING2]";

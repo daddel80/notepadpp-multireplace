@@ -22,7 +22,7 @@
 
 // One CSV line: where its delimiters are (outside quotes, every quote character toggles quoting) and what deleting
 // columns takes out of it
-namespace CsvLine {
+namespace CSVLine {
 
     // Calls onDelimiter(offset) for each delimiter, left to right
     template <class OnDelimiter>

@@ -48,5 +48,5 @@ template <std::size_t N> inline int wcscpy_s(wchar_t (&)[N], const wchar_t*) { s
 STUB
 
 g++ -std=c++20 -O1 -g -Wall -Wextra -fsanitize=address,undefined -I"$work/linux" -I"$src" \
-    "$here/list_codec_qa.cpp" "$src/ListCodec.cpp" "$src/CsvListFormat.cpp" "$src/StringUtils.cpp" -o "$work/list_codec_qa"
+    "$here/list_codec_qa.cpp" "$src/ListCodec.cpp" "$src/CSVListFormat.cpp" "$src/StringUtils.cpp" -o "$work/list_codec_qa"
 "$work/list_codec_qa"

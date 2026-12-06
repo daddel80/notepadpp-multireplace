@@ -17,25 +17,25 @@
 #include "DPIManager.h"
 
 // Constructor: Initializes DPI values.
-DpiManager::DpiManager(HWND hwnd)
+DPIManager::DPIManager(HWND hwnd)
     : _hwnd(hwnd)
     , _dpiX(96)
     , _dpiY(96)
     , _customScaleFactor(1.0f)
-    , _isSystemMetricsForDpiSupported(false)
-    , _pGetSystemMetricsForDpi(nullptr)
+    , _isSystemMetricsForDPISupported(false)
+    , _pGetSystemMetricsForDPI(nullptr)
 {
     init();
 }
 
 // Destructor: Currently not used, but can be expanded for resource management.
-DpiManager::~DpiManager()
+DPIManager::~DPIManager()
 {
     // No dynamic resources to release at this time.
 }
 
 // Initializes the DPI values using Win32 APIs.
-void DpiManager::init()
+void DPIManager::init()
 {
     UINT dpiX = 96, dpiY = 96;  // Default DPI (96 is the standard base DPI)
 
@@ -43,14 +43,14 @@ void DpiManager::init()
     HMODULE hShcore = LoadLibrary(TEXT("Shcore.dll"));
     if (hShcore)
     {
-        typedef HRESULT(WINAPI* GetDpiForMonitorFunc)(HMONITOR, MONITOR_DPI_TYPE, UINT*, UINT*);
-        GetDpiForMonitorFunc pGetDpiForMonitor =
-            (GetDpiForMonitorFunc)GetProcAddress(hShcore, "GetDpiForMonitor");
+        typedef HRESULT(WINAPI* GetDPIForMonitorFunc)(HMONITOR, MONITOR_DPI_TYPE, UINT*, UINT*);
+        GetDPIForMonitorFunc pGetDPIForMonitor =
+            (GetDPIForMonitorFunc)GetProcAddress(hShcore, "GetDpiForMonitor");
 
-        if (pGetDpiForMonitor)
+        if (pGetDPIForMonitor)
         {
             HMONITOR hMonitor = MonitorFromWindow(_hwnd, MONITOR_DEFAULTTONEAREST);
-            if (SUCCEEDED(pGetDpiForMonitor(hMonitor, MDT_EFFECTIVE_DPI, &dpiX, &dpiY)))
+            if (SUCCEEDED(pGetDPIForMonitor(hMonitor, MDT_EFFECTIVE_DPI, &dpiX, &dpiY)))
             {
                 // Successfully retrieved DPI values from modern API
             }
@@ -86,9 +86,9 @@ void DpiManager::init()
     HMODULE hUser32 = GetModuleHandle(TEXT("User32.dll"));
     if (hUser32)
     {
-        _pGetSystemMetricsForDpi =
+        _pGetSystemMetricsForDPI =
             (decltype(GetSystemMetricsForDpi)*)GetProcAddress(hUser32, "GetSystemMetricsForDpi");
-        _isSystemMetricsForDpiSupported = (_pGetSystemMetricsForDpi != nullptr);
+        _isSystemMetricsForDPISupported = (_pGetSystemMetricsForDPI != nullptr);
         // No FreeLibrary needed for GetModuleHandle
     }
 
@@ -98,11 +98,11 @@ void DpiManager::init()
 }
 
 // Function for custom metrics with fallback.
-int DpiManager::getCustomMetricOrFallback(int nIndex, UINT dpi, int fallbackValue) const
+int DPIManager::getCustomMetricOrFallback(int nIndex, UINT dpi, int fallbackValue) const
 {
-    if (_isSystemMetricsForDpiSupported && _pGetSystemMetricsForDpi)
+    if (_isSystemMetricsForDPISupported && _pGetSystemMetricsForDPI)
     {
-        return _pGetSystemMetricsForDpi(nIndex, dpi);
+        return _pGetSystemMetricsForDPI(nIndex, dpi);
     }
 
     // Return the fallback value if not supported
@@ -110,14 +110,14 @@ int DpiManager::getCustomMetricOrFallback(int nIndex, UINT dpi, int fallbackValu
 }
 
 // Updates the DPI values, typically called when DPI changes.
-void DpiManager::updateDpi(HWND hwnd)
+void DPIManager::updateDPI(HWND hwnd)
 {
     _hwnd = hwnd;  // Update window handle in case it has changed.
     init();        // Reinitialize DPI values.
 }
 
 // Scales a RECT structure.
-void DpiManager::scaleRect(RECT* pRect) const
+void DPIManager::scaleRect(RECT* pRect) const
 {
     if (pRect)
     {
@@ -129,7 +129,7 @@ void DpiManager::scaleRect(RECT* pRect) const
 }
 
 // Scales a POINT structure.
-void DpiManager::scalePoint(POINT* pPoint) const
+void DPIManager::scalePoint(POINT* pPoint) const
 {
     if (pPoint)
     {
@@ -139,7 +139,7 @@ void DpiManager::scalePoint(POINT* pPoint) const
 }
 
 // Scales a SIZE structure.
-void DpiManager::scaleSize(SIZE* pSize) const
+void DPIManager::scaleSize(SIZE* pSize) const
 {
     if (pSize)
     {

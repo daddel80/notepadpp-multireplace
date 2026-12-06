@@ -22,7 +22,7 @@
 //  • Supplies translated strings with placeholder replacement
 // --------------------------------------------------------------
 
-#include "IniFileCache.h"
+#include "INIFileCache.h"
 #include <string>
 #include <vector>
 #include <unordered_map>
@@ -35,8 +35,8 @@ public:
     static LanguageManager& instance();
 
     // --- Loading ----------------------------------------------------------
-    bool load(const std::wstring& pluginDir, const std::wstring& nativeLangXml);
-    bool loadFromIni(const std::wstring& iniFile, const std::wstring& languageCode);
+    bool load(const std::wstring& pluginDir, const std::wstring& nativeLangXML);
+    bool loadFromINI(const std::wstring& iniFile, const std::wstring& languageCode);
 
     // --- Strings ----------------------------------------------------------
     // Returns a copy - caller owns the string
@@ -48,16 +48,16 @@ public:
 
     // Returns cached pointer (LPCWSTR) - stable for lifetime of LanguageManager
     // Use for APIs that accept const wchar_t* (e.g., MessageBox, SetWindowText)
-    LPCWSTR getLpcw(const std::wstring& id,
+    LPCWSTR getLPCW(const std::wstring& id,
         const std::vector<std::wstring>& repl = {}) const;
 
     // Returns non-const pointer (LPWSTR) for legacy Win32 APIs that require it
     // (e.g., LVCOLUMN.pszText, TOOLINFO.lpszText)
-    // Safe: backed by same cache as getLpcw - pointer is stable
+    // Safe: backed by same cache as getLPCW - pointer is stable
     LPWSTR getW(const std::wstring& id,
         const std::vector<std::wstring>& repl = {}) const;
 
-    const IniFileCache& ini() const { return _cache; }
+    const INIFileCache& ini() const { return _cache; }
 
 private:
     LanguageManager() = default;
@@ -65,9 +65,9 @@ private:
     LanguageManager(const LanguageManager&) = delete;
     LanguageManager& operator=(const LanguageManager&) = delete;
 
-    static std::wstring detectLanguage(const std::wstring& nativeLangXmlPath);
+    static std::wstring detectLanguage(const std::wstring& nativeLangXMLPath);
     void invalidateCaches();
 
-    IniFileCache _cache;                                      // languages.ini
+    INIFileCache _cache;                                      // languages.ini
     std::unordered_map<std::wstring, std::wstring> _table;    // id -> text
 };

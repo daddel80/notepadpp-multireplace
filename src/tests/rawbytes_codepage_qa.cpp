@@ -11,7 +11,7 @@
 // UTF-8 and ANSI), but any accented search pattern ("PRÉCÉDENT") would not
 // reliably match, and dock hit lines with accents would render as mojibake.
 //
-// The fix: loadTextFile now runs Encoding::isValidUtf8 - a strict structural
+// The fix: loadTextFile now runs Encoding::isValidUTF8 - a strict structural
 // parser, not a statistical guess - over the FULL raw content whenever it
 // takes the RawBytes branch, and reports the result via the existing `enc`
 // out-parameter. The two call sites (handleFindInFiles, handleReplaceInFiles)
@@ -24,7 +24,7 @@
 // better in every realistic bucket, never worse for genuinely binary data.
 //
 // Mirrors verbatim:
-//   Encoding::isValidUtf8              (Encoding.cpp)
+//   Encoding::isValidUTF8              (Encoding.cpp)
 //   codepageForLoadedFile              (MultiReplacePanel.cpp)
 //
 // Build: g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined
@@ -37,9 +37,9 @@
 #include <string>
 #include <vector>
 
-// ----------------------------- VERBATIM: Encoding::isValidUtf8
+// ----------------------------- VERBATIM: Encoding::isValidUTF8
 namespace Encoding {
-    bool isValidUtf8(const char* data, size_t len) {
+    bool isValidUTF8(const char* data, size_t len) {
         const unsigned char* s = reinterpret_cast<const unsigned char*>(data);
         size_t i = 0;
         while (i < len) {
@@ -77,14 +77,14 @@ namespace Encoding {
         return true;
     }
 
-    enum class Kind { Ansi, Utf8, Utf16Le, Utf16Be };
-    struct EncodingInfo { Kind kind = Kind::Ansi; bool withBom = false; };
+    enum class Kind { ANSI, UTF8, UTF16LE, UTF16BE };
+    struct EncodingInfo { Kind kind = Kind::ANSI; bool withBOM = false; };
 }
 
 // ---------------------------------- MIRROR: HiddenSciGuard binary primitives
 static constexpr size_t BINARY_CHECK_SIZE = 8192;
 
-static bool hasBom(const char* data, size_t len) {
+static bool hasBOM(const char* data, size_t len) {
     if (len < 2) return false;
     const unsigned char* u = reinterpret_cast<const unsigned char*>(data);
     if (len >= 3 && u[0] == 0xEF && u[1] == 0xBB && u[2] == 0xBF) return true;
@@ -99,7 +99,7 @@ static bool hasNullBytes(const char* data, size_t len) {
 // (isUtf16NoBomLE omitted: none of this harness's fixtures are UTF-16-LE-shaped
 //  without a BOM, so it would never fire - see D-series coverage instead.)
 static bool shouldSkipAsBinary(const char* data, size_t len) {
-    if (hasBom(data, len)) return false;
+    if (hasBOM(data, len)) return false;
     return hasNullBytes(data, len);
 }
 
@@ -110,8 +110,8 @@ static LoadOutcome simulateLoad(const std::string& raw)
 {
     LoadOutcome out;
     out.isRawBytes = shouldSkipAsBinary(raw.data(), raw.size());
-    if (out.isRawBytes && Encoding::isValidUtf8(raw.data(), raw.size())) {
-        out.enc.kind = Encoding::Kind::Utf8;
+    if (out.isRawBytes && Encoding::isValidUTF8(raw.data(), raw.size())) {
+        out.enc.kind = Encoding::Kind::UTF8;
     }
     return out;
 }
@@ -121,7 +121,7 @@ static constexpr int SC_CP_UTF8_ = 65001;
 static int codepageForLoadedFile(bool isRawBytes, const Encoding::EncodingInfo& enc)
 {
     if (!isRawBytes) return SC_CP_UTF8_;
-    return (enc.kind == Encoding::Kind::Utf8) ? SC_CP_UTF8_ : 0;
+    return (enc.kind == Encoding::Kind::UTF8) ? SC_CP_UTF8_ : 0;
 }
 
 // ----------------------------------------------------------- checks
@@ -163,7 +163,7 @@ int main() {
         auto r = simulateLoad(content);
         CHECK("R1 RawBytes branch taken", r.isRawBytes);
         CHECK("R1 validates as UTF-8 (C0 bytes are valid 1-byte code points)",
-              r.enc.kind == Encoding::Kind::Utf8);
+              r.enc.kind == Encoding::Kind::UTF8);
         CHECK("R1 codepage resolves to UTF-8, not ANSI",
               codepageForLoadedFile(r.isRawBytes, r.enc) == SC_CP_UTF8_);
         std::printf("     -> accented search patterns now match; previously forced to codepage 0\n\n");
@@ -176,7 +176,7 @@ int main() {
         content += "more text, no accents";
         auto r = simulateLoad(content);
         CHECK("R2 RawBytes + validates UTF-8 (ASCII is a UTF-8 subset)",
-              r.isRawBytes && r.enc.kind == Encoding::Kind::Utf8);
+              r.isRawBytes && r.enc.kind == Encoding::Kind::UTF8);
         CHECK("R2 codepage is UTF-8 (byte-identical to ANSI/CP_ACP for ASCII "
               "range, so observably unchanged for guy038's own 'Fi' search)",
               codepageForLoadedFile(r.isRawBytes, r.enc) == SC_CP_UTF8_);
@@ -192,7 +192,7 @@ int main() {
         CHECK("R3 flagged as binary", shouldSkipAsBinary(content.data(), content.size()));
         auto r = simulateLoad(content);
         CHECK("R3 does NOT validate as UTF-8 (lone 0xE9 breaks structural check)",
-              r.enc.kind != Encoding::Kind::Utf8);
+              r.enc.kind != Encoding::Kind::UTF8);
         CHECK("R3 codepage falls back to 0 - EXACTLY today's pre-fix behavior",
               codepageForLoadedFile(r.isRawBytes, r.enc) == 0);
     }
@@ -226,8 +226,8 @@ int main() {
             for (auto& c : blob) c = static_cast<char>(byteDist(rng));
             // Every sample already contains NUL bytes by construction (256-way
             // uniform over 4096 bytes), so it's already binary-flagged; the
-            // question is only whether isValidUtf8 also wrongly says "UTF-8".
-            if (Encoding::isValidUtf8(blob.data(), blob.size())) ++falsePositives;
+            // question is only whether isValidUTF8 also wrongly says "UTF-8".
+            if (Encoding::isValidUTF8(blob.data(), blob.size())) ++falsePositives;
         }
         std::printf("     %d/%d uniformly-random 4KB blobs falsely validated as UTF-8\n",
                     falsePositives, trials);
@@ -248,7 +248,7 @@ int main() {
         CHECK("R5b PE-header-shaped binary flagged as binary",
               shouldSkipAsBinary(peLike.data(), peLike.size()));
         CHECK("R5b PE-header-shaped binary does NOT validate as UTF-8",
-              !Encoding::isValidUtf8(peLike.data(), peLike.size()));
+              !Encoding::isValidUTF8(peLike.data(), peLike.size()));
 
         auto zipLike = [] {
             std::string s = "PK\x03\x04\x14\x00\x00\x00\x08\x00";
@@ -258,7 +258,7 @@ int main() {
             return s;
             }();
         CHECK("R5b ZIP-header-shaped binary does NOT validate as UTF-8",
-              !Encoding::isValidUtf8(zipLike.data(), zipLike.size()));
+              !Encoding::isValidUTF8(zipLike.data(), zipLike.size()));
     }
 
     std::printf("\n=== R6 write-back path is untouched by this fix (structural guarantee) ===\n\n");
@@ -266,12 +266,12 @@ int main() {
         // The fix only ever reads `raw`/`content` to decide a codepage; it
         // never rebinds, reassigns, or transforms the buffer that flows into
         // `content = std::move(raw)`. This is a static/structural guarantee
-        // from the diff shape itself (isValidUtf8 takes `const char*`, the
+        // from the diff shape itself (isValidUTF8 takes `const char*`, the
         // move happens identically regardless of branch outcome) rather than
         // something a runtime check can prove differently than reading the
         // patch - documented here as the explicit claim under test.
         CHECK("R6 documented: content buffer identity is independent of the "
-              "isValidUtf8 result by construction (see HiddenSciGuard.h diff)",
+              "isValidUTF8 result by construction (see HiddenSciGuard.h diff)",
               true);
     }
 

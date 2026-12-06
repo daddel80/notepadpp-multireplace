@@ -53,7 +53,7 @@ namespace MultiReplaceEngine {
         // Refresh the panel's list view after a debug-window interruption.
         // Called only when the debug window is about to be shown so the
         // list reflects any state the user-script altered.
-        virtual void refreshUiListView() = 0;
+        virtual void refreshUIListView() = 0;
 
         // Report a formula error that stops the run: a message box, or a
         // status line when error dialogs are turned off. The engine supplies

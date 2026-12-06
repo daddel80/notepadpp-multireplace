@@ -141,7 +141,7 @@ namespace FormatSpec {
         void parseFrame(const std::wstring& s, size_t& i, Spec& out) {
             const size_t fillLen = (i + 1 < s.size() && s[i] >= 0xD800 && s[i] <= 0xDBFF) ? 2 : 1;
             if (i + fillLen < s.size() && isAlignChar(s[i + fillLen])) {
-                out.textFill = Encoding::wstringToUtf8(s.substr(i, fillLen));
+                out.textFill = Encoding::wstringToUTF8(s.substr(i, fillLen));
                 i += fillLen;  // s[i] is now the align letter (guaranteed by lookahead)
             }
 
@@ -667,7 +667,7 @@ namespace FormatSpec {
             // set: only the exact prefix is the marker, so a pattern can
             // still contain ':' (e.g. %H:%M:%S) without being misread.
             if (body.compare(0, 4, L"utc:") == 0) {
-                out.dateUtc = true;
+                out.dateUTC = true;
                 body.erase(0, 4);
             }
 
@@ -688,7 +688,7 @@ namespace FormatSpec {
         // Treats `value` as a Unix timestamp (seconds since 1970-01-01
         // UTC). Negative timestamps and out-of-range conversions are
         // refused; strftime is asked for either gm-time or local-time
-        // depending on spec.dateUtc.
+        // depending on spec.dateUTC.
         std::wstring formatDate(const Spec& spec, double value) {
             if (!(value >= 0.0)) {
                 // Negative or NaN. (NaN is already filtered upstream,
@@ -707,14 +707,14 @@ namespace FormatSpec {
             std::tm tm{};
 #if defined(_WIN32)
             // MSVC: gmtime_s / localtime_s return errno_t (0 on success).
-            const int rc = spec.dateUtc ? gmtime_s(&tm, &t)
+            const int rc = spec.dateUTC ? gmtime_s(&tm, &t)
                 : localtime_s(&tm, &t);
             if (rc != 0) {
                 return L"";
             }
 #else
             // POSIX: gmtime_r / localtime_r return a pointer (NULL on err).
-            std::tm* res = spec.dateUtc ? gmtime_r(&t, &tm)
+            std::tm* res = spec.dateUTC ? gmtime_r(&t, &tm)
                 : localtime_r(&t, &tm);
             if (res == nullptr) {
                 return L"";
@@ -882,7 +882,7 @@ namespace FormatSpec {
             // the wide body properly: date output may carry multi-byte
             // characters (locale %B/%A names, literal non-ASCII text) that
             // a per-wchar byte cast would mangle.
-            const std::string narrow = Encoding::wstringToUtf8(body);
+            const std::string narrow = Encoding::wstringToUTF8(body);
             return applyFrame(spec, narrow, countCodepoints(narrow), eff);
         }
         case Kind::Numeric:  return formatPrintf(spec, value);

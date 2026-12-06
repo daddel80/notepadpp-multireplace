@@ -20,7 +20,7 @@
 
 #include "LanguageManager.h"
 #include "Encoding.h"
-#include "language_mapping.h"
+#include "LanguageMapping.h"
 
 #include <filesystem>
 #include <fstream>
@@ -62,19 +62,19 @@ LanguageManager& LanguageManager::instance()
 
 // --- Loading --------------------------------------------------------------
 bool LanguageManager::load(const std::wstring& pluginDir,
-    const std::wstring& nativeLangXmlPath)
+    const std::wstring& nativeLangXMLPath)
 {
-    std::wstring langCode = detectLanguage(nativeLangXmlPath);
+    std::wstring langCode = detectLanguage(nativeLangXMLPath);
 
     std::wstring ini = pluginDir;
     if (!ini.empty() && ini.back() != L'\\' && ini.back() != L'/')
         ini += L'\\';
     ini += L"MultiReplace\\languages.ini";
 
-    return loadFromIni(ini, langCode);
+    return loadFromINI(ini, langCode);
 }
 
-bool LanguageManager::loadFromIni(const std::wstring& iniFile,
+bool LanguageManager::loadFromINI(const std::wstring& iniFile,
     const std::wstring& languageCode)
 {
     // 1) Defaults (English) -> _table
@@ -157,7 +157,7 @@ std::wstring LanguageManager::get(const std::wstring& id,
     return result;
 }
 
-LPCWSTR LanguageManager::getLpcw(const std::wstring& id,
+LPCWSTR LanguageManager::getLPCW(const std::wstring& id,
     const std::vector<std::wstring>& repl) const
 {
     auto& cache = lpcwCache();
@@ -173,9 +173,9 @@ LPCWSTR LanguageManager::getLpcw(const std::wstring& id,
 LPWSTR LanguageManager::getW(const std::wstring& id,
     const std::vector<std::wstring>& repl) const
 {
-    // Use the same cached storage as getLpcw for stability
+    // Use the same cached storage as getLPCW for stability
     // The const_cast is safe because Win32 APIs don't modify these strings
-    return const_cast<LPWSTR>(getLpcw(id, repl));
+    return const_cast<LPWSTR>(getLPCW(id, repl));
 }
 
 // --- nativeLang.xml detection --------------------------------------------

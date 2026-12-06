@@ -26,7 +26,7 @@
 #include "HitNavigation.h"
 #include "EditorIndicators.h"
 #include "NppStyleKit.h"
-#include "image_data.h"
+#include "ImageData.h"
 #include "LanguageManager.h"
 #include <algorithm>
 #include <cmath>
@@ -45,7 +45,7 @@ namespace {
     LanguageManager& LM = LanguageManager::instance();
 
     // Case-insensitive UTF-8 path comparison (Windows paths are case-insensitive)
-    inline bool pathsEqualUtf8(const std::string& a, const std::string& b) {
+    inline bool pathsEqualUTF8(const std::string& a, const std::string& b) {
         return _stricmp(a.c_str(), b.c_str()) == 0;
     }
 
@@ -148,10 +148,10 @@ void ResultDock::hide(const NppData& npp)
     }
 }
 
-bool ResultDock::hasHitsForFile(const std::string& fullPathUtf8) const
+bool ResultDock::hasHitsForFile(const std::string& fullPathUTF8) const
 {
     for (const auto& hit : _hits) {
-        if (pathsEqualUtf8(hit.fullPathUtf8, fullPathUtf8))
+        if (pathsEqualUTF8(hit.fullPathUTF8, fullPathUTF8))
             return true;
     }
     return false;
@@ -311,15 +311,15 @@ void ResultDock::updateTabIcon() {
     // Cache icons to avoid recreation and memory leaks
     static HICON cachedTabIconLight = nullptr;
     static HICON cachedTabIconDark = nullptr;
-    static UINT cachedDpi = 0;
+    static UINT cachedDPI = 0;
 
     // Recreate icons only if DPI changed
-    if (dpi != cachedDpi) {
+    if (dpi != cachedDPI) {
         if (cachedTabIconLight) ::DestroyIcon(cachedTabIconLight);
         if (cachedTabIconDark) ::DestroyIcon(cachedTabIconDark);
         cachedTabIconLight = createIconFromImageData(gimp_image_tab_light, dpi);
         cachedTabIconDark = createIconFromImageData(gimp_image_tab_dark, dpi);
-        cachedDpi = dpi;
+        cachedDPI = dpi;
     }
 
     HICON hNewIcon = darkMode ? cachedTabIconDark : cachedTabIconLight;
@@ -370,7 +370,7 @@ void ResultDock::startSearchBlock(const std::wstring& header, bool groupView, bo
 
     // Intro line for the search header; hit/file numbers are patched in closeSearchBlock().
     _pendingText = getIndentStringU8(LineLevel::SearchHdr);
-    _pendingText += Encoding::wstringToUtf8(header);
+    _pendingText += Encoding::wstringToUTF8(header);
     _pendingText += "\r\n";
 }
 
@@ -404,8 +404,8 @@ void ResultDock::closeSearchBlock(int totalHits, int totalFiles, const std::wstr
     if (!_blockOpen) return;
 
     // Replace placeholders in the pending header line ONLY (first line)
-    const std::string hitsStr = Encoding::wstringToUtf8(StringUtils::formatNumber(static_cast<size_t>(totalHits)));
-    const std::string filesStr = Encoding::wstringToUtf8(StringUtils::formatNumber(static_cast<size_t>(totalFiles)));
+    const std::string hitsStr = Encoding::wstringToUTF8(StringUtils::formatNumber(static_cast<size_t>(totalHits)));
+    const std::string filesStr = Encoding::wstringToUTF8(StringUtils::formatNumber(static_cast<size_t>(totalFiles)));
 
     // Limit search to the first header line to avoid matching digits in
     // user search patterns or file content that follows
@@ -479,7 +479,7 @@ void ResultDock::closeSearchBlock(int totalHits, int totalFiles, const std::wstr
     // Append scan statistics AFTER the digit patching so the placeholder
     // scan above never picks up numbers from the suffix.
     if (!scanSuffix.empty()) {
-        const std::string sufU8 = Encoding::wstringToUtf8(scanSuffix);
+        const std::string sufU8 = Encoding::wstringToUTF8(scanSuffix);
         const size_t hdrEnd = _pendingText.find("\r\n");
         const size_t insertAt = (hdrEnd != std::string::npos) ? hdrEnd : _pendingText.size();
         _pendingText.insert(insertAt, sufU8);
@@ -1076,8 +1076,8 @@ void ResultDock::buildListText(
     auto appendIndented = [&](LineLevel lvl, const std::wstring& txt)
         {
             // Header text comes from translations and is converted once per call.
-            const std::string txtU8 = Encoding::wstringToUtf8(txt);
-            body.append(getIndentUtf8Length(lvl), ' ');
+            const std::string txtU8 = Encoding::wstringToUTF8(txt);
+            body.append(getIndentUTF8Length(lvl), ' ');
             body.append(txtU8);
             body.append("\r\n", 2);
         };
@@ -1140,27 +1140,27 @@ void ResultDock::buildListText(
 
 // One dock line per document line with hits; the hits must be in position order
 void ResultDock::formatHitsLines(const SciSendFn& sciSend,
-    const std::string& pathUtf8,
+    const std::string& pathUTF8,
     const std::vector<SourceHit>& hits,
     std::string& out,
     std::vector<Hit>& rows) const
 {
     const UINT docCp = (UINT)sciSend(SCI_GETCODEPAGE, 0, 0);
-    const bool isUtf8Doc = (docCp == SC_CP_UTF8);
+    const bool isUTF8Doc = (docCp == SC_CP_UTF8);
     CPINFO cpInfo{};
-    const bool isDbcsDoc = !isUtf8Doc && ::GetCPInfo(docCp, &cpInfo) && cpInfo.MaxCharSize == 2;
+    const bool isDBCSDoc = !isUTF8Doc && ::GetCPInfo(docCp, &cpInfo) && cpInfo.MaxCharSize == 2;
 
-    const std::string  indentHitU8_str = getIndentStringU8(LineLevel::HitLine);
-    const size_t       indentHitU8 = indentHitU8_str.size();
+    const std::string  indentHitU8Str = getIndentStringU8(LineLevel::HitLine);
+    const size_t       indentHitU8 = indentHitU8Str.size();
 
     const std::wstring LINE_W = LM.get(L"dock_line") + L" ";
-    const std::string  LINE_U8_STR = Encoding::wstringToUtf8(LINE_W);  // converted once per call
+    const std::string  LINE_U8_STR = Encoding::wstringToUTF8(LINE_W);  // converted once per call
     const size_t       LINE_U8 = LINE_U8_STR.size();
     constexpr size_t    COLON_SPACE_U8 = 2; // ": "
 
     constexpr size_t MAX_HIT_TEXT_UTF8 = 2048; // cap display text to limit memory/rendering cost on very long lines
 
-    auto capUtf8WithEllipsis = [](std::string& s, size_t maxBytes) {
+    auto capUTF8WithEllipsis = [](std::string& s, size_t maxBytes) {
         if (s.size() <= maxBytes) return;
         if (maxBytes <= 3) { s.assign("..."); return; }
         size_t cut = maxBytes - 3;
@@ -1224,16 +1224,16 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
     std::vector<size_t> mapRawToFiltered;
 
     // FlowTabs filtering: only scan when the document actually has padding.
-    const int flowTabsIndicatorId = EditorIndicators::shared().peek(EditorIndicators::Kind::FlowTabs);
+    const int flowTabsIndicatorID = EditorIndicators::shared().peek(EditorIndicators::Kind::FlowTabs);
     bool docHasFlowTabPadding = false;
-    if (flowTabsIndicatorId >= 0) {
+    if (flowTabsIndicatorID >= 0) {
         // Quick check: does the document have any indicator at all?
         const Sci_Position docLen = static_cast<Sci_Position>(sciSend(SCI_GETLENGTH, 0, 0));
         if (docLen > 0) {
             const Sci_Position firstEnd = static_cast<Sci_Position>(
-                sciSend(SCI_INDICATOREND, static_cast<WPARAM>(flowTabsIndicatorId), 0));
+                sciSend(SCI_INDICATOREND, static_cast<WPARAM>(flowTabsIndicatorID), 0));
             const int firstVal = static_cast<int>(
-                sciSend(SCI_INDICATORVALUEAT, static_cast<WPARAM>(flowTabsIndicatorId), 0));
+                sciSend(SCI_INDICATORVALUEAT, static_cast<WPARAM>(flowTabsIndicatorID), 0));
             // firstVal != 0: padding starts at pos 0.
             // firstEnd check: padding may start after pos 0, so detect any range boundary.
             docHasFlowTabPadding = (firstVal != 0) || (firstEnd > 0 && firstEnd < docLen);
@@ -1273,12 +1273,12 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
                     Sci_Position scanPos = cachedAbsLineStart;
                     while (scanPos < lineEndDoc) {
                         const Sci_Position rangeEnd = static_cast<Sci_Position>(
-                            sciSend(SCI_INDICATOREND, static_cast<WPARAM>(flowTabsIndicatorId),
+                            sciSend(SCI_INDICATOREND, static_cast<WPARAM>(flowTabsIndicatorID),
                                 static_cast<LPARAM>(scanPos)));
                         if (rangeEnd <= scanPos) break;
 
                         const int val = static_cast<int>(
-                            sciSend(SCI_INDICATORVALUEAT, static_cast<WPARAM>(flowTabsIndicatorId),
+                            sciSend(SCI_INDICATORVALUEAT, static_cast<WPARAM>(flowTabsIndicatorID),
                                 static_cast<LPARAM>(scanPos)));
                         if (val != 0) {
                             // This range [scanPos..rangeEnd) is padding
@@ -1322,11 +1322,11 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
             }
 
             // Point origU8Ptr at effectiveRaw (UTF-8 doc) or own a converted copy.
-            if (isUtf8Doc) {
+            if (isUTF8Doc) {
                 origU8Ptr = effectiveRaw;
             }
             else {
-                origU8Owned = Encoding::bytesToUtf8(effectiveRaw->data(), effectiveRaw->size(), docCp);
+                origU8Owned = Encoding::bytesToUTF8(effectiveRaw->data(), effectiveRaw->size(), docCp);
                 origU8Ptr = &origU8Owned;
             }
             const std::string& origU8 = *origU8Ptr;
@@ -1334,7 +1334,7 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
             // The row holds the line as it is, so its offsets are those of the line and every character
             // shows as in the editor; one byte past the cap marks a cut line.
             displayU8.assign(origU8, 0, MAX_HIT_TEXT_UTF8 + 1);
-            capUtf8WithEllipsis(displayU8, MAX_HIT_TEXT_UTF8);
+            capUTF8WithEllipsis(displayU8, MAX_HIT_TEXT_UTF8);
 
             u8PrefixBytes = 0;
             u8PrefixLen = 0;
@@ -1354,7 +1354,7 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
     // Hits of a line come in position order: only the bytes since the previous hit are converted.
     // A byte-wise regex can start a hit on a DBCS trail byte: the converted part ends before its lead byte.
     auto u8PrefixFromRawBytes = [&](size_t byteCount)->size_t {
-        if (isUtf8Doc) return rawToFilteredPos(byteCount); // byte pos == UTF-8 pos
+        if (isUTF8Doc) return rawToFilteredPos(byteCount); // byte pos == UTF-8 pos
         const size_t filteredByteCount = rawToFilteredPos(byteCount);
         if (filteredByteCount < u8PrefixBytes) {
             u8PrefixBytes = 0;
@@ -1362,7 +1362,7 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
         }
         const char* const raw = effectiveRaw->data();
         size_t charStart = filteredByteCount;
-        if (isDbcsDoc) {
+        if (isDBCSDoc) {
             charStart = u8PrefixBytes;
             while (charStart < filteredByteCount) {
                 const size_t next = charStart + (::IsDBCSLeadByteEx(docCp, static_cast<BYTE>(raw[charStart])) ? 2 : 1);
@@ -1370,10 +1370,10 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
                 charStart = next;
             }
         }
-        u8PrefixLen += Encoding::bytesToUtf8(raw + u8PrefixBytes, charStart - u8PrefixBytes, docCp).size();
+        u8PrefixLen += Encoding::bytesToUTF8(raw + u8PrefixBytes, charStart - u8PrefixBytes, docCp).size();
         u8PrefixBytes = charStart;
         if (charStart == filteredByteCount) return u8PrefixLen;
-        return u8PrefixLen + Encoding::bytesToUtf8(raw + charStart, filteredByteCount - charStart, docCp).size();
+        return u8PrefixLen + Encoding::bytesToUTF8(raw + charStart, filteredByteCount - charStart, docCp).size();
         };
 
     for (const SourceHit& source : hits) {
@@ -1392,9 +1392,9 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
         const size_t filteredStart = rawToFilteredPos(relBytes);
         const size_t filteredEnd = rawToFilteredPos(relBytes + h.length);
         const size_t filteredLen = (filteredEnd > filteredStart) ? (filteredEnd - filteredStart) : 0;
-        const size_t dispLen = isUtf8Doc
+        const size_t dispLen = isUTF8Doc
             ? filteredLen
-            : Encoding::bytesToUtf8(effectiveRaw->data() + filteredStart, filteredLen, docCp).size();
+            : Encoding::bytesToUTF8(effectiveRaw->data() + filteredStart, filteredLen, docCp).size();
 
         const size_t prefixU8Len = indentHitU8 + LINE_U8 + maxDigits + COLON_SPACE_U8;
         if (line0 != prevDocLine) {
@@ -1406,7 +1406,7 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
 
             // Build the prefix + body directly into out, no temp strings.
             // Layout: indent + "Line " + (pad spaces) + (digits of line1) + ": " + display + "\r\n"
-            out.append(indentHitU8_str);
+            out.append(indentHitU8Str);
             out.append(LINE_U8_STR);
             out.append(padCount, ' ');
             appendIntU8(out, line1);
@@ -1421,7 +1421,7 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
                 ++lineHitCount;
 
             Hit& row = rows.emplace_back();
-            row.fullPathUtf8 = pathUtf8;
+            row.fullPathUTF8 = pathUTF8;
             row.pos = h.pos;
             row.length = h.length;
             row.docLine = h.docLine;
@@ -1481,7 +1481,7 @@ std::string ResultDock::getIndentStringU8(LineLevel lvl) {
     return std::string(INDENT_SPACES[static_cast<int>(lvl)], ' ');
 }
 
-size_t ResultDock::getIndentUtf8Length(ResultDock::LineLevel lvl) {
+size_t ResultDock::getIndentUTF8Length(ResultDock::LineLevel lvl) {
     // Indent is ASCII spaces only, so the UTF-8 byte count equals the
     // wide-character count - no conversion needed.
     return static_cast<size_t>(INDENT_SPACES[static_cast<int>(lvl)]);
@@ -1800,11 +1800,11 @@ void ResultDock::navigateToHit(const Hit& hit, bool focusEditor)
 // ------------------- FlowTab Position Adjustment -----------
 
 void ResultDock::adjustHitPositionsForFlowTab(
-    const std::string& filePathUtf8,
+    const std::string& filePathUTF8,
     const std::vector<std::pair<Sci_Position, Sci_Position>>& paddingRanges,
     bool added)
 {
-    if (paddingRanges.empty() || filePathUtf8.empty())
+    if (paddingRanges.empty() || filePathUTF8.empty())
         return;
 
     // paddingRanges: sorted by position, pairs of (start, end) for each padding region.
@@ -1852,7 +1852,7 @@ void ResultDock::adjustHitPositionsForFlowTab(
 
     for (auto& hit : _hits)
     {
-        if (!pathsEqualUtf8(hit.fullPathUtf8, filePathUtf8))
+        if (!pathsEqualUTF8(hit.fullPathUTF8, filePathUTF8))
             continue;
 
         // Adjust primary position
@@ -1873,7 +1873,7 @@ void ResultDock::adjustHitPositionsForFlowTab(
 // Opens or activates the hit's document, then selects the hit there
 bool ResultDock::switchAndJump(Hit hit, bool focusEditor)
 {
-    if (hit.fullPathUtf8.empty()) return false;
+    if (hit.fullPathUTF8.empty()) return false;
 
     // A new jump replaces a deferred one
     HWND hDock = instance()._hSci;
@@ -1881,7 +1881,7 @@ bool ResultDock::switchAndJump(Hit hit, bool focusEditor)
     g_pending = {};
 
     std::wstring openedPath;
-    if (!ensureFileOpenOrOfferCreate(Encoding::utf8ToWString(hit.fullPathUtf8), openedPath))
+    if (!ensureFileOpenOrOfferCreate(Encoding::utf8ToWString(hit.fullPathUTF8), openedPath))
         return false;
 
     // With wrapped lines Notepad++ restores a tab's saved view on the repaint after a tab switch
@@ -1902,12 +1902,12 @@ bool ResultDock::jumpToMatch(size_t hitIndex, size_t matchIndex, bool focusEdito
 {
     if (hitIndex >= _hits.size()) return false;
     const Hit& row = _hits[hitIndex];
-    const std::wstring wPath = Encoding::utf8ToWString(row.fullPathUtf8);
+    const std::wstring wPath = Encoding::utf8ToWString(row.fullPathUTF8);
     if (wPath.empty()) return false;
 
     // Only what the jump needs, not the line's other matches
     Hit target;
-    target.fullPathUtf8 = row.fullPathUtf8;
+    target.fullPathUTF8 = row.fullPathUTF8;
     target.docLine = row.docLine;
     target.pos = row.pos;
     target.length = row.length;
@@ -2496,8 +2496,8 @@ void ResultDock::deleteSelectedItems(HWND hSci)
         return;
 
     // Delete ranges bottom-up so the ranges still to delete keep their line numbers
-    std::sort(ranges.begin(), ranges.end(), [](auto& A, auto& B) {
-        return A.first != B.first ? A.first < B.first : A.last < B.last;
+    std::sort(ranges.begin(), ranges.end(), [](auto& lhs, auto& rhs) {
+        return lhs.first != rhs.first ? lhs.first < rhs.first : lhs.last < rhs.last;
         });
 
     for (auto it = ranges.rbegin(); it != ranges.rend(); ++it) {
@@ -2769,10 +2769,10 @@ LRESULT CALLBACK ResultDock::sciSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPA
         if (!hMenu) return 0;
 
         // helper: append menu entry with localisation
-        auto add = [&](UINT id, const wchar_t* langId, UINT flags = MF_STRING) {
-            std::wstring txt = LM.get(langId).empty()
-                ? std::wstring(langId)
-                : LM.get(langId);
+        auto add = [&](UINT id, const wchar_t* langID, UINT flags = MF_STRING) {
+            std::wstring txt = LM.get(langID).empty()
+                ? std::wstring(langID)
+                : LM.get(langID);
             ::AppendMenuW(hMenu, flags, id, txt.c_str());
             };
 
@@ -2934,13 +2934,13 @@ LRESULT CALLBACK ResultDock::keyHookProc(int code, WPARAM wParam, LPARAM lParam)
 
 // ------------------- Color Utilities ----------------------
 
-COLORREF ResultDock::hslToRgb(double hue01, double s, double l)
+COLORREF ResultDock::hslToRGB(double hue01, double s, double l)
 {
     // Clamp saturation and lightness
     s = (std::max)(TUNE_SAT_MIN, (std::min)(TUNE_SAT_MAX, s));
     l = (std::max)(TUNE_LIT_MIN, (std::min)(TUNE_LIT_MAX, l));
 
-    auto hueToRgb = [](double p, double q, double t) -> double {
+    auto hueToRGB = [](double p, double q, double t) -> double {
         if (t < 0.0) t += 1.0;
         if (t > 1.0) t -= 1.0;
         if (t < 1.0 / 6.0) return p + (q - p) * 6.0 * t;
@@ -2956,9 +2956,9 @@ COLORREF ResultDock::hslToRgb(double hue01, double s, double l)
     else {
         double q = l < 0.5 ? l * (1.0 + s) : l + s - l * s;
         double p = 2.0 * l - q;
-        r = hueToRgb(p, q, hue01 + 1.0 / 3.0);
-        g = hueToRgb(p, q, hue01);
-        b = hueToRgb(p, q, hue01 - 1.0 / 3.0);
+        r = hueToRGB(p, q, hue01 + 1.0 / 3.0);
+        g = hueToRGB(p, q, hue01);
+        b = hueToRGB(p, q, hue01 - 1.0 / 3.0);
     }
 
     return RGB(
@@ -3031,7 +3031,7 @@ COLORREF ResultDock::generateColorFromText(const std::wstring& text, bool darkMo
         saturation -= 0.06 * peak;
     }
 
-    return hslToRgb(hue01, saturation, lightness);
+    return hslToRGB(hue01, saturation, lightness);
 }
 
 void ResultDock::defineSlotColor(int slotIndex, COLORREF color)
@@ -3050,14 +3050,14 @@ void ResultDock::defineSlotColor(int slotIndex, COLORREF color)
 void ResultDock::styleEntryIndicator(int slotIndex, COLORREF color, const EditorPalette::Theme& theme) const
 {
     if (!_hSci || slotIndex < 0 || slotIndex >= MAX_ENTRY_COLORS) return;
-    const int indicId = INDIC_ENTRY_BG_BASE + slotIndex;
+    const int indicID = INDIC_ENTRY_BG_BASE + slotIndex;
     const int bgAlpha = theme.dark ? ENTRY_BG_ALPHA_DARK : ENTRY_BG_ALPHA_LIGHT;
 
-    send(SCI_INDICSETSTYLE, indicId, INDIC_ROUNDBOX);
-    send(SCI_INDICSETFORE, indicId, color);
-    send(SCI_INDICSETALPHA, indicId, EditorPalette::fillAlpha(color, bgAlpha, theme));
-    send(SCI_INDICSETOUTLINEALPHA, indicId, theme.dark ? ENTRY_OUTLINE_ALPHA_DARK : ENTRY_OUTLINE_ALPHA_LIGHT);
-    send(SCI_INDICSETUNDER, indicId, TRUE);
+    send(SCI_INDICSETSTYLE, indicID, INDIC_ROUNDBOX);
+    send(SCI_INDICSETFORE, indicID, color);
+    send(SCI_INDICSETALPHA, indicID, EditorPalette::fillAlpha(color, bgAlpha, theme));
+    send(SCI_INDICSETOUTLINEALPHA, indicID, theme.dark ? ENTRY_OUTLINE_ALPHA_DARK : ENTRY_OUTLINE_ALPHA_LIGHT);
+    send(SCI_INDICSETUNDER, indicID, TRUE);
 }
 
 EditorPalette::Theme ResultDock::contentTheme()

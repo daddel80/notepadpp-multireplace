@@ -22,12 +22,12 @@
 // ============================================================
 // Language Key-Value Pairs (English defaults)
 // ============================================================
-struct LangKv {
+struct LangKV {
     std::wstring_view k;
     std::wstring_view v;
 };
 
-extern const LangKv ENGLISH_PAIRS[];
+extern const LangKV ENGLISH_PAIRS[];
 extern const size_t ENGLISH_PAIRS_COUNT;
 
 // ============================================================
@@ -35,34 +35,34 @@ extern const size_t ENGLISH_PAIRS_COUNT;
 // ============================================================
 
 // Control ID -> Language Key (for SetWindowText)
-struct UiTextMapping {
-    int controlId;
+struct UITextMapping {
+    int controlID;
     const wchar_t* langKey;
 };
 
 // Control ID -> Language Key (for Tooltips - future use)
-struct UiTooltipMapping {
-    int controlId;
+struct UITooltipMapping {
+    int controlID;
     const wchar_t* langKey;
 };
 
-// ColumnId -> Language Key (for ListView headers)
-struct UiHeaderMapping {
-    ColumnId columnId;
+// ColumnID -> Language Key (for ListView headers)
+struct UIHeaderMapping {
+    ColumnID columnID;
     const wchar_t* langKey;
 };
 
 // ============================================================
 // Main Panel Mappings
 // ============================================================
-extern const UiTextMapping CONTROL_TEXT_MAPPINGS[];
+extern const UITextMapping CONTROL_TEXT_MAPPINGS[];
 extern const size_t CONTROL_TEXT_MAPPINGS_COUNT;
 
-extern const UiTooltipMapping TOOLTIP_MAPPINGS[];
+extern const UITooltipMapping TOOLTIP_MAPPINGS[];
 extern const size_t TOOLTIP_MAPPINGS_COUNT;
 
-extern const UiHeaderMapping HEADER_TEXT_MAPPINGS[];
+extern const UIHeaderMapping HEADER_TEXT_MAPPINGS[];
 extern const size_t HEADER_TEXT_MAPPINGS_COUNT;
 
-extern const UiHeaderMapping HEADER_TOOLTIP_MAPPINGS[];
+extern const UIHeaderMapping HEADER_TOOLTIP_MAPPINGS[];
 extern const size_t HEADER_TOOLTIP_MAPPINGS_COUNT;

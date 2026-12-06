@@ -60,7 +60,7 @@ void MultiReplace::saveSettings() {
     const auto settingsPath = configFilePath();
 
     try {
-        syncUiToCache();
+        syncUIToCache();
         writeTabsToConfig();
         CFG.save(settingsPath);
         saveAllTabSnapshots();
@@ -75,7 +75,7 @@ void MultiReplace::saveSettings() {
     settingsSaved = true;
 }
 
-void MultiReplace::loadSettingsToPanelUi() {
+void MultiReplace::loadSettingsToPanelUI() {
 
     // Loading the history for the Find text field in reverse order
     int findHistoryCount = CFG.readInt(L"History", L"FindTextHistoryCount", 0);
@@ -268,7 +268,7 @@ void MultiReplace::loadSettingsToPanelUi() {
         CheckRadioButton(_hSelf, IDC_ALL_TEXT_RADIO, IDC_COLUMN_MODE_RADIO, IDC_ALL_TEXT_RADIO);
     }
 
-    setUiElementVisibility();
+    setUIElementVisibility();
 
     // --- FINAL UI REFRESH / SIDE EFFECTS ---
     if (_instance) {
@@ -346,7 +346,7 @@ void MultiReplace::dropLegacyConfigEntries()
 }
 
 void MultiReplace::loadSettings() {
-    loadSettingsToPanelUi();
+    loadSettingsToPanelUI();
 
     // One-shot: move legacy "MultiReplace\snapshots" to "MultiReplace.tabs".
     migrateSnapshotsDir();
@@ -382,7 +382,7 @@ void MultiReplace::loadSettings() {
     // (Regex disables Whole Word) and the scope (CSV buttons). Radios
     // set by restoreStateFromTab via CheckRadioButton do not fire
     // WM_COMMAND, so we must call this explicitly here.
-    setUiElementVisibility();
+    setUIElementVisibility();
     ListView_SetItemCountEx(_replaceListView, _replaceListData.size(), LVSICF_NOINVALIDATEALL);
     InvalidateRect(_replaceListView, nullptr, TRUE);
 
@@ -395,7 +395,7 @@ BYTE MultiReplace::readTransparency(const wchar_t* key, BYTE fallback)
         static_cast<int>(MIN_TRANSPARENCY), static_cast<int>(MAX_TRANSPARENCY)));
 }
 
-void MultiReplace::loadUiConfigFromIni()
+void MultiReplace::loadUIConfigFromINI()
 {
     if (!_dpiMgr) return;
 
@@ -730,7 +730,7 @@ void MultiReplace::loadConfigOnce()
     migrateOptionsLayout();
 }
 
-void MultiReplace::syncUiToCache()
+void MultiReplace::syncUIToCache()
 {
     // Window Position & Size
     RECT currentRect;
@@ -825,7 +825,7 @@ void MultiReplace::syncUiToCache()
 
     // [File]/ListFilePath and [File]/OriginalListHash are no longer
     // written - per-tab equivalents are under [Tabs]. Legacy reads
-    // remain in loadSettingsToPanelUi for one-time migration.
+    // remain in loadSettingsToPanelUI for one-time migration.
 
     // History
     syncHistoryToCache(GetDlgItem(_hSelf, IDC_FIND_EDIT), L"FindTextHistory");

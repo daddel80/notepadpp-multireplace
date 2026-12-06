@@ -25,7 +25,7 @@
 #include "EditorIndicators.h"
 #include "Encoding.h"
 #include "ColumnTabs.h"
-#include "CsvDocState.h"
+#include "CSVDocState.h"
 #include "LanguageManager.h"
 #include "ListHitWalk.h"
 #include "ListSearch.h"
@@ -64,7 +64,7 @@
 // Number lists typed in the panel: CSV columns, matches to replace
 #include "NumberRanges.h"
 // CSV list format: dialect enum used in load/save signatures
-#include "CsvListFormat.h"
+#include "CSVListFormat.h"
 
 // Formula engine (Lua / ExprTk dispatcher)
 #include "engine/IFormulaEngine.h"
@@ -310,8 +310,8 @@ struct TabState {
     // current window; if false, the stored widths are applied as-is.
     // Not persisted — purely runtime state.
     bool         needsRelayout = false;
-    std::vector<ColumnId>             columnOrder;
-    std::map<ColumnId, SortDirection> columnSortOrder;
+    std::vector<ColumnID>             columnOrder;
+    std::map<ColumnID, SortDirection> columnSortOrder;
     std::vector<size_t>               unsortedOrder;   // entry ids from before sorting, see MultiReplace::_unsortedOrder
 
     // Default-constructible (all members have member-initializers).
@@ -441,7 +441,7 @@ private:
 // Thrown when a file loaded as plain "CSV (Excel)" is actually a legacy
 // MultiReplace list (identified by the old "Use Variables" header column).
 // The caller shows a guidance dialog telling the user to rename it to .mrl.
-class LegacyMrlCsvException : public std::exception {
+class LegacyMRLCSVException : public std::exception {
 public:
     const char* what() const noexcept override { return "legacy MRL list loaded as CSV"; }
 };
@@ -756,9 +756,9 @@ public:
     // Getters for ConfigDialog
     bool isUseListEnabled() const;
     bool isTwoButtonsModeEnabled() const;
-    void loadUiConfigFromIni();
-    void loadSettingsToPanelUi();
-    void syncUiToCache();
+    void loadUIConfigFromINI();
+    void loadSettingsToPanelUI();
+    void syncUIToCache();
     void applyConfigSettingsOnly();
     static  std::wstring configFilePath();
     static std::wstring getSnapshotsDir();
@@ -821,9 +821,9 @@ public:
     static void processScopeFrameEdit(SCNotification* notifyCode);
     static void processFlowTabsEdit(SCNotification* notifyCode);
     static void processReplaceMarksEdit(SCNotification* notifyCode);
-    static void onFileBeforeSave(UINT_PTR bufferId);
-    static void onFileSaved(UINT_PTR bufferId);
-    static void onFileBeforeClose(UINT_PTR bufferId);
+    static void onFileBeforeSave(UINT_PTR bufferID);
+    static void onFileSaved(UINT_PTR bufferID);
+    static void onFileBeforeClose(UINT_PTR bufferID);
     static void onBeforeShutdown();
     static void onCancelShutdown();
     static void onZoom(SCNotification* notifyCode);
@@ -873,7 +873,7 @@ public:
     bool _keepOnTopDuringBatch = false;
     void setBatchWindowState(HWND hDlg, bool inProgress);
     static void loadLanguageGlobal();
-    static void refreshUiLanguage();
+    static void refreshUILanguage();
 
     // Tandem mode (experimental): docks MR to a N++ edge and follows it.
     // Toggled from the N++ plugin menu; state is synced via the wrapper.
@@ -931,7 +931,7 @@ private:
     static constexpr const wchar_t* SYMBOL_SORT_DESC_UNSORTED = L"▽";
     static constexpr int MAX_CAP_GROUPS = 9; // Maximum number of capture groups supported by Notepad++
 
-    DpiManager* _dpiMgr; // Pointer to DpiManager instance
+    DPIManager* _dpiMgr; // Pointer to DPIManager instance
 
     // Static variables related to GUI
     inline static HWND _hSharedScintilla = nullptr;
@@ -978,7 +978,7 @@ private:
     // Data-related variables
     size_t _markedStringsCount = 0;
     bool _allSelected = true;
-    std::map<ColumnId, SortDirection> _columnSortOrder;
+    std::map<ColumnID, SortDirection> _columnSortOrder;
     std::vector<size_t> _unsortedOrder;   // entry ids in the order before the list was sorted; going back to unsorted restores it
     ColumnDelimiterData _columnDelimiterData;
     std::vector<ReplaceItemData> _replaceListData;
@@ -1012,7 +1012,7 @@ private:
     inline static bool  _debugWindowSizeSet = false;
     int _editingItemIndex = -1;
     int _editingColumnIndex = -1;
-    ColumnId _editingColumnId = ColumnId::Invalid;
+    ColumnID _editingColumnID = ColumnID::Invalid;
     std::string _cachedFilePath;
     std::string _cachedFileName;
 
@@ -1026,7 +1026,7 @@ private:
     // Multi-tab storage. Active tab is _tabs[_activeTabIndex].
     std::vector<std::unique_ptr<TabState>> _tabs;
     int                                    _activeTabIndex = 0;
-    int                                    _nextTabId = 0;
+    int                                    _nextTabID = 0;
     int                                    _tabMenuTargetIndex = -1;   // set during context menu invocation
     HWND                                   _hTabTooltip = nullptr;
     std::wstring                           _tabTooltipText;   // owned storage; TTM_ADDTOOL keeps a pointer
@@ -1067,9 +1067,9 @@ private:
     bool            _tandemDocked = false; // currently snapped to a host edge
     bool            _tandemSuspendedByHide = false; // docked state parked while MR is hidden
     TandemDockEdge  _tandemDockEdge = TandemDockEdge::Bottom;
-    UINT_PTR        _tandemTimerId = 0;
+    UINT_PTR        _tandemTimerID = 0;
     RECT            _tandemLastNppRect = {};
-    RECT            _tandemLastMrRect = {}; // MR rect after our last placement (external-move detect)
+    RECT            _tandemLastMRRect = {}; // MR rect after our last placement (external-move detect)
     bool            _tandemUserDragging = false; // true between MR's WM_ENTERSIZEMOVE / WM_EXITSIZEMOVE
 
     // Sticky-magnet state. While engaged, the on-screen rect is held
@@ -1081,7 +1081,7 @@ private:
 
     // Drag context captured at WM_ENTERSIZEMOVE: axis-lock reference
     // rect and the dock edge held when the drag began.
-    RECT           _tandemDragStartMrRect = {};
+    RECT           _tandemDragStartMRRect = {};
     TandemDockEdge _tandemDragStartEdge = TandemDockEdge::Bottom;
 
     // Last rect handed back to Windows from WM_MOVING. Windows Snap
@@ -1091,8 +1091,8 @@ private:
 
     // User-desired OUTER size along the free axis of the current
     // dock (height for Bottom, width for Right/Left).
-    int _tandemDesiredMrHeight = 0;
-    int _tandemDesiredMrWidth = 0;
+    int _tandemDesiredMRHeight = 0;
+    int _tandemDesiredMRWidth = 0;
 
     bool _tandemUserResize = false; // latch: one layout pass after WM_EXITSIZEMOVE keeps user size
     bool _tandemPendingShrinkNpp = false; // latch: mouse-down tick asked for host shrink; retry next tick
@@ -1110,9 +1110,9 @@ private:
     int _boxWidthScaled;
     int _timestampWidthScaled;
 
-    std::map<ColumnId, int> _columnIndices;  // Mapping of ColumnId to ColumnIndex due to dynamic Columns
-    std::vector<ColumnId> _columnOrder;      // User-configurable column order
-    static const std::vector<ColumnId> DEFAULT_COLUMN_ORDER;
+    std::map<ColumnID, int> _columnIndices;  // Mapping of ColumnID to ColumnIndex due to dynamic Columns
+    std::vector<ColumnID> _columnOrder;      // User-configurable column order
+    static const std::vector<ColumnID> DEFAULT_COLUMN_ORDER;
     int _lastTooltipRow;
     int _lastTooltipSubItem;
     int _lastMouseX;
@@ -1185,7 +1185,7 @@ private:
         bool pending = false;          // the commands go into the menu about to open
     };
     ReplaceMarksMenu _replaceMarksMenu;
-    inline static UINT _replaceMarksMenuId = 0;   // the first of the command ids Notepad++ allocated for them
+    inline static UINT _replaceMarksMenuID = 0;   // the first of the command ids Notepad++ allocated for them
     // Where a list entry is: the index of its tab and its row there; tab -1 where it is gone
     struct ListPlace {
         int tab = -1;
@@ -1211,7 +1211,7 @@ private:
     bool _isCancelRequested = false; // Flag to signal cancellation in Replace Files
     inline static bool  _isShuttingDown = false; // Flag to signal app shutdown
 
-    CsvDocState::Store _csvDocs;      // CSV view of each document: column highlight, sort state, replaced bookmarks
+    CSVDocState::Store _csvDocs;      // CSV view of each document: column highlight, sort state, replaced bookmarks
     UINT_PTR _csvBuffer = 0;          // the document the panel's CSV view belongs to
     std::intptr_t _csvDocument = 0;   // its Scintilla document: the original order follows its line changes
 
@@ -1234,7 +1234,7 @@ private:
     MessageStatus _flowTabsStatusType = MessageStatus::Info;
     static HHOOK _hGetMsgHook;
 
-    enum class CsvOp {
+    enum class CSVOp {
         Sort,
         DeleteColumns,
         CopyColumns,
@@ -1309,7 +1309,7 @@ private:
     bool matchesDocFilter(const std::wstring& fileName, const std::wstring& filter) const;
     DocScope::Plan planOpenDocsRun() const;
     static bool tabColorsSupported();
-    void setUiElementVisibility();
+    void setUIElementVisibility();
     void drawGripper();
     void setWindowTransparency(HWND hwnd, BYTE alpha);
     void adjustWindowSize();
@@ -1327,7 +1327,7 @@ private:
     // The order of the list with its sort state, as undo and redo of a sort bring them back
     struct ListSort {
         std::vector<size_t> order;                    // entry ids from top to bottom
-        std::map<ColumnId, SortDirection> columns;    // _columnSortOrder
+        std::map<ColumnID, SortDirection> columns;    // _columnSortOrder
         std::vector<size_t> unsorted;                 // _unsortedOrder
     };
     ListSort listSort() const;
@@ -1345,9 +1345,9 @@ private:
     void createListViewColumns(WidthMode mode = WidthMode::Redistribute);
     void markAllTabsNeedRelayout();
     void recomputeStoredWidthsForLazyTabs();
-    void insertSingleColumn(ColumnId id, int& currentIndex, int perColumnWidth, LVCOLUMN& lvc);
-    bool isColumnVisible(ColumnId id) const;
-    bool validateColumnOrder(const std::vector<ColumnId>& order) const;
+    void insertSingleColumn(ColumnID id, int& currentIndex, int perColumnWidth, LVCOLUMN& lvc);
+    bool isColumnVisible(ColumnID id) const;
+    bool validateColumnOrder(const std::vector<ColumnID>& order) const;
     void syncColumnOrderFromHeader();
     void initColumnOrder();
     // A row carrying only the dialog's current option checkboxes, no text:
@@ -1358,7 +1358,7 @@ private:
     // "Add into List".
     ReplaceItemData buildItemDataFromDialogFields() const;
     void insertReplaceListItem(const ReplaceItemData& itemData);
-    int  getColumnWidth(ColumnId columnID);
+    int  getColumnWidth(ColumnID columnID);
     int  calcDynamicColWidth(const ResizableColWidths& widths);
     void updateListViewAndColumns();
     void updateListViewItem(size_t index);
@@ -1368,7 +1368,7 @@ private:
     void updateHeaderSortDirection();
     void showColumnVisibilityMenu(HWND hWnd, POINT pt);
     // Header column right-clicked for Lock/Unlock; set by showColumnVisibilityMenu.
-    ColumnId _targetedLockColumn = ColumnId::Invalid;
+    ColumnID _targetedLockColumn = ColumnID::Invalid;
 
     // ----- Engine selector UI -----------------------------------------
     // The (L)/(E) marker (IDC_FORMULA_SUPPORT_ENGINE) lets the user switch
@@ -1382,16 +1382,16 @@ private:
     void shiftListItem(const Direction& direction);
     void handleDeletion(NMITEMACTIVATE* pnmia);
     void deleteSelectedRows();
-    void sortReplaceListData(ColumnId columnID);
-    size_t generateUniqueId();
+    void sortReplaceListData(ColumnID columnID);
+    size_t generateUniqueID();
     std::vector<size_t> getSelectedRows();
     void selectRows(const std::vector<size_t>& selectedIDs);
     void handleCopyToListButton();
     void resetCountColumns();
     void updateCountColumns(const size_t itemIndex, const int findCount, int replaceCount = -1);
-    void handleColumnVisibilityToggle(UINT menuId);
-    ColumnId getColumnIdFromIndex(int columnIndex) const;
-    int getColumnIndexFromId(ColumnId columnID) const;
+    void handleColumnVisibilityToggle(UINT menuID);
+    ColumnID getColumnIDFromIndex(int columnIndex) const;
+    int getColumnIndexFromID(ColumnID columnID) const;
     INT_PTR onListNotify(LPARAM lParam);
     INT_PTR onListCustomDraw(LPARAM lParam);
 
@@ -1405,11 +1405,11 @@ private:
 #pragma endregion
 
 #pragma region Contextmenu List
-    void toggleBooleanAt(int itemIndex, ColumnId columnID);
-    void editTextAt(int itemIndex, ColumnId columnID);
+    void toggleBooleanAt(int itemIndex, ColumnID columnID);
+    void editTextAt(int itemIndex, ColumnID columnID);
     void closeEditField(bool commitChanges);
-    static LRESULT CALLBACK editControlSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData);
-    static LRESULT CALLBACK listViewSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData);
+    static LRESULT CALLBACK editControlSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR uIDSubclass, DWORD_PTR dwRefData);
+    static LRESULT CALLBACK listViewSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR uIDSubclass, DWORD_PTR dwRefData);
     void toggleEditExpand();
     void createContextMenu(HWND hwnd, POINT ptScreen, MenuState state);
     MenuState checkMenuConditions(POINT ptScreen);
@@ -1424,7 +1424,7 @@ private:
     void findInList(bool forward);
     bool handlePanelSearchKey(WPARAM key, bool shift);
     void jumpToNextMatchInEditor(size_t listIndex);
-    void handleEditOnDoubleClick(int itemIndex, ColumnId columnID);
+    void handleEditOnDoubleClick(int itemIndex, ColumnID columnID);
 
 #pragma endregion
 
@@ -1452,8 +1452,8 @@ private:
     void showRunStatus(std::wstring message, MessageStatus status);   // with the engine's end-of-run summary
     ReplaceOutcome replaceOne(const ReplaceItemData& itemData, const SelectionInfo& selection, SearchResult& searchResult, Sci_Position& newPos, size_t itemIndex, const SearchContext& context, int cnt = 1, int lcnt = 1, Sci_Position verifyFrom = -1); // verifyFrom: start of the confirming search, default the match itself
     bool replaceAll(const ReplaceItemData& itemData, int& findCount, int& replaceCount, Sci_Position startPos, const size_t itemIndex = SIZE_MAX, RunScope scope = RunScope::Editor);
-    Sci_Position performReplace(const std::string& replaceTextUtf8, Sci_Position pos, Sci_Position length);
-    Sci_Position performRegexReplace(const std::string& replaceTextUtf8, Sci_Position pos, Sci_Position length);
+    Sci_Position performReplace(const std::string& replaceTextUTF8, Sci_Position pos, Sci_Position length);
+    Sci_Position performRegexReplace(const std::string& replaceTextUTF8, Sci_Position pos, Sci_Position length);
     void updateLineDelimiterAfterReplace(Sci_Position pos);
     bool preProcessListForReplace(bool highlight);
     SelectionInfo getSelectionInfo(bool isBackward);
@@ -1469,7 +1469,7 @@ private:
     // Bridge callbacks for the formula engines. See engine/IFormulaEngineHost.h.
     std::string  escapeForRegex(const std::string& input) override;
     int          showDebugWindow(const std::string& message) override;
-    void         refreshUiListView() override;
+    void         refreshUIListView() override;
     void         showErrorMessage(MultiReplaceEngine::IFormulaEngineHost::ErrorCategory category,
         const std::string& engineName,
         const std::string& details) override;
@@ -1583,7 +1583,7 @@ private:
     static void applyReplaceMarksDwell(bool enabled);
     void jumpToReplacement(HWND view, ReplaceMarks::Span from, bool forward);
     void revertReplacements(HWND view, ReplaceMarks::Span span, bool selection);
-    ListPlace findListEntry(int tabId, size_t entryId) const;
+    ListPlace findListEntry(int tabID, size_t entryID) const;
     ListPlace listPlaceOf(HWND view, ReplaceMarks::Span span, bool selection) const;
     std::wstring listEntryLabel(const ReplaceMarks::Source& source) const;
     void gotoListEntry(HWND view, ReplaceMarks::Span span, bool selection);
@@ -1603,7 +1603,7 @@ private:
     void handleMarkMatchesButton();
     int markString(const SearchContext& context, Sci_Position initialStart,
         const std::wstring& findText = L"",
-        int bookmarkMarkerId = -1);
+        int bookmarkMarkerID = -1);
     int calcMaxListSlots() const;
     void applyMatchMarksStyle();
     void recolorMatchMarks(HWND view);
@@ -1650,7 +1650,7 @@ private:
     void showDeleteDuplicatesDialog();
     void deleteDuplicateLines();
     void clearFlowTabsIfAny();
-    bool runCsvWithFlowTabs(CsvOp op, const std::function<bool()>& body);
+    bool runCSVWithFlowTabs(CSVOp op, const std::function<bool()>& body);
     bool showFlowTabsIntroDialog(bool& dontShowFlag) const;
     ViewState saveViewState() const;
     void restoreViewStateExact(const ViewState& s);
@@ -1684,8 +1684,8 @@ private:
     ColumnInfo getColumnInfo(LRESULT startPosition);
     bool extractColumnsForLine(LRESULT line,
         std::vector<std::string>& out) const;
-    void invalidateCsvRowCache() const;
-    bool ensureCsvHeaderMap() const;
+    void invalidateCSVRowCache() const;
+    bool ensureCSVHeaderMap() const;
     LRESULT adjustForegroundForDarkMode(LRESULT textColor, LRESULT backgroundColor);
     void initializeColumnStyles();
     void applyColumnStyleColors(HWND hSci);
@@ -1703,13 +1703,13 @@ private:
     void handleDelimiterPositions(DelimiterOperation operation);
     void handleClearDelimiterState();
     void resetDelimiterState();
-    void parkCsvView();
-    void resumeCsvView(UINT_PTR buffer);
-    void noteCsvText();
-    void dropCsvView();
+    void parkCSVView();
+    void resumeCSVView(UINT_PTR buffer);
+    void noteCSVText();
+    void dropCSVView();
     bool columnDataFitsText() const;
     void noteHighlight();
-    CsvDocState::Snapshot csvSnapshot() const;
+    CSVDocState::Snapshot csvSnapshot() const;
 
 #pragma endregion
 
@@ -1733,8 +1733,8 @@ private:
     std::wstring getSelectedText();
     std::wstring escapeForExtendedMode(const std::wstring& s);
     std::wstring escapeForRegexMode(const std::wstring& s);
-    LRESULT getEolLengthForLine(LRESULT line);
-    std::string getEolStyle();
+    LRESULT getEOLLengthForLine(LRESULT line);
+    std::string getEOLStyle();
     sptr_t send(unsigned int iMessage, uptr_t wParam = 0, sptr_t lParam = 0, bool useDirect = true) const;
     bool normalizeAndValidateNumber(std::string& str);
     int getFontHeight(HWND hwnd, HFONT hFont);
@@ -1837,7 +1837,7 @@ private:
 #pragma endregion
 
 #pragma region Debug DPI Information
-    void showDpiAndFontInfo();
+    void showDPIAndFontInfo();
     static void displayLogChangesInMessageBox();
 
     // Tandem mode internals. Timer-driven follow, drag-time magnet,
@@ -1852,9 +1852,9 @@ private:
     bool tandemDockIfNearHost();            // dock only when MR sits at a host edge
     void tandemReleaseHostStrip(TandemDockEdge edge); // give the tracked strip back to the host
     LRESULT tandemFilterHitTest(LRESULT hit) const;   // hide resize handles of the slaved axis
-    void tandemPersistEdgeToIni() const;    // write last dock edge to INI cache
-    bool tandemLoadEdgeFromIni();           // read last dock edge; false if no persisted value
-    bool tandemRestoreFromIniIfEnabled();   // silent startup restore; returns whether state changed
+    void tandemPersistEdgeToINI() const;    // write last dock edge to INI cache
+    bool tandemLoadEdgeFromINI();           // read last dock edge; false if no persisted value
+    bool tandemRestoreFromINIIfEnabled();   // silent startup restore; returns whether state changed
 #pragma endregion
 
 };

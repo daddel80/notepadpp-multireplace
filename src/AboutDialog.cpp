@@ -121,7 +121,7 @@ void AboutDialog::doDialog()
     display(true);
 }
 
-LRESULT CALLBACK AboutDialog::websiteLinkProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData)
+LRESULT CALLBACK AboutDialog::websiteLinkProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIDSubclass, DWORD_PTR dwRefData)
 {
     (void)dwRefData;
 
@@ -168,14 +168,14 @@ LRESULT CALLBACK AboutDialog::websiteLinkProc(HWND hwnd, UINT uMsg, WPARAM wPara
         return TRUE;
 
     case WM_NCDESTROY:
-        RemoveWindowSubclass(hwnd, websiteLinkProc, uIdSubclass);
+        RemoveWindowSubclass(hwnd, websiteLinkProc, uIDSubclass);
         break;
     }
 
     return DefSubclassProc(hwnd, uMsg, wParam, lParam);
 }
 
-LRESULT CALLBACK AboutDialog::nameStaticProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData)
+LRESULT CALLBACK AboutDialog::nameStaticProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIDSubclass, DWORD_PTR dwRefData)
 {
     switch (uMsg)
     {
@@ -187,7 +187,7 @@ LRESULT CALLBACK AboutDialog::nameStaticProc(HWND hwnd, UINT uMsg, WPARAM wParam
         return TRUE;
 
     case WM_NCDESTROY:
-        RemoveWindowSubclass(hwnd, nameStaticProc, uIdSubclass);
+        RemoveWindowSubclass(hwnd, nameStaticProc, uIDSubclass);
         break;
     }
 
@@ -387,12 +387,12 @@ intptr_t CALLBACK AboutDialog::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
     {
         LanguageManager& LM = LanguageManager::instance();
 
-        SetWindowText(_hSelf, LM.getLpcw(L"about_title"));
-        SetDlgItemText(_hSelf, IDC_VERSION_LABEL, LM.getLpcw(L"about_version"));
-        SetDlgItemText(_hSelf, IDC_AUTHOR_LABEL, LM.getLpcw(L"about_author"));
-        SetDlgItemText(_hSelf, IDC_LICENSE_LABEL, LM.getLpcw(L"about_license"));
-        SetDlgItemText(_hSelf, IDC_WEBSITE_LINK, LM.getLpcw(L"about_help_support"));
-        SetDlgItemText(_hSelf, IDOK, LM.getLpcw(L"about_ok"));
+        SetWindowText(_hSelf, LM.getLPCW(L"about_title"));
+        SetDlgItemText(_hSelf, IDC_VERSION_LABEL, LM.getLPCW(L"about_version"));
+        SetDlgItemText(_hSelf, IDC_AUTHOR_LABEL, LM.getLPCW(L"about_author"));
+        SetDlgItemText(_hSelf, IDC_LICENSE_LABEL, LM.getLPCW(L"about_license"));
+        SetDlgItemText(_hSelf, IDC_WEBSITE_LINK, LM.getLPCW(L"about_help_support"));
+        SetDlgItemText(_hSelf, IDOK, LM.getLPCW(L"about_ok"));
         SetDlgItemText(_hSelf, IDC_VERSION_STATIC, VER_WSTRING);
 
         createFonts();

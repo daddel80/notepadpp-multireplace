@@ -17,7 +17,7 @@
 #include "MultiReplacePanel.h"
 #include <windows.h>
 
-// Window state for batch operations; the controls are frozen by BatchUiGuard
+// Window state for batch operations; the controls are frozen by BatchUIGuard
 void MultiReplace::setBatchWindowState(HWND hDlg, bool inProgress) {
     // Keep above owner during batch (not global topmost)
     _keepOnTopDuringBatch = inProgress;

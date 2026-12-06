@@ -14,8 +14,8 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-#include "IniFileCache.h"
-#include "Encoding.h"               // Encoding::trim / isValidUtf8
+#include "INIFileCache.h"
+#include "Encoding.h"               // Encoding::trim / isValidUTF8
 #include "StringUtils.h"
 #include <fstream>
 #include <sstream>
@@ -30,7 +30,7 @@
 // ------------------------------------------------------------------
 //  Public loader
 // ------------------------------------------------------------------
-bool IniFileCache::load(const std::wstring& iniFile)
+bool INIFileCache::load(const std::wstring& iniFile)
 {
     _data.clear();
     return parse(iniFile);
@@ -40,7 +40,7 @@ bool IniFileCache::load(const std::wstring& iniFile)
 // ------------------------------------------------------------------
 //  Parser (direct copy of old logic)
 // ------------------------------------------------------------------
-bool IniFileCache::parse(const std::wstring& iniFilePath, std::set<std::wstring>* stringKeys)
+bool INIFileCache::parse(const std::wstring& iniFilePath, std::set<std::wstring>* stringKeys)
 {
     // Open via filesystem::path (wide) → WinAPI 'W' path, Unicode-safe
     std::ifstream ini(std::filesystem::path(iniFilePath), std::ios::binary);
@@ -61,7 +61,7 @@ bool IniFileCache::parse(const std::wstring& iniFilePath, std::set<std::wstring>
     {
         offset = 3;
     }
-    else if (!Encoding::isValidUtf8(raw.data(), raw.size())) {
+    else if (!Encoding::isValidUTF8(raw.data(), raw.size())) {
         cp = CP_ACP;
     }
 
@@ -115,7 +115,7 @@ bool IniFileCache::parse(const std::wstring& iniFilePath, std::set<std::wstring>
 // ------------------------------------------------------------------
 //  Typed getters  (identical logic, macro-safe max() usage)
 // ------------------------------------------------------------------
-std::wstring IniFileCache::readString(const std::wstring& s, const std::wstring& k,
+std::wstring INIFileCache::readString(const std::wstring& s, const std::wstring& k,
     const std::wstring& d) const
 {
     auto sIt = _data.find(s);
@@ -124,7 +124,7 @@ std::wstring IniFileCache::readString(const std::wstring& s, const std::wstring&
     return (kIt == sIt->second.end()) ? d : kIt->second;
 }
 
-bool IniFileCache::readBool(const std::wstring& s, const std::wstring& k, bool d) const
+bool INIFileCache::readBool(const std::wstring& s, const std::wstring& k, bool d) const
 {
     std::wstring def = d ? L"1" : L"0";
     std::wstring v = readString(s, k, def);
@@ -133,25 +133,25 @@ bool IniFileCache::readBool(const std::wstring& s, const std::wstring& k, bool d
     return d;
 }
 
-int IniFileCache::readInt(const std::wstring& s, const std::wstring& k, int d) const
+int INIFileCache::readInt(const std::wstring& s, const std::wstring& k, int d) const
 {
     try { return std::stoi(readString(s, k, std::to_wstring(d))); }
     catch (...) { return d; }
 }
 
-float IniFileCache::readFloat(const std::wstring& s, const std::wstring& k, float d) const
+float INIFileCache::readFloat(const std::wstring& s, const std::wstring& k, float d) const
 {
     try { return std::stof(readString(s, k, std::to_wstring(d))); }
     catch (...) { return d; }
 }
 
-BYTE IniFileCache::readByte(const std::wstring& s, const std::wstring& k, BYTE d) const
+BYTE INIFileCache::readByte(const std::wstring& s, const std::wstring& k, BYTE d) const
 {
     int v = readInt(s, k, d);
     return static_cast<BYTE>(std::clamp(v, 0, 255));
 }
 
-size_t IniFileCache::readSizeT(const std::wstring& s, const std::wstring& k, size_t d) const
+size_t INIFileCache::readSizeT(const std::wstring& s, const std::wstring& k, size_t d) const
 {
     try {
         unsigned long long v = std::stoull(readString(s, k, std::to_wstring(d)));

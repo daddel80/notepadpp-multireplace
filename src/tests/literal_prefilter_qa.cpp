@@ -233,7 +233,7 @@ static void fuzz(uint64_t seed, int texts) {
     auto token = [&](std::mt19937_64& rng, bool asciiOnly) -> const std::string& {
         for (;;) {
             const std::string& t = alphabet[rng() % alphabet.size()];
-            if (!asciiOnly || LiteralPrefilter::isAscii(t)) return t;
+            if (!asciiOnly || LiteralPrefilter::isASCII(t)) return t;
         }
     };
     std::mt19937_64 rng(seed);

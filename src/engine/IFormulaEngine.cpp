@@ -56,8 +56,8 @@ namespace MultiReplaceEngine {
 
         const std::wstring detailW = LanguageManager::instance().get(
             detailKey, { Encoding::utf8ToWString(exprText) });
-        const std::string details = Encoding::wstringToUtf8(detailW);
-        const std::string engine = Encoding::wstringToUtf8(engineName);
+        const std::string details = Encoding::wstringToUTF8(detailW);
+        const std::string engine = Encoding::wstringToUTF8(engineName);
 
         const auto choice = host->showRecoverableErrorDialog(engine, details);
         if (choice == IFormulaEngineHost::RecoverableErrorChoice::SkipAll) {

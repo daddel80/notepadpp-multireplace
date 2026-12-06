@@ -31,7 +31,7 @@ public:
     ~MultiReplaceConfigDialog();
 
     void init(HINSTANCE hInst, HWND hParent);
-    void refreshUiLanguage();
+    void refreshUILanguage();
     void onThemeChanged();
 
 protected:
@@ -41,9 +41,9 @@ private:
     // -------------------------------------------------------------------------
     // UI Creation & Management
     // -------------------------------------------------------------------------
-    void createUi();
-    void initUi();
-    void resizeUi();
+    void createUI();
+    void initUI();
+    void resizeUI();
     void showCategory(int index);
     HWND createPanel();
     void applyInternalTheme();
@@ -64,7 +64,7 @@ private:
     // Business Logic
     // -------------------------------------------------------------------------
     void resetToDefaults();
-    void loadSettingsToConfigUi(bool reloadFile = true);
+    void loadSettingsToConfigUI(bool reloadFile = true);
     void applyConfigToSettings();
 
     // -------------------------------------------------------------------------
@@ -97,7 +97,7 @@ private:
     void createFileSearchPanelControls();
     void createListViewLayoutPanelControls();
     void createAppearancePanelControls();
-    void createCsvOptionsPanelControls();
+    void createCSVOptionsPanelControls();
     void createExportPanelControls();
 
     // -------------------------------------------------------------------------
@@ -112,20 +112,20 @@ private:
     HWND _hFileSearchPanel = nullptr;
     HWND _hListViewLayoutPanel = nullptr;
     HWND _hAppearancePanel = nullptr;
-    HWND _hCsvFlowTabsPanel = nullptr;
+    HWND _hCSVFlowTabsPanel = nullptr;
     HWND _hReportPanel = nullptr;
 
     HWND _hHelpTip = nullptr;   // balloon of the (?) markers, asks the dialog for their text
 
     // Subclass procedure for checkbox to notify dialog on click
-    static LRESULT CALLBACK checkboxSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData);
+    static LRESULT CALLBACK checkboxSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIDSubclass, DWORD_PTR dwRefData);
 
     // Subclass for Panels
-    static LRESULT CALLBACK panelSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData);
+    static LRESULT CALLBACK panelSubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIDSubclass, DWORD_PTR dwRefData);
 
     // State
     int _currentCategory = -1;
-    DpiManager* _dpiMgr = nullptr;
+    DPIManager* _dpiMgr = nullptr;
     HFONT _hCategoryFont = nullptr;
 
     // Store user scale locally (from INI) to combine with System DPI
@@ -189,7 +189,7 @@ private:
             return LayoutBuilder(_dlg, _parent, gx + padX, gy + padTop, gw - 2 * padX, _stepY);
         }
 
-        void addLabeledSlider(int labelId, const TCHAR* text, int sliderId,
+        void addLabeledSlider(int labelID, const TCHAR* text, int sliderID,
             int sliderX, int sliderW, int minV, int maxV,
             int rowAdvance = 40,
             int labelW = 150,
@@ -198,8 +198,8 @@ private:
             int tickMark = -1)
         {
             int labelH = 18;
-            addLabel(labelId, text, labelW, labelH);
-            HWND hTrack = _dlg->createSlider(_parent, _x + sliderX, _y + sliderYOffset, sliderW, sliderH, sliderId, minV, maxV, tickMark);
+            addLabel(labelID, text, labelW, labelH);
+            HWND hTrack = _dlg->createSlider(_parent, _x + sliderX, _y + sliderYOffset, sliderW, sliderH, sliderID, minV, maxV, tickMark);
             (void)hTrack;
             _y += rowAdvance;
         }
@@ -211,7 +211,7 @@ private:
 
     struct Binding {
         HWND* panelHandlePtr;
-        int controlId;
+        int controlID;
         ControlType control;
         ValueType value;
         std::size_t offset;
@@ -223,6 +223,6 @@ private:
     bool _bindingsRegistered = false;
 
     void registerBindingsOnce();
-    void applyBindingsToUiGeneric(void* settingsPtr);
-    void readBindingsFromUiGeneric(void* settingsPtr);
+    void applyBindingsToUIGeneric(void* settingsPtr);
+    void readBindingsFromUIGeneric(void* settingsPtr);
 };

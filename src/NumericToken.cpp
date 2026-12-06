@@ -30,7 +30,7 @@ namespace NumericToken {
     // Helper Functions
     // =========================================================================
 
-    static inline bool isAsciiDigit(unsigned char c) noexcept {
+    static inline bool isASCIIDigit(unsigned char c) noexcept {
         return c >= '0' && c <= '9';
     }
 
@@ -52,7 +52,7 @@ namespace NumericToken {
 
     // Characters not allowed in prefix/suffix (would indicate another number)
     static inline bool isForbiddenAffixChar(unsigned char c) noexcept {
-        return isAsciiDigit(c) || isSign(c) || isDecimalSep(c);
+        return isASCIIDigit(c) || isSign(c) || isDecimalSep(c);
     }
 
     // =========================================================================
@@ -71,24 +71,24 @@ namespace NumericToken {
             const unsigned char c = static_cast<unsigned char>(s[i]);
 
             // Direct digit
-            if (isAsciiDigit(c))
+            if (isASCIIDigit(c))
                 return i;
 
             // Sign followed by digit or decimal
             if (isSign(c) && (i + 1) < n) {
                 const unsigned char c2 = static_cast<unsigned char>(s[i + 1]);
                 // Sign + digit
-                if (isAsciiDigit(c2))
+                if (isASCIIDigit(c2))
                     return i;
                 // Sign + decimal + digit (e.g. "-.5")
                 if (isDecimalSep(c2) && (i + 2) < n &&
-                    isAsciiDigit(static_cast<unsigned char>(s[i + 2])))
+                    isASCIIDigit(static_cast<unsigned char>(s[i + 2])))
                     return i;
             }
 
             // Decimal separator followed by digit (e.g. ".5")
             if (isDecimalSep(c) && (i + 1) < n &&
-                isAsciiDigit(static_cast<unsigned char>(s[i + 1])))
+                isASCIIDigit(static_cast<unsigned char>(s[i + 1])))
                 return i;
         }
 
@@ -159,21 +159,21 @@ namespace NumericToken {
             out.hasDecimal = true;
             ++p;
             // Must have at least one digit after separator
-            if (p >= n || !isAsciiDigit(static_cast<unsigned char>(field[p])))
+            if (p >= n || !isASCIIDigit(static_cast<unsigned char>(field[p])))
                 return out;
-            while (p < n && isAsciiDigit(static_cast<unsigned char>(field[p]))) ++p;
+            while (p < n && isASCIIDigit(static_cast<unsigned char>(field[p]))) ++p;
         }
         else {
             // Integer part digits
             const std::size_t intBeg = p;
-            while (p < n && isAsciiDigit(static_cast<unsigned char>(field[p]))) ++p;
+            while (p < n && isASCIIDigit(static_cast<unsigned char>(field[p]))) ++p;
             out.intDigits = static_cast<int>(p - intBeg);
 
             // Optional decimal part
             if (p < n && isDecimalSep(static_cast<unsigned char>(field[p]))) {
                 out.hasDecimal = true;
                 ++p;
-                while (p < n && isAsciiDigit(static_cast<unsigned char>(field[p]))) ++p;
+                while (p < n && isASCIIDigit(static_cast<unsigned char>(field[p]))) ++p;
             }
 
             // Must have at least integer digits

@@ -571,7 +571,7 @@ LRESULT CALLBACK MultiReplace::debugWindowProc(HWND hwnd, UINT msg, WPARAM wPara
 
     case WM_DPICHANGED: {
         if (_instance && _instance->_dpiMgr) {
-            _instance->_dpiMgr->updateDpi(hwnd);
+            _instance->_dpiMgr->updateDPI(hwnd);
         }
         RECT* pRect = reinterpret_cast<RECT*>(lParam);
         if (pRect) {

@@ -75,39 +75,39 @@ void commandMenuInit()
     //            ShortcutKey *shortcut,          // optional. Define a shortcut to trigger this command
     //            bool check0nInit                // optional. Make this menu item be checked visually
     //            );
-    setCommand(MenuPos::Open, const_cast<TCHAR*>(LM.getLpcw(L"menu_open")), multiReplace, NULL, false);
+    setCommand(MenuPos::Open, const_cast<TCHAR*>(LM.getLPCW(L"menu_open")), multiReplace, NULL, false);
     setCommand(MenuPos::Separator1, const_cast<TCHAR*>(TEXT("SEPARATOR")), NULL, NULL, false);
-    setCommand(MenuPos::Settings, const_cast<TCHAR*>(LM.getLpcw(L"menu_settings")), multiReplaceConfig, NULL, false);
-    setCommand(MenuPos::Documentation, const_cast<TCHAR*>(LM.getLpcw(L"menu_documentation")), openHelpLink, NULL, false);
+    setCommand(MenuPos::Settings, const_cast<TCHAR*>(LM.getLPCW(L"menu_settings")), multiReplaceConfig, NULL, false);
+    setCommand(MenuPos::Documentation, const_cast<TCHAR*>(LM.getLPCW(L"menu_documentation")), openHelpLink, NULL, false);
     setCommand(MenuPos::Separator2, const_cast<TCHAR*>(TEXT("SEPARATOR")), NULL, NULL, false);
 
     // ResultDock navigation commands (assignable via Settings > Shortcut Mapper > Plugin Commands)
-    setCommand(MenuPos::FocusResults, const_cast<TCHAR*>(LM.getLpcw(L"cmd_focus_results")), focusResultDock, NULL, false);
-    setCommand(MenuPos::NextResult, const_cast<TCHAR*>(LM.getLpcw(L"cmd_next_result")), gotoNextFound, NULL, false);
-    setCommand(MenuPos::PrevResult, const_cast<TCHAR*>(LM.getLpcw(L"cmd_prev_result")), gotoPrevFound, NULL, false);
+    setCommand(MenuPos::FocusResults, const_cast<TCHAR*>(LM.getLPCW(L"cmd_focus_results")), focusResultDock, NULL, false);
+    setCommand(MenuPos::NextResult, const_cast<TCHAR*>(LM.getLPCW(L"cmd_next_result")), gotoNextFound, NULL, false);
+    setCommand(MenuPos::PrevResult, const_cast<TCHAR*>(LM.getLPCW(L"cmd_prev_result")), gotoPrevFound, NULL, false);
     setCommand(MenuPos::Separator3, const_cast<TCHAR*>(TEXT("SEPARATOR")), NULL, NULL, false);
 
     // Mark Replacements and the commands for its marks
-    setCommand(MenuPos::MarkReplacements, const_cast<TCHAR*>(LM.getLpcw(L"cmd_mark_replacements")), toggleMarkReplacements, NULL,
+    setCommand(MenuPos::MarkReplacements, const_cast<TCHAR*>(LM.getLPCW(L"cmd_mark_replacements")), toggleMarkReplacements, NULL,
         MultiReplace::isMarkReplacementsEnabled());
-    setCommand(MenuPos::NextReplacement, const_cast<TCHAR*>(LM.getLpcw(L"cmd_next_replacement")), gotoNextReplacement, NULL, false);
-    setCommand(MenuPos::PrevReplacement, const_cast<TCHAR*>(LM.getLpcw(L"cmd_prev_replacement")), gotoPrevReplacement, NULL, false);
-    setCommand(MenuPos::RevertReplacement, const_cast<TCHAR*>(LM.getLpcw(L"cmd_revert_replacement")), revertReplacement, NULL, false);
-    setCommand(MenuPos::GotoListEntry, const_cast<TCHAR*>(LM.getLpcw(L"cmd_goto_list_entry")), gotoListEntry, NULL, false);
+    setCommand(MenuPos::NextReplacement, const_cast<TCHAR*>(LM.getLPCW(L"cmd_next_replacement")), gotoNextReplacement, NULL, false);
+    setCommand(MenuPos::PrevReplacement, const_cast<TCHAR*>(LM.getLPCW(L"cmd_prev_replacement")), gotoPrevReplacement, NULL, false);
+    setCommand(MenuPos::RevertReplacement, const_cast<TCHAR*>(LM.getLPCW(L"cmd_revert_replacement")), revertReplacement, NULL, false);
+    setCommand(MenuPos::GotoListEntry, const_cast<TCHAR*>(LM.getLPCW(L"cmd_goto_list_entry")), gotoListEntry, NULL, false);
     setCommand(MenuPos::Separator4, const_cast<TCHAR*>(TEXT("SEPARATOR")), NULL, NULL, false);
 
     // Tandem Mode: docks MR to a N++ edge and follows N++ on move/resize.
-    setCommand(MenuPos::TandemMode, const_cast<TCHAR*>(LM.getLpcw(L"menu_tandem_mode")), toggleTandemMode, NULL,
+    setCommand(MenuPos::TandemMode, const_cast<TCHAR*>(LM.getLPCW(L"menu_tandem_mode")), toggleTandemMode, NULL,
         MultiReplace::isTandemPersistedEnabled());
 
     // Reopen-on-Startup: reopens the MR panel on N++ launch if it
     // was open at the last shutdown. Opt-in via this menu entry.
-    setCommand(MenuPos::ReopenOnStartup, const_cast<TCHAR*>(LM.getLpcw(L"menu_reopen_on_startup")),
+    setCommand(MenuPos::ReopenOnStartup, const_cast<TCHAR*>(LM.getLPCW(L"menu_reopen_on_startup")),
         toggleReopenOnStartup, NULL,
         MultiReplace::isReopenOnStartupEnabled());
     setCommand(MenuPos::Separator5, const_cast<TCHAR*>(TEXT("SEPARATOR")), NULL, NULL, false);
 
-    setCommand(MenuPos::About, const_cast<TCHAR*>(LM.getLpcw(L"menu_about")), about, NULL, false);
+    setCommand(MenuPos::About, const_cast<TCHAR*>(LM.getLPCW(L"menu_about")), about, NULL, false);
 }
 
 //
@@ -204,9 +204,9 @@ void gotoPrevFound()
 // Syncs the plugin menu checkmark with the panel's tandem state.
 void syncTandemMenuCheckmark()
 {
-    const int tandemCmdId = g_funcItem[MenuPos::TandemMode]._cmdID;
+    const int tandemCmdID = g_funcItem[MenuPos::TandemMode]._cmdID;
     ::SendMessage(g_nppData._nppHandle, NPPM_SETMENUITEMCHECK,
-        static_cast<WPARAM>(tandemCmdId),
+        static_cast<WPARAM>(tandemCmdID),
         g_multiReplace.isTandemEnabled() ? TRUE : FALSE);
 }
 
@@ -222,9 +222,9 @@ void toggleReopenOnStartup()
 {
     MultiReplace::toggleReopenOnStartup();
 
-    const int cmdId = g_funcItem[MenuPos::ReopenOnStartup]._cmdID;
+    const int cmdID = g_funcItem[MenuPos::ReopenOnStartup]._cmdID;
     ::SendMessage(g_nppData._nppHandle, NPPM_SETMENUITEMCHECK,
-        static_cast<WPARAM>(cmdId),
+        static_cast<WPARAM>(cmdID),
         MultiReplace::isReopenOnStartupEnabled() ? TRUE : FALSE);
 }
 
@@ -234,9 +234,9 @@ void toggleMarkReplacements()
 {
     g_multiReplace.setMarkReplacements(!MultiReplace::isMarkReplacementsEnabled());
 
-    const int cmdId = g_funcItem[MenuPos::MarkReplacements]._cmdID;
+    const int cmdID = g_funcItem[MenuPos::MarkReplacements]._cmdID;
     ::SendMessage(g_nppData._nppHandle, NPPM_SETMENUITEMCHECK,
-        static_cast<WPARAM>(cmdId),
+        static_cast<WPARAM>(cmdID),
         MultiReplace::isMarkReplacementsEnabled() ? TRUE : FALSE);
 }
 
@@ -324,8 +324,8 @@ void refreshPluginMenu()
     for (const auto& mapping : menuMappings) {
         if (mapping.index < 0 || mapping.index >= NB_FUNC) continue;
 
-        int cmdId = g_funcItem[mapping.index]._cmdID;
-        if (cmdId == 0) continue;  // Command ID not yet assigned
+        int cmdID = g_funcItem[mapping.index]._cmdID;
+        if (cmdID == 0) continue;  // Command ID not yet assigned
 
         std::wstring newText = LM.get(mapping.langKey);
 
@@ -334,7 +334,7 @@ void refreshPluginMenu()
 
         // Keep the shortcut Notepad++ shows after a tab
         wchar_t current[nbChar * 2] = {};
-        if (::GetMenuStringW(hMainMenu, cmdId, current, static_cast<int>(std::size(current)), MF_BYCOMMAND) > 0) {
+        if (::GetMenuStringW(hMainMenu, cmdID, current, static_cast<int>(std::size(current)), MF_BYCOMMAND) > 0) {
             if (const wchar_t* shortcut = wcschr(current, L'\t')) newText += shortcut;
         }
 
@@ -346,7 +346,7 @@ void refreshPluginMenu()
 
         // SetMenuItemInfoW with FALSE = search by command ID (not by position)
         // This works because Notepad++ assigns unique command IDs to plugin menu items
-        ::SetMenuItemInfoW(hMainMenu, cmdId, FALSE, &mii);
+        ::SetMenuItemInfoW(hMainMenu, cmdID, FALSE, &mii);
     }
 
     // Force the menu bar to redraw to show the changes immediately

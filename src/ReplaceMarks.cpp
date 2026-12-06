@@ -122,8 +122,8 @@ namespace ReplaceMarks {
             view(SCI_INDICSETFORE, id, color);
             applyStroke(view);
         }
-        if (_deletionId >= 0) {   // Scintilla sizes the triangle by the line's descent itself
-            const auto id = static_cast<std::uintptr_t>(_deletionId);
+        if (_deletionID >= 0) {   // Scintilla sizes the triangle by the line's descent itself
+            const auto id = static_cast<std::uintptr_t>(_deletionID);
             view(SCI_INDICSETSTYLE, id, INDIC_POINT);
             view(SCI_INDICSETFORE, id, color);
         }
@@ -190,9 +190,9 @@ namespace ReplaceMarks {
 
         // Deletions in the area, or at the place of an insertion, give their text where they were
         std::vector<Run> deletions;
-        for (Run cut = nextRun(doc, *store, _deletionId, _pending.start);
+        for (Run cut = nextRun(doc, *store, _deletionID, _pending.start);
              cut.start >= _pending.start && (cut.start < _pending.end || cut.start == _pending.start);
-             cut = nextRun(doc, *store, _deletionId, cut.end))
+             cut = nextRun(doc, *store, _deletionID, cut.end))
             deletions.push_back(cut);
 
         std::size_t next = 0;
@@ -237,13 +237,13 @@ namespace ReplaceMarks {
         const bool removed = end <= pending.start;   // no text left: the mark goes on the character after it
 
         bool first = false;
-        if (!removed || (_deletionId >= 0 && !pending.original.empty() && pending.start < length)) {
+        if (!removed || (_deletionID >= 0 && !pending.original.empty() && pending.start < length)) {
             const auto found = _stores.find(pending.doc);
             first = found == _stores.end();
             Store& store = first ? _stores[pending.doc] : found->second;
             const KeepCurrent keep(doc);
             if (removed) {   // a deletion right after the area now has the same place: it joins this one
-                const auto deletion = static_cast<std::uintptr_t>(_deletionId);
+                const auto deletion = static_cast<std::uintptr_t>(_deletionID);
                 const std::intptr_t after = doc(SCI_INDICATORVALUEAT, deletion, pending.start);
                 if (known(store, after) && doc(SCI_INDICATORSTART, deletion, pending.start) == pending.start) {
                     pending.original.append(recordText(store, after));
@@ -256,12 +256,12 @@ namespace ReplaceMarks {
             else if (store.records[static_cast<std::size_t>(pending.reuse) - 1].source == source) value = pending.reuse;
             else value = shareRecord(store, pending.reuse, source);
             if (removed) {
-                fill(doc, _deletionId, pending.start, 1, value);
+                fill(doc, _deletionID, pending.start, 1, value);
             }
             else {
                 fill(doc, _id, pending.start, end - pending.start, value);
-                fill(doc, _deletionId, pending.start, end - pending.start, 0);   // the deletions it took in, or one it inherited
-                if (pending.deletionAfter && end < length) fill(doc, _deletionId, end, 1, 0);
+                fill(doc, _deletionID, pending.start, end - pending.start, 0);   // the deletions it took in, or one it inherited
+                if (pending.deletionAfter && end < length) fill(doc, _deletionID, end, 1, 0);
             }
         }
 
@@ -289,7 +289,7 @@ namespace ReplaceMarks {
 
         const KeepCurrent keep(doc);
         const std::intptr_t end = pos + length;
-        if (holds(doc, _deletionId, pos, length)) fill(doc, _deletionId, pos, length, 0);   // a neighbour's deletion
+        if (holds(doc, _deletionID, pos, length)) fill(doc, _deletionID, pos, length, 0);   // a neighbour's deletion
 
         const auto id = static_cast<std::uintptr_t>(_id);
         const std::intptr_t around = (pos > 0 && end < doc(SCI_GETLENGTH, 0, 0)) ? doc(SCI_INDICATORVALUEAT, id, pos - 1) : 0;
@@ -401,11 +401,11 @@ namespace ReplaceMarks {
     void Marks::eachMark(const Send& doc, const Store& store, std::intptr_t pos, Visit visit) const
     {
         Run mark = nextRun(doc, store, _id, pos);
-        Run deletion = nextRun(doc, store, _deletionId, pos);
+        Run deletion = nextRun(doc, store, _deletionID, pos);
         while (mark.start >= 0 || deletion.start >= 0) {
             if (deletion.start >= 0 && (mark.start < 0 || deletion.start <= mark.start)) {
                 if (!visit(Span{ deletion.start, deletion.start }, deletion.value)) return;
-                deletion = nextRun(doc, store, _deletionId, deletion.end);
+                deletion = nextRun(doc, store, _deletionID, deletion.end);
             }
             else {
                 if (!visit(Span{ mark.start, mark.end }, mark.value)) return;
@@ -433,9 +433,9 @@ namespace ReplaceMarks {
 
     Span Marks::deletionAt(const Send& doc, std::intptr_t pos) const
     {
-        const Store* store = _deletionId < 0 ? nullptr : storeOf(doc);
+        const Store* store = _deletionID < 0 ? nullptr : storeOf(doc);
         if (!store || pos < 0 || pos >= doc(SCI_GETLENGTH, 0, 0)) return {};
-        const auto id = static_cast<std::uintptr_t>(_deletionId);
+        const auto id = static_cast<std::uintptr_t>(_deletionID);
         if (!known(*store, doc(SCI_INDICATORVALUEAT, id, pos)) || doc(SCI_INDICATORSTART, id, pos) != pos) return {};
         return { pos, pos };
     }
@@ -462,7 +462,7 @@ namespace ReplaceMarks {
 
     const Marks::Record* Marks::recordOf(const Send& doc, Span mark, const Store*& store) const
     {
-        const int id = mark.start < mark.end ? _id : _deletionId;
+        const int id = mark.start < mark.end ? _id : _deletionID;
         store = (id < 0 || mark.start < 0) ? nullptr : storeOf(doc);
         if (!store || mark.start >= doc(SCI_GETLENGTH, 0, 0)) return nullptr;
         const std::intptr_t value = doc(SCI_INDICATORVALUEAT, static_cast<std::uintptr_t>(id), mark.start);
@@ -536,12 +536,12 @@ namespace ReplaceMarks {
         doc(SCI_BEGINUNDOACTION, 0, 0);
         for (auto mark = marks.rbegin(); mark != marks.rend(); ++mark) {   // from the last one: the earlier stay in place
             const bool deletion = mark->start == mark->end;
-            const auto id = static_cast<std::uintptr_t>(deletion ? _deletionId : _id);
+            const auto id = static_cast<std::uintptr_t>(deletion ? _deletionID : _id);
             const std::intptr_t value = doc(SCI_INDICATORVALUEAT, id, mark->start);
             if (!known(store, value)) continue;
             std::intptr_t before = 0;   // a deletion right before a mark sits on its first character: it stays there
             if (!deletion && deletionAt(doc, mark->start).found())
-                before = doc(SCI_INDICATORVALUEAT, static_cast<std::uintptr_t>(_deletionId), mark->start);
+                before = doc(SCI_INDICATORVALUEAT, static_cast<std::uintptr_t>(_deletionID), mark->start);
             const std::string_view original = recordText(store, value);
             const auto length = static_cast<std::intptr_t>(original.size());
 
@@ -552,9 +552,9 @@ namespace ReplaceMarks {
             doc(SCI_SETTARGETRANGE, static_cast<std::uintptr_t>(mark->start), mark->end);
             doc(SCI_REPLACETARGET, original.size(), reinterpret_cast<std::intptr_t>(original.data()));
             fill(doc, _id, mark->start, length, 0);   // the value Scintilla gave the text from its neighbours
-            fill(doc, _deletionId, mark->start, deletion ? length + 1 : length, 0);   // with a deletion, the one undone
+            fill(doc, _deletionID, mark->start, deletion ? length + 1 : length, 0);   // with a deletion, the one undone
             const std::intptr_t now = doc(SCI_GETLENGTH, 0, 0);
-            if (before && mark->start < now) fill(doc, _deletionId, mark->start, 1, before);
+            if (before && mark->start < now) fill(doc, _deletionID, mark->start, 1, before);
             shift += length - (mark->end - mark->start);
 
             if (fits32(mark->end - mark->start) && fits32(length) && fits32(wasEnd - mark->start)) {
@@ -580,7 +580,7 @@ namespace ReplaceMarks {
         const std::intptr_t document = doc(SCI_GETDOCPOINTER, 0, 0);
         dropJournal(document);
         const bool marked = _stores.erase(document) > 0;
-        if (_stale.erase(document) > 0 || marked) clearAll(doc, _id, _deletionId);
+        if (_stale.erase(document) > 0 || marked) clearAll(doc, _id, _deletionID);
     }
 
     void Marks::retire()
@@ -660,14 +660,14 @@ namespace ReplaceMarks {
 
     void Marks::dropStaleOf(const Send& doc, std::intptr_t document)
     {
-        if (_stale.erase(document) > 0) clearAll(doc, _id, _deletionId);
+        if (_stale.erase(document) > 0) clearAll(doc, _id, _deletionID);
     }
 
     // The runs of both indicators in [from, to), appended to pieces; their number
     std::uint32_t Marks::snapshot(const Send& doc, std::intptr_t from, std::intptr_t to, std::vector<Piece>& pieces) const
     {
         const std::size_t count = pieces.size();
-        for (const int id : { _id, _deletionId }) {
+        for (const int id : { _id, _deletionID }) {
             if (id < 0) continue;
             const auto indicator = static_cast<std::uintptr_t>(id);
             for (std::intptr_t pos = from; pos < to;) {
@@ -676,7 +676,7 @@ namespace ReplaceMarks {
                 if (end <= pos || end > to) end = to;   // the document never held it, or the run goes on
                 if (value > 0 && static_cast<std::size_t>(value) <= VALUE_LIMIT) {
                     pieces.push_back({ static_cast<std::uint32_t>(pos - from), static_cast<std::uint32_t>(end - pos),
-                        static_cast<std::uint32_t>(value) | (id == _deletionId ? DELETION_PIECE : 0u) });
+                        static_cast<std::uint32_t>(value) | (id == _deletionID ? DELETION_PIECE : 0u) });
                 }
                 pos = end;
             }
@@ -690,10 +690,10 @@ namespace ReplaceMarks {
         if (length == 0 || from < 0 || from + static_cast<std::intptr_t>(length) > doc(SCI_GETLENGTH, 0, 0)) return;
         const KeepCurrent keep(doc);
         fill(doc, _id, from, length, 0);
-        fill(doc, _deletionId, from, length, 0);
+        fill(doc, _deletionID, from, length, 0);
         for (std::uint32_t i = 0; i < count; ++i) {
             const Piece& piece = pieces[i];
-            fill(doc, (piece.value & DELETION_PIECE) ? _deletionId : _id, from + piece.offset, piece.length, piece.value & ~DELETION_PIECE);
+            fill(doc, (piece.value & DELETION_PIECE) ? _deletionID : _id, from + piece.offset, piece.length, piece.value & ~DELETION_PIECE);
         }
     }
 

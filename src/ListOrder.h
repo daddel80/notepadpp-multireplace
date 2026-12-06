@@ -23,10 +23,10 @@
 // Ids grow with every entry a list gets, so they also tell the order in which entries came in.
 namespace ListOrder {
 
-    using Ids = std::vector<std::size_t>;
+    using IDs = std::vector<std::size_t>;
 
     // For each place of the arranged list the place in current of the entry that goes there: the entries order names
     // follow its order, the others came in later and follow them oldest first, or with newFirst lead newest first;
     // ids current lacks drop out
-    std::vector<std::size_t> arranged(const Ids& order, const Ids& current, bool newFirst);
+    std::vector<std::size_t> arranged(const IDs& order, const IDs& current, bool newFirst);
 }

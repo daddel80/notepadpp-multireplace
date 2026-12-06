@@ -66,7 +66,7 @@ namespace ReplaceMarks {
     class Marks {
     public:
         // One indicator underlines replaced text, the other puts a triangle on the character after a deletion
-        void setIndicators(int marks, int deletions) noexcept { _id = marks; _deletionId = deletions; }
+        void setIndicators(int marks, int deletions) noexcept { _id = marks; _deletionID = deletions; }
         int indicator() const noexcept { return _id; }
         bool empty() const noexcept { return _stores.empty(); }
 
@@ -230,7 +230,7 @@ namespace ReplaceMarks {
         void eachMark(const Send& doc, const Store& store, std::intptr_t pos, Visit visit) const;
 
         int _id = -1;
-        int _deletionId = -1;
+        int _deletionID = -1;
         std::unordered_map<std::intptr_t, Store> _stores;     // Scintilla document -> its records
         std::unordered_map<std::intptr_t, Journal> _journals; // Scintilla document -> its undo steps
         std::unordered_set<std::intptr_t> _stale;             // documents still showing marks of dropped records

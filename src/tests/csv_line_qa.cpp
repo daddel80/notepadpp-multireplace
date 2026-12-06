@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-// QA for CsvLine: delimiters outside quotes, and Delete Columns. Deleting columns leaves the other fields joined by
+// QA for CSVLine: delimiters outside quotes, and Delete Columns. Deleting columns leaves the other fields joined by
 // one delimiter each, also when the first columns go (a,b,c,d without 1,2 is c,d); the line break stays. Typed
 // columns past the widest line can be left out: no order between lines and no copied text changes.
 // Build: g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I.. csv_line_qa.cpp -o csv_line_qa
@@ -26,7 +26,7 @@
 #include <string>
 #include <vector>
 
-#include "../CsvLine.h"
+#include "../CSVLine.h"
 
 namespace {
 
@@ -45,7 +45,7 @@ namespace {
     std::vector<std::size_t> delimiters(const std::string& line, const std::string& delimiter, char quote)
     {
         std::vector<std::size_t> out;
-        CsvLine::forEachDelimiter(line, delimiter, quote, [&](std::size_t pos) { out.push_back(pos); });
+        CSVLine::forEachDelimiter(line, delimiter, quote, [&](std::size_t pos) { out.push_back(pos); });
         return out;
     }
 
@@ -67,13 +67,13 @@ namespace {
     {
         const std::vector<std::size_t> delims = delimiters(line, delimiter, quote);
         const std::size_t contentEnd = line.size() - eolLength(line);
-        const CsvLine::ColumnDeletion deletion = CsvLine::columnDeletion(columns, delims.size(),
+        const CSVLine::ColumnDeletion deletion = CSVLine::columnDeletion(columns, delims.size(),
             [&](std::size_t k) { return delims[k]; }, delimiter.size(), contentEnd);
 
         Applied applied{ line, deletion.fields, true };
         std::size_t previousEnd = 0;
         for (std::size_t i = 0; i < deletion.ranges.size(); ++i) {
-            const CsvLine::Range& r = deletion.ranges[i];
+            const CSVLine::Range& r = deletion.ranges[i];
             if (r.begin >= r.end || r.end > contentEnd || (i > 0 && r.begin <= previousEnd)) applied.ordered = false;
             previousEnd = r.end;
         }
@@ -193,11 +193,11 @@ int main()
     }
 
     // columnsWithin: Sort, Find Duplicates and Copy Columns leave out typed columns past the widest line
-    check(CsvLine::columnsWithin({ 3, 1, 7, 2 }, 3) == std::vector<int>{ 3, 1, 2 }, "W1 typed order kept, 7 left out");
-    check(CsvLine::columnsWithin({ 5, 6 }, 4).empty(), "W2 all past the widest line");
-    check(CsvLine::columnsWithin({}, 4).empty(), "W3 none typed");
-    check(CsvLine::columnsWithin({ 0, -1, 1 }, 1) == std::vector<int>{ 1 }, "W4 below 1 left out");
-    check(CsvLine::columnsWithin({ 16384, 1 }, 16384) == std::vector<int>{ 16384, 1 }, "W5 up to the widest line");
+    check(CSVLine::columnsWithin({ 3, 1, 7, 2 }, 3) == std::vector<int>{ 3, 1, 2 }, "W1 typed order kept, 7 left out");
+    check(CSVLine::columnsWithin({ 5, 6 }, 4).empty(), "W2 all past the widest line");
+    check(CSVLine::columnsWithin({}, 4).empty(), "W3 none typed");
+    check(CSVLine::columnsWithin({ 0, -1, 1 }, 1) == std::vector<int>{ 1 }, "W4 below 1 left out");
+    check(CSVLine::columnsWithin({ 16384, 1 }, 16384) == std::vector<int>{ 16384, 1 }, "W5 up to the widest line");
 
     // Leaving them out changes no order between two lines and no copied text: random lines and column lists
     auto cell = [](const std::vector<std::string>& line, int column) {
@@ -232,7 +232,7 @@ int main()
             const int column = 1 + static_cast<int>(rng() % 12);
             if (std::find(typed.begin(), typed.end(), column) == typed.end()) typed.push_back(column);
         }
-        const std::vector<int> within = CsvLine::columnsWithin(typed, widest);
+        const std::vector<int> within = CSVLine::columnsWithin(typed, widest);
 
         bool same = true;
         for (const auto& a : lines) {

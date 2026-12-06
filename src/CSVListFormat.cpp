@@ -14,10 +14,10 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-#include "CsvListFormat.h"
+#include "CSVListFormat.h"
 #include "StringUtils.h"
 
-namespace CsvListFormat {
+namespace CSVListFormat {
 
     // ---- Row tokenizer ------------------------------------------------
 
@@ -32,8 +32,8 @@ namespace CsvListFormat {
         auto decode = [&](const std::wstring& raw) {
             // RFC body: unquote, then bring real in-cell line breaks to the
             // internal CRLF convention. MR (escaped) body keeps its own escapes.
-            return dialect == Dialect::Rfc4180
-                ? StringUtils::newlinesToCrlf(StringUtils::rfcUnquote(raw))
+            return dialect == Dialect::RFC4180
+                ? StringUtils::newlinesToCRLF(StringUtils::rfcUnquote(raw))
                 : StringUtils::unescapeQuoted(raw);
             };
         auto endCell = [&]() {
@@ -149,14 +149,14 @@ namespace CsvListFormat {
     wchar_t detectDelimiter(const std::wstring& text, wchar_t fallback) {
         // Read only the first record with each candidate; a delimiter that
         // makes the header resolve to recognizable column names is the one
-        // the file actually uses. Plain CSV, so Rfc4180 decoding.
+        // the file actually uses. Plain CSV, so RFC4180 decoding.
         for (wchar_t cand : { L',', L';' }) {
             std::vector<std::vector<std::wstring>> recs =
-                readRecords(text, Dialect::Rfc4180, cand);
+                readRecords(text, Dialect::RFC4180, cand);
             if (recs.empty()) continue;
             if (buildIndex(recs.front()).looksLikeNames) return cand;
         }
         return fallback;
     }
 
-}  // namespace CsvListFormat
+}  // namespace CSVListFormat

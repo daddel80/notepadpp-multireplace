@@ -578,11 +578,11 @@ int main() {
     std::printf("\n=== S7 a run cycles tabs: the FlowTabs cleanup machine stays out ===\n\n");
     {
         struct Panel {
-            int  prevBuf = 0;                  // g_prevBufId
+            int  prevBuf = 0;                  // g_prevBufID
             std::unordered_set<int> padBufs;   // g_padBufs: buffers carrying flow padding
             bool cleanInProgress = false;      // g_cleanInProgress
-            int  pendingCleanId = 0;           // g_pendingCleanId
-            int  returnBufId = 0;              // g_returnBufId
+            int  pendingCleanId = 0;           // g_pendingCleanID
+            int  returnBufId = 0;              // g_returnBufID
             bool docSwitched = false;          // documentSwitched
             bool cycleActive = false;          // DocCycleGuard::active()
             std::unordered_set<int> marks;     // buffers with painted column highlight

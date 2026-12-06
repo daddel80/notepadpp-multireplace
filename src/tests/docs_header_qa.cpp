@@ -16,7 +16,7 @@
 //      an empty scope stops the run, the run searches the planned tabs ->
 //      ++docsSearched, uniqueFiles/hit aggregation only for hits > 0)
 //
-// Template strings are copied verbatim from language_mapping.cpp (EN) and
+// Template strings are copied verbatim from LanguageMapping.cpp (EN) and
 // languages.ini [german] and [turkish].
 //
 // Build: g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined
@@ -123,7 +123,7 @@ static std::wstring lmGet(const std::wstring& tpl, const std::vector<std::wstrin
     return result;
 }
 
-// ------- template strings, verbatim from language_mapping.cpp (EN) and
+// ------- template strings, verbatim from LanguageMapping.cpp (EN) and
 // ------- languages.ini [german] and [turkish]
 static const std::wstring kDockDocsSuffixEN   = L" [$REPLACE_STRING1 document(s) searched$REPLACE_STRING2]";
 static const std::wstring kDockDocsFilteredEN = L", $REPLACE_STRING1 excluded by filter";

@@ -18,13 +18,13 @@
 // Bridges the list row data model (ReplaceItemData) and the CSV text
 // representation. Owns the single source of truth for column order,
 // row<->item mapping, the legacy positional layout, and the
-// pre-V5 Regex/Extended swap detection. Sits above CsvListFormat
+// pre-V5 Regex/Extended swap detection. Sits above CSVListFormat
 // (tokenizing/header) and StringUtils (cell escaping); the panel and
 // clipboard paths go through here instead of hand-building rows.
 
 #pragma once
 
-#include "CsvListFormat.h"
+#include "CSVListFormat.h"
 #include "ReplaceItemData.h"
 
 #include <cstddef>
@@ -47,7 +47,7 @@ namespace ListCodec {
     // Detect the pre-V5 layout where a "UseVariables" column placed Regex
     // before Extended, requiring the two flags to be swapped on read.
     // Returns true if the swap applies for this header.
-    bool needsRegexExtendedSwap(const CsvListFormat::HeaderIndex& hdr,
+    bool needsRegexExtendedSwap(const CSVListFormat::HeaderIndex& hdr,
         const std::vector<std::wstring>& headerCells);
 
     // True if the header carries the old "Use Variables" column, the sole
@@ -58,7 +58,7 @@ namespace ListCodec {
     // Build an item from a name-based row using the resolved header.
     // Missing cells fall back to defaults; swap applies the legacy fix.
     // lastModified is read when the column is present.
-    ReplaceItemData rowToItem(const CsvListFormat::HeaderIndex& hdr,
+    ReplaceItemData rowToItem(const CSVListFormat::HeaderIndex& hdr,
         const std::vector<std::wstring>& columns,
         bool swapRegexExtended);
 
@@ -77,12 +77,12 @@ namespace ListCodec {
 
     // Serialize one item to a CSV row (no trailing newline). The dialect
     // selects cell encoding: Mr uses StringUtils::escapeQuoted (always
-    // quoted, backslash-escaped); Rfc4180 uses StringUtils::rfcQuote
+    // quoted, backslash-escaped); RFC4180 uses StringUtils::rfcQuote
     // (quoted only when needed, backslashes literal). delimiter is the
     // field separator. withLastModified adds the trailing LastModified
     // cell (file save) or omits it (clipboard).
     std::wstring itemToRow(const ReplaceItemData& item, bool withLastModified,
-        CsvListFormat::Dialect dialect = CsvListFormat::Dialect::Mr,
+        CSVListFormat::Dialect dialect = CSVListFormat::Dialect::MR,
         wchar_t delimiter = L',');
 
 }  // namespace ListCodec

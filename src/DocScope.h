@@ -55,8 +55,8 @@ namespace DocScope {
     constexpr unsigned maskFromChoice(int choice, int colorCount)
     {
         if (choice == CHOICE_MARKED) return ALL_COLORS;
-        const int colorId = colorFromChoice(choice, colorCount);
-        return colorId >= 0 ? 1u << colorId : 0;
+        const int colorID = colorFromChoice(choice, colorCount);
+        return colorID >= 0 ? 1u << colorID : 0;
     }
 
     // Several colors are Marked (with five colors Marked was 31); 0 and a color past the list are Any
@@ -64,14 +64,14 @@ namespace DocScope {
     {
         if (mask == 0) return CHOICE_ANY;
         if ((mask & (mask - 1)) != 0) return CHOICE_MARKED;
-        int colorId = 0;
-        while ((mask >> colorId) != 1u) ++colorId;
-        return colorId < clampColorCount(colorCount) ? FIRST_COLOR_CHOICE + colorId : CHOICE_ANY;
+        int colorID = 0;
+        while ((mask >> colorID) != 1u) ++colorID;
+        return colorID < clampColorCount(colorCount) ? FIRST_COLOR_CHOICE + colorID : CHOICE_ANY;
     }
 
-    constexpr bool colorMatches(unsigned mask, int colorId)
+    constexpr bool colorMatches(unsigned mask, int colorID)
     {
-        return mask == 0 || (colorId >= 0 && colorId < MAX_COLORS && (mask & (1u << colorId)) != 0);
+        return mask == 0 || (colorID >= 0 && colorID < MAX_COLORS && (mask & (1u << colorID)) != 0);
     }
 
     // An item of the Notepad++ menu that holds "Apply Color 1"

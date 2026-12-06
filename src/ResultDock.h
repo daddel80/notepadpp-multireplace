@@ -65,7 +65,7 @@ public:
     // Represents one visible "Line N:" entry in the dock; pos and length are those of its first match
     struct Hit
     {
-        std::string  fullPathUtf8;
+        std::string  fullPathUTF8;
         Sci_Position pos{};
         Sci_Position length{};
 
@@ -131,7 +131,7 @@ public:
     const std::vector<Hit>& hits() const { return _hits; }
 
     // Check if ResultDock has any hits for a given file path
-    bool hasHitsForFile(const std::string& fullPathUtf8) const;
+    bool hasHitsForFile(const std::string& fullPathUTF8) const;
 
     static bool  wrapEnabled() { return _wrapEnabled; }
     static bool  purgeEnabled() { return _purgeOnNextSearch; }
@@ -165,7 +165,7 @@ public:
     // paddingRanges: pairs of (startPos, length) for each padding range, collected
     //   BEFORE removal (for turn-off) or AFTER insertion (for turn-on).
     // added: true if padding was added (positions shift forward), false if removed (shift back).
-    void adjustHitPositionsForFlowTab(const std::string& filePathUtf8,
+    void adjustHitPositionsForFlowTab(const std::string& filePathUTF8,
         const std::vector<std::pair<Sci_Position, Sci_Position>>& paddingRanges,
         bool added);
 
@@ -173,7 +173,7 @@ public:
     // The theme the dock's text follows: the editor's, as Notepad++'s dark mode only sets the interface
     static EditorPalette::Theme contentTheme();
     static COLORREF generateColorFromText(const std::wstring& text, bool darkMode);
-    static COLORREF hslToRgb(double hue01, double saturation, double lightness);
+    static COLORREF hslToRGB(double hue01, double saturation, double lightness);
     void defineSlotColor(int slotIndex, COLORREF color);
 
     // =================== COLOR TUNING PARAMETERS ===================
@@ -243,7 +243,7 @@ private:
 
     struct SourceHit { const RawHit* hit; const CritAgg* crit; };
     void formatHitsLines(const SciSendFn& sciSend,
-        const std::string& pathUtf8,
+        const std::string& pathUTF8,
         const std::vector<SourceHit>& hits,
         std::string& outBlockU8,
         std::vector<Hit>& outRows) const;
@@ -257,7 +257,7 @@ private:
 
     static std::wstring getIndentString(LineLevel lvl);
     static std::string  getIndentStringU8(LineLevel lvl);  // ASCII spaces, UTF-8
-    static size_t getIndentUtf8Length(LineLevel lvl);
+    static size_t getIndentUTF8Length(LineLevel lvl);
     static void shiftHits(std::vector<Hit>& v, size_t delta);
     static std::wstring stripHitPrefix(const std::wstring& w);
     static std::wstring pathFromFileHdr(const std::wstring& w);

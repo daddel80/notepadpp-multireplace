@@ -20,15 +20,15 @@
 #include <shellscalingapi.h>
 #include <algorithm>
 
-// DpiManager class handles DPI awareness and scaling for UI elements.
-class DpiManager
+// DPIManager class handles DPI awareness and scaling for UI elements.
+class DPIManager
 {
 public:
     // Constructor initializes DPI values based on the provided window handle.
-    DpiManager(HWND hwnd);
+    DPIManager(HWND hwnd);
 
     // Destructor (if needed for resource management).
-    ~DpiManager();
+    ~DPIManager();
 
     // Getter for custom scale factor
     float getCustomScaleFactor() const { return _customScaleFactor; }
@@ -39,8 +39,8 @@ public:
     }
 
     // Retrieves the current DPI values.
-    int getDpiX() const { return _dpiX; }
-    int getDpiY() const { return _dpiY; }
+    int getDPIX() const { return _dpiX; }
+    int getDPIY() const { return _dpiY; }
 
     // Converts raw pixels to scaled pixels, includes the custom scale factor.
     int scaleX(int x) const { return static_cast<int>(MulDiv(x, _dpiX, 96) * _customScaleFactor); }
@@ -60,7 +60,7 @@ public:
     void scaleSize(SIZE* pSize) const;
 
     // Updates DPI values (e.g., after a DPI change event).
-    void updateDpi(HWND hwnd);
+    void updateDPI(HWND hwnd);
 
     // Function for custom metrics with fallback.
     int getCustomMetricOrFallback(int nIndex, UINT dpi, int fallbackValue) const;
@@ -70,8 +70,8 @@ private:
     int _dpiX;    // Horizontal DPI.
     int _dpiY;    // Vertical DPI.
     float _customScaleFactor;  // Custom scaling factor stored in INI file.
-    bool _isSystemMetricsForDpiSupported;  // To check if GetSystemMetricsForDpi is supported
-    decltype(GetSystemMetricsForDpi)* _pGetSystemMetricsForDpi;  // Pointer to the function
+    bool _isSystemMetricsForDPISupported;  // To check if GetSystemMetricsForDpi is supported
+    decltype(GetSystemMetricsForDpi)* _pGetSystemMetricsForDPI;  // Pointer to the function
 
     // Initializes the DPI values.
     void init();

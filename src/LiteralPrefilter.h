@@ -39,12 +39,12 @@ public:
             return true;
         if (searchFlags & SCFIND_MATCHCASE)
             return contains(pattern);
-        if (!isAscii(pattern) || !textIsAscii())
+        if (!isASCII(pattern) || !textIsASCII())
             return true;
-        return containsIgnoringAsciiCase(pattern);
+        return containsIgnoringASCIICase(pattern);
     }
 
-    static bool isAscii(std::string_view s) noexcept {
+    static bool isASCII(std::string_view s) noexcept {
         const char* p = s.data();
         size_t n = s.size();
         for (; n >= 8; p += 8, n -= 8) {
@@ -58,9 +58,9 @@ public:
     }
 
 private:
-    bool textIsAscii() noexcept {
-        if (_textAscii < 0) _textAscii = isAscii(_text) ? 1 : 0;
-        return _textAscii == 1;
+    bool textIsASCII() noexcept {
+        if (_textASCII < 0) _textASCII = isASCII(_text) ? 1 : 0;
+        return _textASCII == 1;
     }
 
     // Next occurrence of c in [from, last], or nullptr
@@ -69,7 +69,7 @@ private:
         return static_cast<const char*>(std::memchr(from, c, static_cast<size_t>(last - from) + 1));
     }
 
-    static char lowerAscii(char c) noexcept {
+    static char lowerASCII(char c) noexcept {
         return (c >= 'A' && c <= 'Z') ? static_cast<char>(c + ('a' - 'A')) : c;
     }
 
@@ -83,10 +83,10 @@ private:
     }
 
     // Both cases of the first byte by memchr, the rest compared case-insensitively
-    bool containsIgnoringAsciiCase(std::string_view pattern) const noexcept {
+    bool containsIgnoringASCIICase(std::string_view pattern) const noexcept {
         if (pattern.size() > _text.size()) return false;
         const char* const last = _text.data() + (_text.size() - pattern.size());
-        const char lower = lowerAscii(pattern[0]);
+        const char lower = lowerASCII(pattern[0]);
         const char upper = (lower >= 'a' && lower <= 'z') ? static_cast<char>(lower - ('a' - 'A')) : lower;
         const char* atLower = find(_text.data(), last, lower);
         const char* atUpper = (upper != lower) ? find(_text.data(), last, upper) : nullptr;
@@ -94,7 +94,7 @@ private:
             const bool takeLower = atLower && (!atUpper || atLower < atUpper);
             const char* p = takeLower ? atLower : atUpper;
             size_t i = 1;
-            while (i < pattern.size() && lowerAscii(p[i]) == lowerAscii(pattern[i])) ++i;
+            while (i < pattern.size() && lowerASCII(p[i]) == lowerASCII(pattern[i])) ++i;
             if (i == pattern.size()) return true;
             if (takeLower) atLower = find(atLower + 1, last, lower);
             else atUpper = find(atUpper + 1, last, upper);
@@ -103,5 +103,5 @@ private:
     }
 
     std::string_view _text;
-    int _textAscii = -1;   // not checked yet
+    int _textASCII = -1;   // not checked yet
 };

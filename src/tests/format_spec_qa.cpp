@@ -441,25 +441,25 @@ int main(int argc, char** argv) {
     // Bare d: must stay local (no utc flag), pattern kept verbatim.
     {
         auto sp = FormatSpec::parse(L"d:%Y-%m-%d %H:%M:%S");
-        if (sp.valid && !sp.dateUtc && sp.dateFormat == L"%Y-%m-%d %H:%M:%S") ++passed;
+        if (sp.valid && !sp.dateUTC && sp.dateFormat == L"%Y-%m-%d %H:%M:%S") ++passed;
         else { std::wcout << L"FAIL [bare d: stays local]\n"; ++failed; }
     }
     // utc: sets the flag and is stripped from the stored pattern.
     {
         auto sp = FormatSpec::parse(L"d:utc:%Y-%m-%d");
-        if (sp.valid && sp.dateUtc && sp.dateFormat == L"%Y-%m-%d") ++passed;
+        if (sp.valid && sp.dateUTC && sp.dateFormat == L"%Y-%m-%d") ++passed;
         else { std::wcout << L"FAIL [utc: sets flag and strips]\n"; ++failed; }
     }
     // Pattern beginning with literal "utc" but no colon is NOT the marker.
     {
         auto sp = FormatSpec::parse(L"d:utc %Y");
-        if (sp.valid && !sp.dateUtc && sp.dateFormat == L"utc %Y") ++passed;
+        if (sp.valid && !sp.dateUTC && sp.dateFormat == L"utc %Y") ++passed;
         else { std::wcout << L"FAIL [literal utc without colon kept]\n"; ++failed; }
     }
     // A time pattern with colons but no marker stays local and intact.
     {
         auto sp = FormatSpec::parse(L"d:%H:%M:%S");
-        if (sp.valid && !sp.dateUtc && sp.dateFormat == L"%H:%M:%S") ++passed;
+        if (sp.valid && !sp.dateUTC && sp.dateFormat == L"%H:%M:%S") ++passed;
         else { std::wcout << L"FAIL [colon pattern no marker]\n"; ++failed; }
     }
 

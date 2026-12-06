@@ -40,34 +40,34 @@ namespace ListCodec {
 
     bool hasLegacyUseVariablesHeader(const std::vector<std::wstring>& headerCells) {
         for (const auto& cell : headerCells) {
-            if (CsvListFormat::normalizeName(cell) == L"usevariables") return true;
+            if (CSVListFormat::normalizeName(cell) == L"usevariables") return true;
         }
         return false;
     }
 
-    bool needsRegexExtendedSwap(const CsvListFormat::HeaderIndex& hdr,
+    bool needsRegexExtendedSwap(const CSVListFormat::HeaderIndex& hdr,
         const std::vector<std::wstring>& headerCells) {
-        const int rIdx = hdr.idx[static_cast<int>(CsvListFormat::Field::Regex)];
-        const int eIdx = hdr.idx[static_cast<int>(CsvListFormat::Field::Extended)];
+        const int rIdx = hdr.idx[static_cast<int>(CSVListFormat::Field::Regex)];
+        const int eIdx = hdr.idx[static_cast<int>(CSVListFormat::Field::Extended)];
         if (rIdx < 0 || eIdx < 0 || rIdx >= eIdx) return false;
         return hasLegacyUseVariablesHeader(headerCells);
     }
 
-    ReplaceItemData rowToItem(const CsvListFormat::HeaderIndex& hdr,
+    ReplaceItemData rowToItem(const CSVListFormat::HeaderIndex& hdr,
         const std::vector<std::wstring>& columns,
         bool swapRegexExtended) {
         ReplaceItemData item;
-        item.isEnabled = CsvListFormat::cellAtBool(hdr, columns, CsvListFormat::Field::Selected, false);
-        item.findText = CsvListFormat::cellAt(hdr, columns, CsvListFormat::Field::Find, L"");
-        item.replaceText = CsvListFormat::cellAt(hdr, columns, CsvListFormat::Field::Replace, L"");
-        item.wholeWord = CsvListFormat::cellAtBool(hdr, columns, CsvListFormat::Field::WholeWord, false);
-        item.matchCase = CsvListFormat::cellAtBool(hdr, columns, CsvListFormat::Field::MatchCase, false);
-        item.formulaSupport = CsvListFormat::cellAtBool(hdr, columns, CsvListFormat::Field::FormulaSupport, false);
-        item.extended = CsvListFormat::cellAtBool(hdr, columns, CsvListFormat::Field::Extended, false);
-        item.regex = CsvListFormat::cellAtBool(hdr, columns, CsvListFormat::Field::Regex, false);
+        item.isEnabled = CSVListFormat::cellAtBool(hdr, columns, CSVListFormat::Field::Selected, false);
+        item.findText = CSVListFormat::cellAt(hdr, columns, CSVListFormat::Field::Find, L"");
+        item.replaceText = CSVListFormat::cellAt(hdr, columns, CSVListFormat::Field::Replace, L"");
+        item.wholeWord = CSVListFormat::cellAtBool(hdr, columns, CSVListFormat::Field::WholeWord, false);
+        item.matchCase = CSVListFormat::cellAtBool(hdr, columns, CSVListFormat::Field::MatchCase, false);
+        item.formulaSupport = CSVListFormat::cellAtBool(hdr, columns, CSVListFormat::Field::FormulaSupport, false);
+        item.extended = CSVListFormat::cellAtBool(hdr, columns, CSVListFormat::Field::Extended, false);
+        item.regex = CSVListFormat::cellAtBool(hdr, columns, CSVListFormat::Field::Regex, false);
         if (swapRegexExtended) std::swap(item.extended, item.regex);
-        item.comments = CsvListFormat::cellAt(hdr, columns, CsvListFormat::Field::Comments, L"");
-        item.lastModified = CsvListFormat::cellAt(hdr, columns, CsvListFormat::Field::LastModified, L"");
+        item.comments = CSVListFormat::cellAt(hdr, columns, CSVListFormat::Field::Comments, L"");
+        item.lastModified = CSVListFormat::cellAt(hdr, columns, CSVListFormat::Field::LastModified, L"");
         return item;
     }
 
@@ -104,11 +104,11 @@ namespace ListCodec {
 
     std::vector<ReplaceItemData> clipboardItems(const std::wstring& text, std::size_t limit) {
         std::vector<ReplaceItemData> items;
-        const std::vector<std::vector<std::wstring>> records = CsvListFormat::readRecords(text);
+        const std::vector<std::vector<std::wstring>> records = CSVListFormat::readRecords(text);
         if (records.empty()) return items;
 
         // A copied entry with "find" as one of its texts names the Find column too, but stays an entry
-        const CsvListFormat::HeaderIndex hdr = CsvListFormat::buildIndex(records.front());
+        const CSVListFormat::HeaderIndex hdr = CSVListFormat::buildIndex(records.front());
         const bool nameBased = hdr.looksLikeNames && hdr.hasFind && !isEntryRow(records.front());
         // Lists before V5 had Regex before Extended
         const bool swapRegexExtended = nameBased && needsRegexExtendedSwap(hdr, records.front());
@@ -128,14 +128,14 @@ namespace ListCodec {
     }
 
     std::wstring itemToRow(const ReplaceItemData& item, bool withLastModified,
-        CsvListFormat::Dialect dialect, wchar_t delimiter) {
+        CSVListFormat::Dialect dialect, wchar_t delimiter) {
         // Text cells switch encoder by dialect; the 0/1 flag cells are the
         // same in both and never need quoting. For the plain dialect the
         // internal CRLF is first lowered to the Excel convention (real \n
         // for CRLF, literal "\n" for a foreign lone LF), then quoted.
         auto enc = [dialect, delimiter](const std::wstring& v) {
-            return dialect == CsvListFormat::Dialect::Rfc4180
-                ? StringUtils::rfcQuote(StringUtils::newlinesForPlainCsv(v), delimiter)
+            return dialect == CSVListFormat::Dialect::RFC4180
+                ? StringUtils::rfcQuote(StringUtils::newlinesForPlainCSV(v), delimiter)
                 : StringUtils::escapeQuoted(v);
             };
         const std::wstring d(1, delimiter);

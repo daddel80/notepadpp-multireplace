@@ -119,10 +119,10 @@ namespace MultiReplaceEngine {
         // _errorSkipCount / _skipAllErrors are reset once per run by the base.
         void beginDocument() override;
 
-        bool compile(const std::string& scriptUtf8, std::size_t ruleIndex = static_cast<std::size_t>(-1)) override;
+        bool compile(const std::string& scriptUTF8, std::size_t ruleIndex = static_cast<std::size_t>(-1)) override;
 
         FormulaResult execute(
-            const std::string& scriptUtf8,
+            const std::string& scriptUTF8,
             const FormulaVars& vars,
             ReplaceMode mode,
             int  documentCodepage
@@ -414,7 +414,7 @@ namespace MultiReplaceEngine {
         //
         // Multi-prototype functions ("T|S") route through the psi
         // variant of operator(); psi tells us which alternative the
-        // parser matched (0=T, 1=S) but resolveCsvCell branches on the
+        // parser matched (0=T, 1=S) but resolveCSVCell branches on the
         // actual parameter type anyway, so psi is unused here.
         class NumColFunction : public exprtk::igeneric_function<double> {
         public:
@@ -1092,7 +1092,7 @@ namespace MultiReplaceEngine {
 
         // Parse and compile scriptUtf8 into out. Errors are reported to
         // the host; returns false then.
-        bool compileTemplate(const std::string& scriptUtf8, CompiledTemplate& out);
+        bool compileTemplate(const std::string& scriptUTF8, CompiledTemplate& out);
 
         // Compiled templates of this document, keyed by script, so rules that
         // take turns (one-pass) compile once. Cleared in beginDocument(): the

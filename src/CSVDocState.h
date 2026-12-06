@@ -25,7 +25,7 @@
 
 // The CSV view of each document while another one is active: the column highlight with the settings it was
 // colored with, the sort state and the bookmarks Find Duplicates replaced. The panel settings stay in the panel.
-namespace CsvDocState {
+namespace CSVDocState {
 
     using Buffer = std::uintptr_t;   // Notepad++ buffer id
 

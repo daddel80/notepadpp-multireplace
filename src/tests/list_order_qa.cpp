@@ -44,12 +44,12 @@ struct List {
     std::vector<Entry> entries;
     int column = -1;                 // the sorted column, -1 for none
     bool descending = false;
-    ListOrder::Ids unsorted;         // remembered when sorting starts from the unsorted list
+    ListOrder::IDs unsorted;         // remembered when sorting starts from the unsorted list
     bool newFirst = false;           // Add new entries at the top
     std::size_t nextId = 1;
 
-    ListOrder::Ids ids() const {
-        ListOrder::Ids out;
+    ListOrder::IDs ids() const {
+        ListOrder::IDs out;
         for (const Entry& e : entries) out.push_back(e.id);
         return out;
     }
@@ -71,10 +71,10 @@ struct List {
     }
     // As ListSort: the order with its sort state, which undo and redo of a sort bring back together
     struct State {
-        ListOrder::Ids order;
+        ListOrder::IDs order;
         int column;
         bool descending;
-        ListOrder::Ids unsorted;
+        ListOrder::IDs unsorted;
     };
     State state() const { return { ids(), column, descending, unsorted }; }
     void apply(const State& s) {
@@ -176,16 +176,16 @@ int main() {
     }
     {   // Equal keys keep their order, so the round trip is exact
         List l = list({ "b", "a", "b", "a" });
-        const ListOrder::Ids before = l.ids();
+        const ListOrder::IDs before = l.ids();
         l.click(0);
-        const ListOrder::Ids asc = l.ids();
-        check(asc == ListOrder::Ids({ 2, 4, 1, 3 }), "equal entries keep their order when sorted");
+        const ListOrder::IDs asc = l.ids();
+        check(asc == ListOrder::IDs({ 2, 4, 1, 3 }), "equal entries keep their order when sorted");
         l.click(0); l.click(0);
         check(l.ids() == before, "the round trip brings back each entry to its place");
     }
     {   // Undo and redo of a sort: a recorded order comes back exactly
         List l = list({ "d", "b", "a", "c" });
-        const ListOrder::Ids before = l.ids();
+        const ListOrder::IDs before = l.ids();
         l.click(0);
         l.arrange(ListOrder::arranged(before, l.ids(), false));
         check(l.str() == "d|b|a|c", "a recorded order comes back exactly");
@@ -220,7 +220,7 @@ int main() {
         const Places p = ListOrder::arranged({ 1, 2 }, { 2, 2, 1 }, false);
         check(p == Places({ 2, 0, 1 }), "a repeated id: both copies in their current order");
         check(ListOrder::arranged({ 3, 1, 3 }, { 1, 3 }, false) == Places({ 1, 0 }), "a repeated id in the record keeps its first place");
-        ListOrder::Ids many;
+        ListOrder::IDs many;
         for (int i = 0; i < 60; ++i) many.push_back(i % 3 ? 4 : 9);
         Places expected;
         for (std::size_t i = 0; i < many.size(); ++i) if (many[i] == 9) expected.push_back(i);
@@ -246,8 +246,8 @@ int main() {
                 case 3: l.insert(rng() % (l.entries.size() + 1), "p"); break;
                 default: {
                     const bool back = l.column == col && l.descending;
-                    const ListOrder::Ids remembered = l.unsorted;
-                    const ListOrder::Ids current = l.ids();
+                    const ListOrder::IDs remembered = l.unsorted;
+                    const ListOrder::IDs current = l.ids();
                     if (back) {
                         ++checked;
                         const Places p = ListOrder::arranged(remembered, current, l.newFirst);
@@ -293,7 +293,7 @@ int main() {
             for (int i = 0; i < n; ++i) {
                 l.insert(l.entries.size(), std::string(1, static_cast<char>('a' + rng() % 3)), std::string(1, static_cast<char>('a' + rng() % 3)));
             }
-            const ListOrder::Ids start = l.ids();
+            const ListOrder::IDs start = l.ids();
             for (int s = static_cast<int>(rng() % 12); s > 0; --s) {
                 l.click(static_cast<int>(rng() % 2));
                 if (l.column < 0) {

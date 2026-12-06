@@ -53,10 +53,10 @@ namespace MultiReplaceEngine {
         // also removes its functions from the global namespace.
         void beginDocument() override;
 
-        bool compile(const std::string& scriptUtf8, std::size_t ruleIndex = static_cast<std::size_t>(-1)) override;
+        bool compile(const std::string& scriptUTF8, std::size_t ruleIndex = static_cast<std::size_t>(-1)) override;
 
         FormulaResult execute(
-            const std::string& scriptUtf8,
+            const std::string& scriptUTF8,
             const FormulaVars& vars,
             ReplaceMode mode,
             int documentCodepage
@@ -94,7 +94,7 @@ namespace MultiReplaceEngine {
 
         // Registry reference of the compiled script, LUA_NOREF after a
         // compile error. Each script compiles once per document.
-        int compiledRef(const std::string& scriptUtf8);
+        int compiledRef(const std::string& scriptUTF8);
 
         // Allocator with a ceiling while the formula runs, and the count
         // hook that ends an evaluation running past its deadline.

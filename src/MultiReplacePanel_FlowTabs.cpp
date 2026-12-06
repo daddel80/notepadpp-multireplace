@@ -499,7 +499,7 @@ void MultiReplace::switchToTab(int newIndex)
     }
 
     // UI dependent on scope and visibility state.
-    setUiElementVisibility();
+    setUIElementVisibility();
     updateHeaderSelection();
 }
 
@@ -529,7 +529,7 @@ void MultiReplace::addNewTab()
     }
 
     auto tab = std::make_unique<TabState>();
-    tab->id = _nextTabId++;
+    tab->id = _nextTabID++;
     tab->name = name;
 
     // Engine for a freshly created tab follows the user's preference
@@ -606,7 +606,7 @@ void MultiReplace::addNewTab()
 
         _tabs[_activeTabIndex]->needsRelayout = false;
     }
-    setUiElementVisibility();
+    setUIElementVisibility();
     updateHeaderSelection();
 }
 
@@ -622,9 +622,9 @@ void MultiReplace::moveTab(int fromIdx, int toIdx)
     if (!hTab) return;
 
     // Remember active tab by id so we can re-find it after the shuffle.
-    int activeId = -1;
+    int activeID = -1;
     if (_activeTabIndex >= 0 && _activeTabIndex < n) {
-        activeId = _tabs[_activeTabIndex]->id;
+        activeID = _tabs[_activeTabIndex]->id;
     }
 
     // Reorder the data vector.
@@ -633,9 +633,9 @@ void MultiReplace::moveTab(int fromIdx, int toIdx)
     _tabs.insert(_tabs.begin() + toIdx, std::move(moving));
 
     // Restore active index by id lookup.
-    if (activeId >= 0) {
+    if (activeID >= 0) {
         for (size_t i = 0; i < _tabs.size(); ++i) {
-            if (_tabs[i]->id == activeId) {
+            if (_tabs[i]->id == activeID) {
                 _activeTabIndex = static_cast<int>(i);
                 break;
             }
@@ -744,7 +744,7 @@ void MultiReplace::onTabDuplicate(int tabIndex)
     // Full clone, then override identity fields so the duplicate is
     // its own tab rather than a second reference to the source file.
     auto copy = std::make_unique<TabState>(src);
-    copy->id = _nextTabId++;
+    copy->id = _nextTabID++;
     copy->name = src.name + L" " + LM.get(L"tab_duplicate_suffix");
     copy->filePath.clear();
     copy->snapshotPath.clear();
@@ -778,7 +778,7 @@ void MultiReplace::onTabDuplicate(int tabIndex)
 
         _tabs[_activeTabIndex]->needsRelayout = false;
     }
-    setUiElementVisibility();
+    setUIElementVisibility();
     updateHeaderSelection();
 }
 
@@ -811,7 +811,7 @@ void MultiReplace::onTabClose(int tabIndex)
     // Remember the pre-prompt active tab id. checkForUnsavedChanges may
     // switchToTab() internally (inactive untitled + user picks Save),
     // and we need to put the user back on their original tab afterwards.
-    const int origActiveId = (_activeTabIndex >= 0 && _activeTabIndex < static_cast<int>(_tabs.size()))
+    const int origActiveID = (_activeTabIndex >= 0 && _activeTabIndex < static_cast<int>(_tabs.size()))
         ? _tabs[_activeTabIndex]->id
         : -1;
 
@@ -820,9 +820,9 @@ void MultiReplace::onTabClose(int tabIndex)
     if (checkForUnsavedChanges(tabIndex) == IDCANCEL) return;
 
     // Restore original active tab if the prompt switched away.
-    if (origActiveId >= 0) {
+    if (origActiveID >= 0) {
         for (size_t i = 0; i < _tabs.size(); ++i) {
-            if (_tabs[i]->id == origActiveId) {
+            if (_tabs[i]->id == origActiveID) {
                 if (static_cast<int>(i) != _activeTabIndex) {
                     switchToTab(static_cast<int>(i));
                 }
@@ -888,7 +888,7 @@ void MultiReplace::onTabClose(int tabIndex)
 
             _tabs[_activeTabIndex]->needsRelayout = false;
         }
-        setUiElementVisibility();
+        setUIElementVisibility();
         updateHeaderSelection();
     }
 
@@ -902,14 +902,14 @@ void MultiReplace::onTabCloseOthers(int keepTabIndex)
 
     // Remember the kept tab by id, not index, so we can re-resolve the
     // index after each close (other closes shift indices).
-    const int keepId = _tabs[keepTabIndex]->id;
+    const int keepID = _tabs[keepTabIndex]->id;
 
     // Iterate from back to front. onTabClose handles its own dirty-tab
     // prompt; if the user picks Cancel we stop early so they aren't
     // forced through every remaining tab.
     int i = static_cast<int>(_tabs.size()) - 1;
     while (i >= 0 && _tabs.size() > 1) {
-        if (_tabs[i]->id == keepId) {
+        if (_tabs[i]->id == keepID) {
             --i;
             continue;
         }
@@ -1165,7 +1165,7 @@ void MultiReplace::onTabSaveACopy(int tabIndex)
         return;
     }
 
-    const wchar_t* savedKey = (resolveFormat(chosen).dialect == CsvListFormat::Dialect::Mr)
+    const wchar_t* savedKey = (resolveFormat(chosen).dialect == CSVListFormat::Dialect::MR)
         ? L"status_saved_items_to_mrl"
         : L"status_saved_items_to_csv";
     showStatusMessage(LM.get(savedKey, { std::to_wstring(listToSave.size()) }), MessageStatus::Success);
@@ -1440,7 +1440,7 @@ void MultiReplace::renameTabFile(int tabIndex)
     }
 
     const std::wstring oldPath = tab.filePath;
-    const bool oldIsCsv = (lowerExtension(oldPath) == L"csv");
+    const bool oldIsCSV = (lowerExtension(oldPath) == L"csv");
 
     FileDialogUtil::Params dlg;
     dlg.owner = _hSelf;
@@ -1450,8 +1450,8 @@ void MultiReplace::renameTabFile(int tabIndex)
         { LM.get(L"filetype_csv_excel"), L"*.csv" }
     };
     dlg.defaultPath = oldPath;
-    dlg.initialFilterIndex = oldIsCsv ? 1 : 0;
-    dlg.defaultExtension = oldIsCsv ? std::wstring(L"csv") : std::wstring(L"mrl");
+    dlg.initialFilterIndex = oldIsCSV ? 1 : 0;
+    dlg.defaultExtension = oldIsCSV ? std::wstring(L"csv") : std::wstring(L"mrl");
     dlg.pathMustExist = true;
 
     FileDialogUtil::Result picked = FileDialogUtil::showSave(dlg);
@@ -1504,7 +1504,7 @@ void MultiReplace::renameTabFile(int tabIndex)
 }
 
 LRESULT CALLBACK MultiReplace::tabRenameEditProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp,
-    UINT_PTR uIdSubclass, DWORD_PTR dwRefData)
+    UINT_PTR uIDSubclass, DWORD_PTR dwRefData)
 {
     MultiReplace* self = reinterpret_cast<MultiReplace*>(dwRefData);
     if (!self) return DefSubclassProc(hwnd, msg, wp, lp);
@@ -1536,7 +1536,7 @@ LRESULT CALLBACK MultiReplace::tabRenameEditProc(HWND hwnd, UINT msg, WPARAM wp,
         return DefSubclassProc(hwnd, msg, wp, lp) | DLGC_WANTALLKEYS | DLGC_WANTCHARS;
 
     case WM_NCDESTROY:
-        RemoveWindowSubclass(hwnd, &MultiReplace::tabRenameEditProc, uIdSubclass);
+        RemoveWindowSubclass(hwnd, &MultiReplace::tabRenameEditProc, uIDSubclass);
         break;
     }
 
@@ -1544,7 +1544,7 @@ LRESULT CALLBACK MultiReplace::tabRenameEditProc(HWND hwnd, UINT msg, WPARAM wp,
 }
 
 LRESULT CALLBACK MultiReplace::tabControlSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp,
-    UINT_PTR uIdSubclass, DWORD_PTR dwRefData)
+    UINT_PTR uIDSubclass, DWORD_PTR dwRefData)
 {
     MultiReplace* self = reinterpret_cast<MultiReplace*>(dwRefData);
     if (!self) return DefSubclassProc(hwnd, msg, wp, lp);
@@ -1666,7 +1666,7 @@ LRESULT CALLBACK MultiReplace::tabControlSubclassProc(HWND hwnd, UINT msg, WPARA
     }
 
     case WM_NCDESTROY:
-        RemoveWindowSubclass(hwnd, &MultiReplace::tabControlSubclassProc, uIdSubclass);
+        RemoveWindowSubclass(hwnd, &MultiReplace::tabControlSubclassProc, uIDSubclass);
         break;
     }
 

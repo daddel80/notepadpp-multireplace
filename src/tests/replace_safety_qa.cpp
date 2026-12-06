@@ -98,7 +98,7 @@ static size_t searchedFiles(size_t reached, size_t guardSkips) {
 
 // --------- MIRROR: handleReplaceInFiles route decision for one file
 // openDoc: open in this N++ instance; dirty: unsaved edits; resolvable: its
-// tab still exists when the file's turn comes (bufId re-resolved at use time).
+// tab still exists when the file's turn comes (bufID re-resolved at use time).
 enum class Route { Disk, Live, SkipOpenUnsaved };
 static Route replaceRoute(bool useOpenDocs, bool openDoc, bool dirty, bool resolvable) {
     if (openDoc && useOpenDocs) {

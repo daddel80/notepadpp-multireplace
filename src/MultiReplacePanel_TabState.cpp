@@ -107,7 +107,7 @@ void MultiReplace::ensurePrimaryTabExists()
     applyDefaultColumnState();
 
     auto tab = std::make_unique<TabState>();
-    tab->id = _nextTabId++;
+    tab->id = _nextTabID++;
 
     // Fresh primary tab: pick up the user's preferred engine. This path
     // is only reached when there is no persisted tab to restore, so the
@@ -136,7 +136,7 @@ void MultiReplace::ensurePrimaryTabExists()
     URM.setActiveTab(_tabs[_activeTabIndex]->id);
 
     // Capture the freshly seeded globals (and any UI state populated
-    // earlier in loadSettingsToPanelUi) into the new tab so they
+    // earlier in loadSettingsToPanelUI) into the new tab so they
     // survive the next tab-switch restore.
     captureStateIntoTab(*_tabs[_activeTabIndex]);
 }
@@ -145,16 +145,16 @@ void MultiReplace::ensurePrimaryTabExists()
 void MultiReplace::readColumnWidthsFromListView()
 {
     if (!_replaceListView) return;
-    if (_columnIndices[ColumnId::FindCount] != -1)
-        _findCountColumnWidth = ListView_GetColumnWidth(_replaceListView, _columnIndices[ColumnId::FindCount]);
-    if (_columnIndices[ColumnId::ReplaceCount] != -1)
-        _replaceCountColumnWidth = ListView_GetColumnWidth(_replaceListView, _columnIndices[ColumnId::ReplaceCount]);
-    if (_columnIndices[ColumnId::Find] != -1)
-        _findColumnWidth = ListView_GetColumnWidth(_replaceListView, _columnIndices[ColumnId::Find]);
-    if (_columnIndices[ColumnId::Replace] != -1)
-        _replaceColumnWidth = ListView_GetColumnWidth(_replaceListView, _columnIndices[ColumnId::Replace]);
-    if (_columnIndices[ColumnId::Comments] != -1)
-        _commentsColumnWidth = ListView_GetColumnWidth(_replaceListView, _columnIndices[ColumnId::Comments]);
+    if (_columnIndices[ColumnID::FindCount] != -1)
+        _findCountColumnWidth = ListView_GetColumnWidth(_replaceListView, _columnIndices[ColumnID::FindCount]);
+    if (_columnIndices[ColumnID::ReplaceCount] != -1)
+        _replaceCountColumnWidth = ListView_GetColumnWidth(_replaceListView, _columnIndices[ColumnID::ReplaceCount]);
+    if (_columnIndices[ColumnID::Find] != -1)
+        _findColumnWidth = ListView_GetColumnWidth(_replaceListView, _columnIndices[ColumnID::Find]);
+    if (_columnIndices[ColumnID::Replace] != -1)
+        _replaceColumnWidth = ListView_GetColumnWidth(_replaceListView, _columnIndices[ColumnID::Replace]);
+    if (_columnIndices[ColumnID::Comments] != -1)
+        _commentsColumnWidth = ListView_GetColumnWidth(_replaceListView, _columnIndices[ColumnID::Comments]);
 }
 
 void MultiReplace::captureStateIntoTab(TabState& tab)
@@ -422,7 +422,7 @@ void MultiReplace::writeTabsToConfig()
         CFG.writeBool(L"Tabs", prefix + L"_ReplaceLocked", t.replaceLocked);
         CFG.writeBool(L"Tabs", prefix + L"_CommentsLocked", t.commentsLocked);
 
-        // Column order serialized as comma-separated ColumnId ints
+        // Column order serialized as comma-separated ColumnID ints
         std::wstring orderStr;
         for (size_t k = 0; k < t.columnOrder.size(); ++k) {
             if (k > 0) orderStr += L",";
@@ -485,7 +485,7 @@ void MultiReplace::cleanupOrphanSnapshots()
 void MultiReplace::loadTabsFromConfig()
 {
     _tabs.clear();
-    _nextTabId = 0;
+    _nextTabID = 0;
 
     int count = CFG.readInt(L"Tabs", L"Count", 0);
     if (count <= 0) return;
@@ -501,7 +501,7 @@ void MultiReplace::loadTabsFromConfig()
         const std::wstring prefix = L"Tab" + std::to_wstring(i);
 
         auto tab = std::make_unique<TabState>();
-        tab->id = _nextTabId++;
+        tab->id = _nextTabID++;
         tab->name = CFG.readString(L"Tabs", prefix + L"_Name", L"");
         tab->filePath = CFG.readString(L"Tabs", prefix + L"_Path", L"");
 
@@ -563,7 +563,7 @@ void MultiReplace::loadTabsFromConfig()
         tab->replaceLocked = CFG.readBool(L"Tabs", prefix + L"_ReplaceLocked", false);
         tab->commentsLocked = CFG.readBool(L"Tabs", prefix + L"_CommentsLocked", true);
 
-        // Column order: comma-separated ColumnId ints. Default empty
+        // Column order: comma-separated ColumnID ints. Default empty
         // triggers a fallback to the standard order elsewhere.
         std::wstring orderStr = CFG.readString(L"Tabs", prefix + L"_ColumnOrder", L"");
         tab->columnOrder.clear();
@@ -573,7 +573,7 @@ void MultiReplace::loadTabsFromConfig()
             while (std::getline(ss, token, L',')) {
                 try {
                     int val = std::stoi(token);
-                    tab->columnOrder.push_back(static_cast<ColumnId>(val));
+                    tab->columnOrder.push_back(static_cast<ColumnID>(val));
                 }
                 catch (...) { /* skip invalid tokens */ }
             }
@@ -607,7 +607,7 @@ void MultiReplace::loadTabsFromConfig()
             if (haveBaseline) {
                 // _ListHash counts while it belongs to that legacy hash; else a version
                 // before 6.3 wrote the baseline and it is worked out from list and file.
-                tab->originalHash = ListHash::fromIni(
+                tab->originalHash = ListHash::fromINI(
                     CFG.readString(L"Tabs", prefix + L"_ListHash", L""), legacyHash, tab->data,
                     [&](std::vector<ReplaceItemData>& fileData) {
                         if (tab->filePath.empty()) return false;

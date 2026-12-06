@@ -29,9 +29,9 @@
 #include <sstream>
 
 // The bundled Lua helper script (set/cond/lkp/...) is provided as
-// a static string in luaEmbedded.h. Including the header here gives
+// a static string in LuaEmbedded.h. Including the header here gives
 // this TU its own visible copy of that static data.
-#include "../luaEmbedded.h"
+#include "../LuaEmbedded.h"
 
 // SU::escapeControlChars formats Lua values for the debug window;
 // Encoding reads the files behind lkp/lvars/lcmd.
@@ -193,19 +193,19 @@ namespace MultiReplaceEngine {
     // Compile cache
     // ---------------------------------------------------------------------
 
-    int LuaEngine::compiledRef(const std::string& scriptUtf8)
+    int LuaEngine::compiledRef(const std::string& scriptUTF8)
     {
         if (!_luaState) { return LUA_NOREF; }
 
-        const auto it = _compiled.find(scriptUtf8);
+        const auto it = _compiled.find(scriptUTF8);
         if (it != _compiled.end()) {
             return it->second;
         }
 
         // The script text doubles as chunk name, so messages quote it;
         // text chunks only, no precompiled binary chunks.
-        if (luaL_loadbufferx(_luaState, scriptUtf8.data(), scriptUtf8.size(),
-            scriptUtf8.c_str(), "t") != LUA_OK) {
+        if (luaL_loadbufferx(_luaState, scriptUTF8.data(), scriptUTF8.size(),
+            scriptUTF8.c_str(), "t") != LUA_OK) {
             const char* errMsg = lua_tostring(_luaState, -1);
             if (_host) {
                 _host->showErrorMessage(
@@ -218,13 +218,13 @@ namespace MultiReplaceEngine {
         }
 
         const int ref = luaL_ref(_luaState, LUA_REGISTRYINDEX);
-        _compiled.emplace(scriptUtf8, ref);
+        _compiled.emplace(scriptUTF8, ref);
         return ref;
     }
 
-    bool LuaEngine::compile(const std::string& scriptUtf8, std::size_t /*ruleIndex*/)
+    bool LuaEngine::compile(const std::string& scriptUTF8, std::size_t /*ruleIndex*/)
     {
-        return compiledRef(scriptUtf8) != LUA_NOREF;
+        return compiledRef(scriptUTF8) != LUA_NOREF;
     }
 
     // ---------------------------------------------------------------------
@@ -232,7 +232,7 @@ namespace MultiReplaceEngine {
     // ---------------------------------------------------------------------
 
     FormulaResult LuaEngine::execute(
-        const std::string& scriptUtf8,
+        const std::string& scriptUTF8,
         const FormulaVars& vars,
         ReplaceMode mode,
         int /*documentCodepage*/)
@@ -247,7 +247,7 @@ namespace MultiReplaceEngine {
             return result;
         }
 
-        const int ref = compiledRef(scriptUtf8);
+        const int ref = compiledRef(scriptUTF8);
         if (ref == LUA_NOREF) {
             result.success = false;
             result.errorMessage = "Compile failed";
@@ -407,7 +407,7 @@ namespace MultiReplaceEngine {
 
         // ----- Debug-window display ---------------------------------------
         if (debugOn && _host) {
-            _host->refreshUiListView();
+            _host->refreshUIListView();
 
             const int resp = _host->showDebugWindow(debugDump());
 
@@ -551,8 +551,8 @@ namespace MultiReplaceEngine {
         in.close();
 
         // A file that is not UTF-8 is read in the ANSI codepage
-        if (!Encoding::isValidUtf8(text.data(), text.size())) {
-            text = Encoding::bytesToUtf8(text.data(), text.size(), CP_ACP);
+        if (!Encoding::isValidUTF8(text.data(), text.size())) {
+            text = Encoding::bytesToUTF8(text.data(), text.size(), CP_ACP);
         }
         if (text.size() >= 3
             && static_cast<unsigned char>(text[0]) == 0xEF

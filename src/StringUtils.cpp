@@ -118,7 +118,7 @@ namespace StringUtils {
         return out;
     }
 
-    std::wstring newlinesToCrlf(const std::wstring& value) {
+    std::wstring newlinesToCRLF(const std::wstring& value) {
         std::wstring out;
         out.reserve(value.size());
         for (size_t i = 0; i < value.size(); ++i) {
@@ -142,7 +142,7 @@ namespace StringUtils {
         return out;
     }
 
-    std::wstring newlinesForPlainCsv(const std::wstring& value) {
+    std::wstring newlinesForPlainCSV(const std::wstring& value) {
         std::wstring out;
         out.reserve(value.size());
         for (size_t i = 0; i < value.size(); ++i) {
@@ -226,7 +226,7 @@ namespace StringUtils {
     // Unicode-aware lowercase via the Windows API - handles non-ASCII
     // (umlauts, accents, locale rules) correctly, unlike tolower().
     // ----------------------------------------------------------------------------
-    std::string toLowerUtf8(const std::string& utf8Str)
+    std::string toLowerUTF8(const std::string& utf8Str)
     {
         if (utf8Str.empty()) return utf8Str;
 

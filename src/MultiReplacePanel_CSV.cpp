@@ -20,7 +20,7 @@
 
 #define NOMINMAX
 #include "MultiReplacePanelShared.h"
-#include "CsvLine.h"
+#include "CSVLine.h"
 #include "EditorPalette.h"
 #include "LineOrder.h"
 #include "menuCmdID.h"
@@ -74,7 +74,7 @@ void MultiReplace::handleDeleteColumns()
     size_t deletedFieldsCount = 0;
 
     // Deletes on the text without Flow Tabs padding; delimiters and highlighting are refreshed afterwards
-    runCsvWithFlowTabs(CsvOp::DeleteColumns, [&]() -> bool {
+    runCSVWithFlowTabs(CSVOp::DeleteColumns, [&]() -> bool {
         // Suppress modification notifications during bulk column deletion.
         const LRESULT savedEventMask = send(SCI_GETMODEVENTMASK, 0, 0);
         send(SCI_SETMODEVENTMASK, 0, 0);
@@ -90,10 +90,10 @@ void MultiReplace::handleDeleteColumns()
 
             // A line before the last one keeps its line break
             const LRESULT contentEnd = (i < lineCount - 1)
-                ? lineInfo.lineLength - getEolLengthForLine(i)
+                ? lineInfo.lineLength - getEOLLengthForLine(i)
                 : lineInfo.lineLength;
 
-            const CsvLine::ColumnDeletion deletion = CsvLine::columnDeletion(
+            const CSVLine::ColumnDeletion deletion = CSVLine::columnDeletion(
                 _columnDelimiterData.columns, lineInfo.positions.size(),
                 [&](size_t k) { return static_cast<size_t>(lineInfo.positions[k].offsetInLine); },
                 _columnDelimiterData.delimiterLength, static_cast<size_t>(contentEnd));
@@ -162,7 +162,7 @@ void MultiReplace::handleCopyColumnsToClipboard()
     int copiedFieldsCount = 0;
     const size_t lineCount = _lineDelimiterPositions.size();
     // Typed columns past the widest line would be skipped in every line
-    const std::vector<int> columns = CsvLine::columnsWithin(_columnDelimiterData.inputColumns, maxFieldCount(0, lineCount));
+    const std::vector<int> columns = CSVLine::columnsWithin(_columnDelimiterData.inputColumns, maxFieldCount(0, lineCount));
 
     // Walk each known CSV line
     for (size_t i = 0; i < lineCount; ++i) {
@@ -235,7 +235,7 @@ void MultiReplace::handleCopyColumnsToClipboard()
         if (i < lineCount - 1 &&
             (lineText.empty() || (combinedText.back() != '\n' && combinedText.back() != '\r')))
         {
-            combinedText += getEolStyle();
+            combinedText += getEOLStyle();
         }
     }
 
@@ -338,7 +338,7 @@ void MultiReplace::afterFlowTabsChange(const std::vector<ColumnTabs::Range>& ran
     if (!ranges.empty()) {
         wchar_t pathBuf[MAX_PATH] = {};
         ::SendMessage(g_nppData._nppHandle, NPPM_GETFULLCURRENTPATH, MAX_PATH, reinterpret_cast<LPARAM>(pathBuf));
-        const std::string path = Encoding::wstringToUtf8(pathBuf);
+        const std::string path = Encoding::wstringToUTF8(pathBuf);
         ResultDock& dock = ResultDock::instance();
         if (dock.hasHitsForFile(path)) {
             std::vector<std::pair<Sci_Position, Sci_Position>> pairs;
@@ -372,8 +372,8 @@ void MultiReplace::syncFlowTabsState()
     const ColumnTabs::Send view = directSend(_hScintilla);
     const bool aligned = _flowTabs.aligned(view);
     if (aligned) {
-        const auto bufferId = static_cast<UINT_PTR>(::SendMessage(g_nppData._nppHandle, NPPM_GETCURRENTBUFFERID, 0, 0));
-        _flowTabsDocs[bufferId] = view(SCI_GETDOCPOINTER, 0, 0);
+        const auto bufferID = static_cast<UINT_PTR>(::SendMessage(g_nppData._nppHandle, NPPM_GETCURRENTBUFFERID, 0, 0));
+        _flowTabsDocs[bufferID] = view(SCI_GETDOCPOINTER, 0, 0);
     }
     if (HWND h = ::GetDlgItem(_hSelf, IDC_COLUMN_GRIDTABS_BUTTON))
         ::SetWindowText(h, aligned ? L"⇤" : L"⇥");
@@ -546,7 +546,7 @@ bool MultiReplace::scanForDuplicates()
                 key += row.columns[colIdx].text;
             }
             else {
-                key += StringUtils::toLowerUtf8(row.columns[colIdx].text);
+                key += StringUtils::toLowerUTF8(row.columns[colIdx].text);
             }
         }
 
@@ -571,8 +571,8 @@ bool MultiReplace::scanForDuplicates()
     if (_markedDuplicateLines.empty()) {
         MessageBox(
             g_nppData._nppHandle,
-            LM.getLpcw(L"status_no_duplicates_found"),
-            LM.getLpcw(L"msgbox_title_delete_duplicates"),
+            LM.getLPCW(L"status_no_duplicates_found"),
+            LM.getLPCW(L"msgbox_title_delete_duplicates"),
             MB_OK | MB_ICONINFORMATION
         );
         return false;
@@ -635,17 +635,17 @@ void MultiReplace::applyDuplicateMarks(bool bookmarks)
 {
     if (_markedDuplicateLines.empty()) return;
 
-    const int indicId = indicatorFor(EditorIndicators::Kind::Duplicates);
-    if (indicId < 0) {
+    const int indicID = indicatorFor(EditorIndicators::Kind::Duplicates);
+    if (indicID < 0) {
         showStatusMessage(LM.get(L"status_no_free_indicator"), MessageStatus::Error);
         return;
     }
 
-    int markerId = resolveBookmarkMarkerId();
+    int markerID = resolveBookmarkMarkerID();
 
     // If bookmarks enabled: clear ALL bookmarks first, then set new ones on duplicates
     if (bookmarks) {
-        send(SCI_MARKERDELETEALL, markerId, 0);
+        send(SCI_MARKERDELETEALL, markerID, 0);
         _csvDocs.replacedBookmarks(static_cast<UINT_PTR>(::SendMessage(g_nppData._nppHandle, NPPM_GETCURRENTBUFFERID, 0, 0)));
     }
 
@@ -658,14 +658,14 @@ void MultiReplace::applyDuplicateMarks(bool bookmarks)
         LRESULT lineLen = lineEnd - lineStart;
 
         if (lineLen > 0) {
-            send(SCI_SETINDICATORCURRENT, indicId, 0);
+            send(SCI_SETINDICATORCURRENT, indicID, 0);
             send(SCI_SETINDICATORVALUE, 1, 0);
             send(SCI_INDICATORFILLRANGE, lineStart, lineLen);
         }
 
         // Add bookmark if enabled
         if (bookmarks) {
-            send(SCI_MARKERADD, static_cast<uptr_t>(lineIdx), static_cast<sptr_t>(markerId));
+            send(SCI_MARKERADD, static_cast<uptr_t>(lineIdx), static_cast<sptr_t>(markerID));
         }
     }
 
@@ -687,9 +687,9 @@ void MultiReplace::clearDuplicateIndicator()
 // Bookmarks go only where Find Duplicates replaced them
 void MultiReplace::clearDuplicateBookmarks()
 {
-    const auto bufferId = static_cast<UINT_PTR>(::SendMessage(g_nppData._nppHandle, NPPM_GETCURRENTBUFFERID, 0, 0));
-    if (_csvDocs.takeReplacedBookmarks(bufferId)) {
-        send(SCI_MARKERDELETEALL, resolveBookmarkMarkerId(), 0);
+    const auto bufferID = static_cast<UINT_PTR>(::SendMessage(g_nppData._nppHandle, NPPM_GETCURRENTBUFFERID, 0, 0));
+    if (_csvDocs.takeReplacedBookmarks(bufferID)) {
+        send(SCI_MARKERDELETEALL, resolveBookmarkMarkerID(), 0);
     }
 }
 
@@ -774,7 +774,7 @@ void MultiReplace::deleteDuplicateLines()
     clearDuplicateIndicator();
 
     // Delete the marked duplicate lines
-    runCsvWithFlowTabs(CsvOp::DeleteColumns, [&]() -> bool {
+    runCSVWithFlowTabs(CSVOp::DeleteColumns, [&]() -> bool {
         // Suppress modification notifications during bulk line deletion.
         const LRESULT savedEventMask = send(SCI_GETMODEVENTMASK, 0, 0);
         send(SCI_SETMODEVENTMASK, 0, 0);
@@ -848,14 +848,14 @@ void MultiReplace::clearFlowTabsIfAny()
     showStatusMessage(LM.get(L"status_tabs_removed"), MessageStatus::Info);
 }
 
-bool MultiReplace::runCsvWithFlowTabs(CsvOp op, const std::function<bool()>& body)
+bool MultiReplace::runCSVWithFlowTabs(CSVOp op, const std::function<bool()>& body)
 {
     if (_lineDelimiterPositions.empty())
         findAllDelimitersInDocument();
 
     // Text-changing operations work on the text without padding
     const bool modifiesText =
-        (op == CsvOp::Sort) || (op == CsvOp::DeleteColumns);
+        (op == CSVOp::Sort) || (op == CSVOp::DeleteColumns);
     const bool ok = modifiesText ? withFlowTabsLifted(body) : (body ? body() : true);
 
     findAllDelimitersInDocument();
@@ -1032,7 +1032,7 @@ std::vector<CombinedColumns> MultiReplace::extractColumnData(SIZE_T startLine, S
     }
 
     // Typed columns past the widest line are empty in every row: left out, they change no comparison
-    const std::vector<int> columns = CsvLine::columnsWithin(_columnDelimiterData.inputColumns, maxFieldCount(startLine, endLine));
+    const std::vector<int> columns = CSVLine::columnsWithin(_columnDelimiterData.inputColumns, maxFieldCount(startLine, endLine));
     const size_t numColumns = columns.size();
 
     for (SIZE_T i = startLine; i < endLine; ++i) {
@@ -1136,7 +1136,7 @@ void MultiReplace::sortRowsByColumn(SortDirection sortDirection)
     }
 
     // Run under the ETabs layer (handles PAD remove/reinsert or VIS re-apply)
-    runCsvWithFlowTabs(CsvOp::Sort, [&]() -> bool {
+    runCSVWithFlowTabs(CSVOp::Sort, [&]() -> bool {
         ScopedUndoAction undo(*this);
 
         const size_t lineCount = _lineDelimiterPositions.size();
@@ -1204,7 +1204,7 @@ void MultiReplace::sortRowsByColumn(SortDirection sortDirection)
 }
 
 void MultiReplace::reorderLinesInScintilla(const std::vector<size_t>& sortedIndex) {
-    const std::string lineBreak = getEolStyle();
+    const std::string lineBreak = getEOLStyle();
     const size_t lineCount = sortedIndex.size();
 
     // Written anew as a whole: the column data is read again afterwards and the caller sets the original order
@@ -1315,7 +1315,7 @@ void MultiReplace::handleSortStateAndSort(SortDirection direction) {
         (direction == SortDirection::Descending && _currentSortState == SortDirection::Descending)) {
         _isSortedColumn = false; //Disable logging of changes
         if (!_originalLineOrder.empty()) {
-            runCsvWithFlowTabs(CsvOp::Sort, [&]() -> bool {
+            runCSVWithFlowTabs(CSVOp::Sort, [&]() -> bool {
                 ScopedUndoAction undo(*this);
                 return restoreOriginalLineOrder(_originalLineOrder);
                 });
@@ -1339,7 +1339,7 @@ void MultiReplace::handleSortStateAndSort(SortDirection direction) {
     else {
         showStatusMessage(LM.get(L"status_rows_sorted"), MessageStatus::Success);
     }
-    noteCsvText();
+    noteCSVText();
 }
 
 // The original order follows the lines inserted and deleted in its own document, in any scope
@@ -1529,7 +1529,7 @@ bool MultiReplace::loadDelimitersForScan() {
 // describe a foreign document. The editor's column state stays untouched.
 void MultiReplace::discardDelimiterSnapshot() {
     _lineDelimiterPositions.clear();
-    invalidateCsvRowCache();
+    invalidateCSVRowCache();
     _logChanges.clear();
     _isLoggingEnabled = false;
     _textModified = false;
@@ -1539,7 +1539,7 @@ void MultiReplace::discardDelimiterSnapshot() {
 void MultiReplace::findAllDelimitersInDocument() {
 
     _lineDelimiterPositions.clear();
-    invalidateCsvRowCache();
+    invalidateCSVRowCache();
 
     _textModified = false;
     _delimiterPositionsStale = false;
@@ -1584,7 +1584,7 @@ LineInfo MultiReplace::readDelimitersInLine(LRESULT line) {
 
     // Delimiters outside quotes, the rule Flow Tabs follow as well
     const char quote = _columnDelimiterData.quoteChar.empty() ? '\0' : _columnDelimiterData.quoteChar[0];
-    CsvLine::forEachDelimiter(lineContent, _columnDelimiterData.extendedDelimiter, quote, [&](size_t pos) {
+    CSVLine::forEachDelimiter(lineContent, _columnDelimiterData.extendedDelimiter, quote, [&](size_t pos) {
         lineInfo.positions.push_back({ static_cast<LRESULT>(pos) });
     });
     return lineInfo;
@@ -1700,7 +1700,7 @@ bool MultiReplace::extractColumnsForLine(LRESULT line,
     return true;
 }
 
-void MultiReplace::invalidateCsvRowCache() const
+void MultiReplace::invalidateCSVRowCache() const
 {
     _csvRowCacheLine = -1;
     _csvRowCacheColumns.clear();
@@ -1708,7 +1708,7 @@ void MultiReplace::invalidateCsvRowCache() const
     _csvHeaderMapBuilt = false;
 }
 
-bool MultiReplace::ensureCsvHeaderMap() const
+bool MultiReplace::ensureCSVHeaderMap() const
 {
     if (_csvHeaderMapBuilt) return !_csvHeaderMap.empty();
 
@@ -2167,7 +2167,7 @@ void MultiReplace::handleDelimiterPositions(DelimiterOperation operation) {
         if (!parseColumnAndDelimiterData() || !_columnDelimiterData.isValid()) {
             return;
         }
-        noteCsvText();
+        noteCSVText();
 
         // The highlight is colored again only if its settings changed or the text changed past the change log
         const bool structureChanged = _columnDelimiterData.delimiterChanged || _columnDelimiterData.quoteCharChanged;
@@ -2196,7 +2196,7 @@ void MultiReplace::resetDelimiterState() {
     pointerToScintilla();
     if (!_hScintilla) return;
     _lineDelimiterPositions.clear();
-    invalidateCsvRowCache();
+    invalidateCSVRowCache();
     _isLoggingEnabled = false;
     _textModified = false;
     _delimiterPositionsStale = false;
@@ -2208,7 +2208,7 @@ void MultiReplace::resetDelimiterState() {
 }
 
 // The panel's CSV view goes back to its document; the column data is read again when needed
-void MultiReplace::parkCsvView() {
+void MultiReplace::parkCSVView() {
     if (_csvBuffer != 0) {
         _csvDocs.park(_csvBuffer, { std::move(_originalLineOrder), static_cast<int>(_currentSortState), _isSortedColumn });
     }
@@ -2220,7 +2220,7 @@ void MultiReplace::parkCsvView() {
     _isColumnHighlighted = false;
     _isCaretPositionEnabled = false;
     _lineDelimiterPositions.clear();
-    invalidateCsvRowCache();
+    invalidateCSVRowCache();
     _logChanges.clear();
     _isLoggingEnabled = false;
     _textModified = false;
@@ -2228,13 +2228,13 @@ void MultiReplace::parkCsvView() {
 }
 
 // The CSV view a document kept: style colors set again, sort state back; colors of a text changed elsewhere go
-void MultiReplace::resumeCsvView(UINT_PTR buffer) {
+void MultiReplace::resumeCSVView(UINT_PTR buffer) {
     pointerToScintilla();
     if (!_hScintilla) return;
     _csvBuffer = buffer;
     _csvDocument = static_cast<std::intptr_t>(send(SCI_GETDOCPOINTER, 0, 0));
 
-    CsvDocState::View view = _csvDocs.resume(buffer, csvSnapshot());
+    CSVDocState::View view = _csvDocs.resume(buffer, csvSnapshot());
     if (view.stale) {
         clearColumnStyles();
     }
@@ -2263,20 +2263,20 @@ void MultiReplace::resumeCsvView(UINT_PTR buffer) {
 }
 
 // The active document's text as last seen, while it shows a CSV view
-void MultiReplace::noteCsvText() {
+void MultiReplace::noteCSVText() {
     const bool csvView = _isColumnHighlighted || _isSortedColumn || _currentSortState != SortDirection::Unsorted;
     if (!csvView || _csvBuffer == 0
         || static_cast<UINT_PTR>(::SendMessage(g_nppData._nppHandle, NPPM_GETCURRENTBUFFERID, 0, 0)) != _csvBuffer) return;
-    const CsvDocState::Snapshot now = csvSnapshot();
+    const CSVDocState::Snapshot now = csvSnapshot();
     if (_csvDocs.reloaded(_csvBuffer, now)) {
-        dropCsvView();
+        dropCSVView();
         return;
     }
     _csvDocs.seen(_csvBuffer, now);
 }
 
 // Notepad++ reloaded the document without a change notification: highlight and sort state no longer fit
-void MultiReplace::dropCsvView() {
+void MultiReplace::dropCSVView() {
     handleClearColumnMarks();
     endSortState();
     _delimiterPositionsStale = true;
@@ -2297,7 +2297,7 @@ void MultiReplace::noteHighlight() {
         { _columnDelimiterData.columns, _columnDelimiterData.extendedDelimiter, _columnDelimiterData.quoteChar }, csvSnapshot());
 }
 
-CsvDocState::Snapshot MultiReplace::csvSnapshot() const {
+CSVDocState::Snapshot MultiReplace::csvSnapshot() const {
     return { send(SCI_GETLENGTH), send(SCI_GETLINECOUNT), send(SCI_GETUNDOACTIONS), send(SCI_GETUNDOCURRENT) };
 }
 

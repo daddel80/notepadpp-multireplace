@@ -214,7 +214,7 @@ Result load(const std::filesystem::path& fp, const Options& options, std::string
     result.kind = static_cast<LoadKind>(loaded.kind);
     result.enc = loaded.enc;
     result.stamp.volume = loaded.stamp.volume;
-    result.stamp.fileId = loaded.stamp.fileId;
+    result.stamp.fileID = loaded.stamp.fileID;
     result.stamp.size = loaded.stamp.size;
     result.stamp.lastWrite = loaded.stamp.lastWrite;
     result.stamp.valid = loaded.stamp.valid;

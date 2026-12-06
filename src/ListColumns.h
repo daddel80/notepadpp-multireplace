@@ -17,7 +17,7 @@
 #pragma once
 
 // Columns of the replace list
-enum class ColumnId {
+enum class ColumnID {
     Invalid = -1,
     FindCount,         // 0
     ReplaceCount,      // 1

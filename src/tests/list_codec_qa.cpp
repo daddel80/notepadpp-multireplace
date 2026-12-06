@@ -26,7 +26,7 @@
 #include <string>
 #include <vector>
 
-#include "../CsvListFormat.h"
+#include "../CSVListFormat.h"
 #include "../ListCodec.h"
 
 namespace {
@@ -49,14 +49,14 @@ namespace {
         std::vector<ReplaceItemData> pasted(const std::wstring& content)
         {
             std::vector<ReplaceItemData> itemsToInsert;
-            std::vector<std::vector<std::wstring>> records = CsvListFormat::readRecords(content);
+            std::vector<std::vector<std::wstring>> records = CSVListFormat::readRecords(content);
 
-            CsvListFormat::HeaderIndex hdr;
+            CSVListFormat::HeaderIndex hdr;
             bool nameBased = false;
             bool swapRegexExtended = false;
             size_t firstDataRow = 0;
             if (!records.empty()) {
-                CsvListFormat::HeaderIndex maybeHdr = CsvListFormat::buildIndex(records.front());
+                CSVListFormat::HeaderIndex maybeHdr = CSVListFormat::buildIndex(records.front());
                 if (maybeHdr.looksLikeNames && maybeHdr.hasFind) {
                     hdr = maybeHdr;
                     nameBased = true;
@@ -89,7 +89,7 @@ namespace {
 
         bool canPaste(const std::wstring& content)
         {
-            std::vector<std::vector<std::wstring>> records = CsvListFormat::readRecords(content);
+            std::vector<std::vector<std::wstring>> records = CSVListFormat::readRecords(content);
             for (const auto& columns : records) {
                 if (columns.size() == 8 || columns.size() == 9 || columns.size() == 10) {
                     return true;
@@ -113,10 +113,10 @@ namespace {
     // What the paste reads now: as before, but a first row that is a copied entry stays an entry
     std::vector<ReplaceItemData> expected(const std::wstring& content, bool& entryKept)
     {
-        const std::vector<std::vector<std::wstring>> records = CsvListFormat::readRecords(content);
+        const std::vector<std::vector<std::wstring>> records = CSVListFormat::readRecords(content);
         entryKept = false;
         if (!records.empty()) {
-            const CsvListFormat::HeaderIndex hdr = CsvListFormat::buildIndex(records.front());
+            const CSVListFormat::HeaderIndex hdr = CSVListFormat::buildIndex(records.front());
             entryKept = hdr.looksLikeNames && hdr.hasFind && isEntryRow(records.front());
         }
         if (!entryKept) return Before::pasted(content);

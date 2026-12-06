@@ -33,34 +33,34 @@ namespace Encoding {
     // ---------- Kinds & options ----------
 
     enum class Kind {
-        Utf8,
-        Utf16Le,
-        Utf16Be,
-        Ansi
+        UTF8,
+        UTF16LE,
+        UTF16BE,
+        ANSI
     };
 
     struct DetectOptions {
-        bool  preferUtf8NoBom = true;       // treat valid UTF-8 (no BOM) as UTF-8
-        bool  enableUtf16NoBomLe = true;    // detect UTF-16 LE without BOM (N++ heuristic)
-        bool  enableAutoCjk = true;      // probe CJK codepages on ANSI fallback
-        std::vector<UINT> extraAnsiCandidates{}; // user-provided extra candidates (e.g., 1250)
+        bool  preferUTF8NoBOM = true;       // treat valid UTF-8 (no BOM) as UTF-8
+        bool  enableUTF16NoBOMLE = true;    // detect UTF-16 LE without BOM (N++ heuristic)
+        bool  enableAutoCJK = true;      // probe CJK codepages on ANSI fallback
+        std::vector<UINT> extraANSICandidates{}; // user-provided extra candidates (e.g., 1250)
         double asciiQuickPathThreshold = 0.98;   // skip probing if mostly ASCII
         size_t sampleKB = 128;              // size per sample for probing
     };
 
     struct EncodingInfo {
-        Kind  kind = Kind::Ansi;
+        Kind  kind = Kind::ANSI;
         UINT  codepage = CP_ACP;  // used when kind==ANSI
-        bool  withBom = false;   // preserve BOM on write
+        bool  withBOM = false;   // preserve BOM on write
         int   bomBytes = 0;       // 0, 2, or 3
     };
 
     // ---------- Validation ----------
-    bool isValidUtf8(const char* data, size_t len);
+    bool isValidUTF8(const char* data, size_t len);
 
     // ---------- Detection ----------
     EncodingInfo detectEncoding(const char* data, size_t len, const DetectOptions& opt = {});
-    UINT autoDetectAnsiCodepage(const char* data, int len, UINT acp, const DetectOptions& opt);
+    UINT autoDetectANSICodepage(const char* data, int len, UINT acp, const DetectOptions& opt);
 
     // ---------- Low-level helper ----------
     bool roundtripLossless(const char* data, int len, UINT cp);
@@ -71,14 +71,14 @@ namespace Encoding {
     std::wstring bytesToWString(const std::string& bytes, UINT cp);
     std::wstring bytesToWString(const char* data, size_t len, UINT cp);
     std::string  wstringToBytes(const std::wstring& w, UINT cp);
-    std::string  bytesToUtf8(const char* data, size_t len, UINT cp);
-    std::string  wstringToUtf8(const std::wstring& w);
+    std::string  bytesToUTF8(const char* data, size_t len, UINT cp);
+    std::string  wstringToUTF8(const std::wstring& w);
     std::wstring utf8ToWString(const std::string& u8);
     std::string  utf8ToBytes(const std::string& u8, UINT cp);
 
     // ---------- Buffer conversions with BOM handling ----------
-    bool convertBufferToUtf8(const char* data, size_t len, const EncodingInfo& src, std::string& outUtf8);
-    bool convertUtf8ToOriginal(const std::string& u8, const EncodingInfo& dst, std::string& outBytes);
+    bool convertBufferToUTF8(const char* data, size_t len, const EncodingInfo& src, std::string& outUTF8);
+    bool convertUTF8ToOriginal(const std::string& u8, const EncodingInfo& dst, std::string& outBytes);
 
     // True when re-encoding u8 reproduces the original bytes exactly (no best-fit/U+FFFD loss).
     bool verifyLosslessDecode(const char* data, size_t len, const EncodingInfo& src, const std::string& u8);

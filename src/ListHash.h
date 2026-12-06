@@ -190,7 +190,7 @@ namespace ListHash {
     // The baseline of a tab from its INI values: text if it is up to date, else worked out from the legacy hash.
     // loadFile fills in the entries of the tab's list file; false if the tab has none or it cannot be read
     template <class LoadFile>
-    Baseline fromIni(const std::wstring& text, std::uint64_t stored, const std::vector<ReplaceItemData>& list, LoadFile&& loadFile)
+    Baseline fromINI(const std::wstring& text, std::uint64_t stored, const std::vector<ReplaceItemData>& list, LoadFile&& loadFile)
     {
         Baseline baseline;
         if (fromText(text, stored, baseline)) return baseline;

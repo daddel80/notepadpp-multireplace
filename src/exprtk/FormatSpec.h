@@ -141,10 +141,10 @@ namespace FormatSpec {
 
         // Date subfields. dateFormat holds the strftime pattern that
         // follows 'd:', without the leading 'utc:' keyword (which is
-        // captured by dateUtc). Stored as a wide string and rendered via
+        // captured by dateUTC). Stored as a wide string and rendered via
         // wcsftime so locale-dependent names (%B/%A) and any literal
         // non-ASCII text round-trip as wchar_t without a codepage guess.
-        bool dateUtc = false;
+        bool dateUTC = false;
         std::wstring dateFormat;
 
         // Universal frame subfields (apply to every kind in the final pad

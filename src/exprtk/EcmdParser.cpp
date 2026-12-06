@@ -30,7 +30,7 @@ struct Cursor {
     }
 };
 
-inline bool isAsciiSpace(char c) noexcept {
+inline bool isASCIISpace(char c) noexcept {
     return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f';
 }
 
@@ -108,7 +108,7 @@ bool skipStringLiteral(Cursor& c, std::size_t& errPosOut) noexcept {
 // helpers above are in scope.
 bool skipTrivia(Cursor& c, std::size_t& commentStartOut) noexcept {
     for (;;) {
-        while (!c.atEnd() && isAsciiSpace(c.peek())) ++c.pos;
+        while (!c.atEnd() && isASCIISpace(c.peek())) ++c.pos;
         if (c.atEnd()) return true;
         if (c.peek() == '/' && c.peek(1) == '/') { skipLineComment(c); continue; }
         if (c.peek() == '/' && c.peek(1) == '*') {
@@ -126,7 +126,7 @@ std::size_t findFunctionEnd(const std::string& src, std::size_t from,
     while (!c.atEnd()) {
         const char ch = c.peek();
 
-        if (isAsciiSpace(ch)) { ++c.pos; continue; }
+        if (isASCIISpace(ch)) { ++c.pos; continue; }
 
         if (ch == '/' && c.peek(1) == '/') { skipLineComment(c); continue; }
 
@@ -374,7 +374,7 @@ bool parseOneFunction(Cursor& c, EcmdParser::FunctionDef& out,
 std::size_t skipTriviaForLookahead(const std::string& body, std::size_t pos) noexcept {
     while (pos < body.size()) {
         const char c = body[pos];
-        if (isAsciiSpace(c)) { ++pos; continue; }
+        if (isASCIISpace(c)) { ++pos; continue; }
         if (c == '/' && pos + 1 < body.size() && body[pos + 1] == '/') {
             pos += 2;
             while (pos < body.size() && body[pos] != '\n') ++pos;

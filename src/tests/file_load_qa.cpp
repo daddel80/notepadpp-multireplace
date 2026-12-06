@@ -149,12 +149,12 @@ int main()
     {
         const Loaded a = load(find, write("u8.txt", text8));
         CHECK("U1 without BOM: Text/UTF-8, content is the file", a.reason == Skip::None && a.kind == Kind::Text
-            && a.enc.kind == Encoding::Kind::Utf8 && !a.enc.withBom && a.content == text8);
+            && a.enc.kind == Encoding::Kind::UTF8 && !a.enc.withBOM && a.content == text8);
         const Loaded b = load(find, write("u8bom.txt", "\xEF\xBB\xBF" + text8));
         CHECK("U2 with BOM: Text/UTF-8 with BOM, content without it", b.reason == Skip::None
-            && b.enc.kind == Encoding::Kind::Utf8 && b.enc.withBom && b.enc.bomBytes == 3 && b.content == text8);
+            && b.enc.kind == Encoding::Kind::UTF8 && b.enc.withBOM && b.enc.bomBytes == 3 && b.content == text8);
         const Loaded c = load(find, write("u8bomonly.txt", "\xEF\xBB\xBF"));
-        CHECK("U3 BOM alone: empty text", c.reason == Skip::None && c.enc.withBom && c.content.empty());
+        CHECK("U3 BOM alone: empty text", c.reason == Skip::None && c.enc.withBOM && c.content.empty());
         const Loaded d = load(replace, write("u8r.txt", "\xEF\xBB\xBF" + text8));
         CHECK("U4 Replace takes UTF-8 as well (it writes back unchanged)", d.reason == Skip::None && d.content == text8);
     }
@@ -162,12 +162,12 @@ int main()
     std::printf("\n=== W) UTF-16 ===\n");
     {
         const Loaded le = load(find, write("le.txt", utf16(textW, false, true)));
-        CHECK("W1 LE with BOM decoded", le.reason == Skip::None && le.enc.kind == Encoding::Kind::Utf16Le && le.content == text8);
+        CHECK("W1 LE with BOM decoded", le.reason == Skip::None && le.enc.kind == Encoding::Kind::UTF16LE && le.content == text8);
         const Loaded be = load(find, write("be.txt", utf16(textW, true, true)));
-        CHECK("W2 BE with BOM decoded", be.reason == Skip::None && be.enc.kind == Encoding::Kind::Utf16Be && be.content == text8);
+        CHECK("W2 BE with BOM decoded", be.reason == Skip::None && be.enc.kind == Encoding::Kind::UTF16BE && be.content == text8);
         const std::wstring ascii = L"First Fight\r\nsecond line Fi\r\nthird Fi line\r\n";
         const Loaded nb = load(find, write("lenobom.txt", utf16(ascii, false, false)));
-        CHECK("W3 LE without BOM decoded", nb.reason == Skip::None && nb.enc.kind == Encoding::Kind::Utf16Le && nb.content == utf8Of(ascii));
+        CHECK("W3 LE without BOM decoded", nb.reason == Skip::None && nb.enc.kind == Encoding::Kind::UTF16LE && nb.content == utf8Of(ascii));
         const fs::path odd = write("odd.txt", utf16(textW, false, true) + "X");
         const Loaded of = load(find, odd);
         CHECK("W4 odd length in Find: read like N++, the dangling byte dropped", of.reason == Skip::None && of.content == text8);
@@ -184,7 +184,7 @@ int main()
         const fs::path big = write("oddbig.txt", utf16(bigW, false, false) + "X");
         const Loaded ol = load(find, big);
         CHECK("W9 no BOM, odd length beyond N++'s first block: UTF-16 LE, the dangling byte dropped", ol.reason == Skip::None
-            && ol.enc.kind == Encoding::Kind::Utf16Le && ol.content == utf8Of(bigW));
+            && ol.enc.kind == Encoding::Kind::UTF16LE && ol.content == utf8Of(bigW));
         const Loaded olr = load(replace, big);
         CHECK("W10 the same in Replace: not decodable, nothing loaded", olr.reason == Skip::Undecodable && olr.content.empty());
     }
@@ -193,7 +193,7 @@ int main()
     {
         const std::string ansi = "Gr\xFC\xDF" "e Fi\r\nline two\r\n";
         const Loaded a = load(find, write("ansi.txt", ansi));
-        CHECK("A1 decoded through the system codepage", a.reason == Skip::None && a.enc.kind == Encoding::Kind::Ansi
+        CHECK("A1 decoded through the system codepage", a.reason == Skip::None && a.enc.kind == Encoding::Kind::ANSI
             && a.enc.codepage == GetACP() && a.content == ansiToUtf8(ansi));
         const Loaded r = load(replace, write("ansir.txt", ansi));
         CHECK("A2 Replace: round-trips, decoded", r.reason == Skip::None && r.content == ansiToUtf8(ansi));
@@ -210,11 +210,11 @@ int main()
         raw.setSkipBinaryEnabled(false);
         const Loaded off = load(raw, p);
         CHECK("B2 skip off: raw bytes, all of them", off.reason == Skip::None && off.kind == Kind::RawBytes
-            && off.content == bin && off.enc.kind == Encoding::Kind::Ansi);
+            && off.content == bin && off.enc.kind == Encoding::Kind::ANSI);
         const std::string ctl = std::string("ctl\x00" "Fi \xC3\xA4\n", 10);
         const Loaded u = load(raw, write("ctl.bin", ctl));
         CHECK("B3 raw bytes that are valid UTF-8 are marked UTF-8", u.reason == Skip::None && u.kind == Kind::RawBytes
-            && u.enc.kind == Encoding::Kind::Utf8 && u.content == ctl);
+            && u.enc.kind == Encoding::Kind::UTF8 && u.content == ctl);
     }
 
     std::printf("\n=== S) sizes ===\n");
@@ -373,7 +373,7 @@ int main()
         const bool replaced = g.writeFile(c, text8) && setLastWrite(c, original);
         const FileLoad::Stamp now3 = FileLoad::load(c, stamped, content).stamp;
         CHECK("K3 an atomic write with the same bytes and time: a new file in its place, changed",
-            replaced && now3.size == s3.size && now3.lastWrite == s3.lastWrite && now3.fileId != s3.fileId
+            replaced && now3.size == s3.size && now3.lastWrite == s3.lastWrite && now3.fileID != s3.fileID
             && !FileLoad::unchangedSince(c, s3));
 
         const fs::path d = write("k_hard_a.txt", text8);

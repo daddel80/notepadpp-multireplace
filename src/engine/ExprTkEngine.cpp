@@ -141,7 +141,7 @@ namespace MultiReplaceEngine {
 
         // Encode codepoint cp as UTF-8. Returns false for surrogates or
         // values above U+10FFFF.
-        inline bool cpEncodeUtf8(unsigned int cp, std::string& out)
+        inline bool cpEncodeUTF8(unsigned int cp, std::string& out)
         {
             out.clear();
             if (cp > 0x10FFFFu || (cp >= 0xD800u && cp <= 0xDFFFu)) return false;
@@ -460,7 +460,7 @@ namespace MultiReplaceEngine {
     // Compile
     // ---------------------------------------------------------------------
 
-    bool ExprTkEngine::compile(const std::string& scriptUtf8, std::size_t ruleIndex)
+    bool ExprTkEngine::compile(const std::string& scriptUTF8, std::size_t ruleIndex)
     {
         // Per-rule history: shelve the previous rule's ring and restore
         // this one's, so interleaved runs keep numprev/numout per entry.
@@ -482,24 +482,24 @@ namespace MultiReplaceEngine {
 
         // Each script compiles once per document; rules sharing a script share
         // the compiled template, while history stays per rule.
-        auto it = _templates.find(scriptUtf8);
+        auto it = _templates.find(scriptUTF8);
         if (it == _templates.end()) {
             CompiledTemplate compiled;
-            if (!compileTemplate(scriptUtf8, compiled)) {
+            if (!compileTemplate(scriptUTF8, compiled)) {
                 _active = nullptr;
                 return false;
             }
-            it = _templates.emplace(scriptUtf8, std::move(compiled)).first;
+            it = _templates.emplace(scriptUTF8, std::move(compiled)).first;
         }
         _active = &it->second;
 
         // The rule's ring follows its script: a new rule or a changed
         // script starts a fresh ring sized for that script.
         ShelvedHistory& shelf = _historyShelf[_activeHistRule];
-        if (shelf.script != scriptUtf8 || _history.depth() != _active->histLookback) {
+        if (shelf.script != scriptUTF8 || _history.depth() != _active->histLookback) {
             _history = MatchHistory(_active->histLookback, _active->histCaps, _active->histBlocks);
             _historyCaptureCap = _active->histCaps;
-            shelf.script = scriptUtf8;
+            shelf.script = scriptUTF8;
         }
 
         // One output slot per (?=...) block; each match overwrites them.
@@ -509,10 +509,10 @@ namespace MultiReplaceEngine {
         return true;
     }
 
-    bool ExprTkEngine::compileTemplate(const std::string& scriptUtf8, CompiledTemplate& out)
+    bool ExprTkEngine::compileTemplate(const std::string& scriptUTF8, CompiledTemplate& out)
     {
         // Step 1: split the template into literal/expression segments.
-        auto parseRes = ExprTkPatternParser::parse(scriptUtf8);
+        auto parseRes = ExprTkPatternParser::parse(scriptUTF8);
         if (!parseRes.success) {
             // Parser-level error (unmatched (?=, empty expression).
             // Surface to the user with positional context so they can
@@ -646,7 +646,7 @@ namespace MultiReplaceEngine {
     // ---------------------------------------------------------------------
 
     FormulaResult ExprTkEngine::execute(
-        const std::string& scriptUtf8,
+        const std::string& scriptUTF8,
         const FormulaVars& vars,
         ReplaceMode mode,
         int  /*documentCodepage*/)
@@ -656,7 +656,7 @@ namespace MultiReplaceEngine {
 
         // compile() is a cheap cache hit when unchanged and also owns
         // the per-rule history switch, so route every call through it.
-        if (!compile(scriptUtf8, vars.RULE)) {
+        if (!compile(scriptUTF8, vars.RULE)) {
             result.success = false;
             // Internal diagnostic only - the user-visible dialog was
             // already raised by compile() via reportError().
@@ -741,7 +741,7 @@ namespace MultiReplaceEngine {
             //   3  -> "Stop", or the document changed while it waited
             //  -1  -> dialog closed (e.g. window-close button)
             //  any other -> continue
-            _host->refreshUiListView();
+            _host->refreshUIListView();
             const int resp = _host->showDebugWindow(dbg.str());
             if (resp == 3 || resp == -1) {
                 result.success = false;
@@ -755,7 +755,7 @@ namespace MultiReplaceEngine {
         // the host's replace step; formula output goes through
         // appendOutput(), which escapes it for that step.
         std::string out;
-        out.reserve(scriptUtf8.size());
+        out.reserve(scriptUTF8.size());
 
         // Helper: build the FormulaResult for an invalid-result match
         // (NaN or Inf). Used by both the numeric and return-list paths.
@@ -1776,7 +1776,7 @@ namespace MultiReplaceEngine {
         const scalar_t s(parameters[0]);
         const double v = s();
         if (!std::isfinite(v) || v < 0.0 || v > 1114111.0) return 0.0;
-        cpEncodeUtf8(static_cast<unsigned int>(v), result);
+        cpEncodeUTF8(static_cast<unsigned int>(v), result);
         return 0.0;
     }
 
@@ -2601,7 +2601,7 @@ namespace MultiReplaceEngine {
         // Returns false on any failure (non-finite scalar, index < 1,
         // unknown header name, no CSV mode, ...). On false, cell is
         // guaranteed empty.
-        bool resolveCsvCell(IFormulaEngineHost* host,
+        bool resolveCSVCell(IFormulaEngineHost* host,
             exprtk::igeneric_function<double>::parameter_list_t parameters,
             std::string& cell)
         {
@@ -2637,7 +2637,7 @@ namespace MultiReplaceEngine {
         parameter_list_t parameters)
     {
         std::string cell;
-        if (!_owner || !resolveCsvCell(_owner->_host, parameters, cell)) {
+        if (!_owner || !resolveCSVCell(_owner->_host, parameters, cell)) {
             return std::numeric_limits<double>::quiet_NaN();
         }
         return parseCaptureToDouble(cell);
@@ -2648,10 +2648,10 @@ namespace MultiReplaceEngine {
         std::string& result,
         parameter_list_t parameters)
     {
-        // resolveCsvCell clears 'result' before doing anything else,
+        // resolveCSVCell clears 'result' before doing anything else,
         // so a failed call still leaves the empty-string default.
         if (!_owner) { result.clear(); return 0.0; }
-        resolveCsvCell(_owner->_host, parameters, result);
+        resolveCSVCell(_owner->_host, parameters, result);
         return 0.0;
     }
 

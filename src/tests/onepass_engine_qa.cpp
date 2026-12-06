@@ -501,7 +501,7 @@ static int fuzzSection(const char* name, std::mt19937& rng, int cases, size_t ma
 //   K2 gate: where the plain search finds a hit at P the anchored \G(?:...) search finds one at P too,
 //      so the probe never blocks a real hit (the other direction is harmless since F3, keep() decides)
 //   K3 class: two bytes of the same contextClass before P give the same hit at P, because a class
-//      change is the only trigger of the probe (NonAscii always triggers it)
+//      change is the only trigger of the probe (NonASCII always triggers it)
 //   K4 none: no hit from p means no hit from any p' > p, because an entry without a hit is not searched again
 //   K5 stability: the hit (q, l) found from p is the hit found from every p' in (p, q], because a remembered
 //      hit is verified by a search from q while the walk moves through (p, q]
@@ -593,7 +593,7 @@ static bool kDependence(KResult& k, const std::string& pat, bool regex, bool who
             const long long res = (r == P) ? (long long)len : -1;
             if (res >= 0) exercised = true;
             if (first) { ref = res; first = false; } else if (res != ref) dependent = true;
-            // K3: ASCII prefixes only; Bof and NonAscii always trigger the probe
+            // K3: ASCII prefixes only; Bof and NonASCII always trigger the probe
             if (pre.size() == 1 && (unsigned char)pre[0] < 0x80 && regex) {
                 const OnePassHits::Ctx c = OnePassHits::contextClass((unsigned char)pre[0]);
                 auto it = byClass.find(c);

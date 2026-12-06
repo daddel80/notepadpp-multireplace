@@ -17,7 +17,7 @@
 #include "PluginDefinition.h"
 #include "MultiReplacePanel.h"
 #include "MultiReplaceConfigDialog.h"
-#include "image_data.h"
+#include "ImageData.h"
 #include <windows.h>
 #include "ResultDock.h"
 
@@ -85,14 +85,14 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* notifyCode)
 
         // --- Start of the optimized DPI detection block ---
         static bool isInitialized = false;
-        static decltype(&GetDpiForWindow) pfnGetDpiForWindow = nullptr;
+        static decltype(&GetDpiForWindow) pfnGetDPIForWindow = nullptr;
 
         if (!isInitialized)
         {
             // One-time check for the modern DPI API on first run.
             HMODULE hUser32 = ::GetModuleHandle(TEXT("User32.dll"));
             if (hUser32) {
-                pfnGetDpiForWindow = reinterpret_cast<decltype(pfnGetDpiForWindow)>(
+                pfnGetDPIForWindow = reinterpret_cast<decltype(pfnGetDPIForWindow)>(
                     ::GetProcAddress(hUser32, "GetDpiForWindow"));
             }
             isInitialized = true;
@@ -100,9 +100,9 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* notifyCode)
 
         UINT dpi = 96; // Default DPI
 
-        if (pfnGetDpiForWindow) {
+        if (pfnGetDPIForWindow) {
             // Use the modern API if available.
-            dpi = pfnGetDpiForWindow(g_nppData._nppHandle);
+            dpi = pfnGetDPIForWindow(g_nppData._nppHandle);
         }
         else {
             // Fallback to the legacy method on older systems.
@@ -247,8 +247,8 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* notifyCode)
     {
         MultiReplace::loadLanguageGlobal();
         refreshPluginMenu();
-        MultiReplace::refreshUiLanguage();
-        g_multiReplaceConfig.refreshUiLanguage();
+        MultiReplace::refreshUILanguage();
+        g_multiReplaceConfig.refreshUILanguage();
         break;
     }
     default:

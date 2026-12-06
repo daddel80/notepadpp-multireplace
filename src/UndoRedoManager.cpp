@@ -21,33 +21,33 @@ UndoRedoManager& UndoRedoManager::instance()
     return mgr;
 }
 
-void UndoRedoManager::setActiveTab(int tabId)
+void UndoRedoManager::setActiveTab(int tabID)
 {
-    _activeTabId = tabId;
+    _activeTabID = tabID;
     // Implicitly create an empty Stacks entry for new tabs so the
     // const accessors can find it without modifying state.
-    (void)_perTab[tabId];
+    (void)_perTab[tabID];
 }
 
-void UndoRedoManager::removeTab(int tabId)
+void UndoRedoManager::removeTab(int tabID)
 {
-    _perTab.erase(tabId);
+    _perTab.erase(tabID);
 }
 
 void UndoRedoManager::clearAll()
 {
     _perTab.clear();
-    (void)_perTab[_activeTabId];  // re-create empty entry for current tab
+    (void)_perTab[_activeTabID];  // re-create empty entry for current tab
 }
 
 UndoRedoManager::Stacks& UndoRedoManager::active()
 {
-    return _perTab[_activeTabId];
+    return _perTab[_activeTabID];
 }
 
 const UndoRedoManager::Stacks& UndoRedoManager::active() const
 {
-    auto it = _perTab.find(_activeTabId);
+    auto it = _perTab.find(_activeTabID);
     if (it != _perTab.end()) return it->second;
 
     static const Stacks empty;

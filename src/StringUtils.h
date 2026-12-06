@@ -54,8 +54,8 @@ namespace StringUtils {
     //                        lone \r stays
     // A lone \n can only enter by direct paste (never from an Excel load),
     // so on write it is literalized so it cannot split a CSV row.
-    std::wstring newlinesToCrlf(const std::wstring& value);
-    std::wstring newlinesForPlainCsv(const std::wstring& value);
+    std::wstring newlinesToCRLF(const std::wstring& value);
+    std::wstring newlinesForPlainCSV(const std::wstring& value);
 
     std::wstring trim(const std::wstring& str);
 
@@ -72,7 +72,7 @@ namespace StringUtils {
     // ---- Unicode-aware string operations ----
     // Convert UTF-8 string to lowercase using Windows locale-aware API
     // Correctly handles: German ß/ẞ, French É→é, Turkish İ→i, etc.
-    std::string toLowerUtf8(const std::string& utf8Str);
+    std::string toLowerUTF8(const std::string& utf8Str);
 
     // ---- Locale-aware number formatting ----
     // Format number with locale-specific thousand separator (e.g., 1,234 or 1.234)

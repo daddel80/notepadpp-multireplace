@@ -90,7 +90,7 @@ public:
     // neverRemembered:  reaches back an unknown distance, is bound to the search start ((?<= \K \G),
     //                   or cannot be wrapped in \G(?:...) for the probe (whole-pattern recursion, (?x) comments)
     // contextClass:     how those constructs see the byte before a match start
-    enum class Ctx { Bof, Cr, Lf, Word, Other, NonAscii };
+    enum class Ctx { Bof, CR, LF, Word, Other, NonASCII };
     static bool contextSensitive(const std::string& findText, bool regex, bool wholeWord);
     static bool neverRemembered(const std::string& findText, bool regex);
     static Ctx contextClass(int byteBefore);

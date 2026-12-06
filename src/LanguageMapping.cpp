@@ -14,11 +14,11 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-#include "language_mapping.h"
+#include "LanguageMapping.h"
 #include "ListColumns.h"
 #include "StaticDialog/resource.h"
 
-const LangKv ENGLISH_PAIRS[] = {
+const LangKV ENGLISH_PAIRS[] = {
 { L"panel_find_what", L"Find what:" },
 { L"panel_replace_with", L"Replace with:" },
 { L"panel_match_whole_word_only", L"Match whole word only" },
@@ -531,7 +531,7 @@ const size_t ENGLISH_PAIRS_COUNT = sizeof(ENGLISH_PAIRS) / sizeof(ENGLISH_PAIRS[
 // Main Panel: Control Text Mappings
 // ============================================================
 
-const UiTextMapping CONTROL_TEXT_MAPPINGS[] = {
+const UITextMapping CONTROL_TEXT_MAPPINGS[] = {
     // Labels
     { IDC_STATIC_FIND,                 L"panel_find_what" },
     { IDC_STATIC_REPLACE,              L"panel_replace_with" },
@@ -585,7 +585,7 @@ const size_t CONTROL_TEXT_MAPPINGS_COUNT = sizeof(CONTROL_TEXT_MAPPINGS) / sizeo
 // Main Panel: Tooltip Mappings (for future use when tooltips are centralized)
 // ============================================================
 
-const UiTooltipMapping TOOLTIP_MAPPINGS[] = {
+const UITooltipMapping TOOLTIP_MAPPINGS[] = {
     { IDC_COLUMN_NUM_EDIT,             L"tooltip_columns" },
     { IDC_DELIMITER_EDIT,              L"tooltip_delimiter" },
     { IDC_QUOTECHAR_EDIT,              L"tooltip_quote" },
@@ -608,18 +608,18 @@ const size_t TOOLTIP_MAPPINGS_COUNT = sizeof(TOOLTIP_MAPPINGS) / sizeof(TOOLTIP_
 // ListView Header Text Mappings
 // ============================================================
 
-const UiHeaderMapping HEADER_TEXT_MAPPINGS[] = {
-    { ColumnId::FindCount,    L"header_find_count" },
-    { ColumnId::ReplaceCount, L"header_replace_count" },
-    { ColumnId::Find,     L"header_find" },
-    { ColumnId::Replace,  L"header_replace" },
-    { ColumnId::WholeWord,    L"header_whole_word" },
-    { ColumnId::MatchCase,    L"header_match_case" },
-    { ColumnId::FormulaSupport, L"header_formula_support" },
-    { ColumnId::Extended,      L"header_extended" },
-    { ColumnId::Regex,         L"header_regex" },
-    { ColumnId::Comments,      L"header_comments" },
-    { ColumnId::LastModified, L"header_timestamp" },
+const UIHeaderMapping HEADER_TEXT_MAPPINGS[] = {
+    { ColumnID::FindCount,    L"header_find_count" },
+    { ColumnID::ReplaceCount, L"header_replace_count" },
+    { ColumnID::Find,     L"header_find" },
+    { ColumnID::Replace,  L"header_replace" },
+    { ColumnID::WholeWord,    L"header_whole_word" },
+    { ColumnID::MatchCase,    L"header_match_case" },
+    { ColumnID::FormulaSupport, L"header_formula_support" },
+    { ColumnID::Extended,      L"header_extended" },
+    { ColumnID::Regex,         L"header_regex" },
+    { ColumnID::Comments,      L"header_comments" },
+    { ColumnID::LastModified, L"header_timestamp" },
 };
 
 const size_t HEADER_TEXT_MAPPINGS_COUNT = sizeof(HEADER_TEXT_MAPPINGS) / sizeof(HEADER_TEXT_MAPPINGS[0]);
@@ -628,12 +628,12 @@ const size_t HEADER_TEXT_MAPPINGS_COUNT = sizeof(HEADER_TEXT_MAPPINGS) / sizeof(
 // ListView Header Tooltip Mappings
 // ============================================================
 
-const UiHeaderMapping HEADER_TOOLTIP_MAPPINGS[] = {
-    { ColumnId::WholeWord,    L"tooltip_header_whole_word" },
-    { ColumnId::MatchCase,    L"tooltip_header_match_case" },
-    { ColumnId::FormulaSupport, L"tooltip_header_formula_support" },
-    { ColumnId::Extended,      L"tooltip_header_extended" },
-    { ColumnId::Regex,         L"tooltip_header_regex" },
+const UIHeaderMapping HEADER_TOOLTIP_MAPPINGS[] = {
+    { ColumnID::WholeWord,    L"tooltip_header_whole_word" },
+    { ColumnID::MatchCase,    L"tooltip_header_match_case" },
+    { ColumnID::FormulaSupport, L"tooltip_header_formula_support" },
+    { ColumnID::Extended,      L"tooltip_header_extended" },
+    { ColumnID::Regex,         L"tooltip_header_regex" },
 };
 
 const size_t HEADER_TOOLTIP_MAPPINGS_COUNT = sizeof(HEADER_TOOLTIP_MAPPINGS) / sizeof(HEADER_TOOLTIP_MAPPINGS[0]);

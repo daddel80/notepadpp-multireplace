@@ -25,11 +25,11 @@ namespace MultiReplaceEngine {
 
         // ASCII fast-path digit check. std::isdigit is locale-aware
         // which we don't want here - input is always ASCII digits.
-        inline bool isAsciiDigit(char c) noexcept {
+        inline bool isASCIIDigit(char c) noexcept {
             return c >= '0' && c <= '9';
         }
 
-        inline bool isAsciiSpace(char c) noexcept {
+        inline bool isASCIISpace(char c) noexcept {
             // Matches the C locale's isspace set without the locale call.
             return c == ' ' || c == '\t' || c == '\n'
                 || c == '\v' || c == '\f' || c == '\r';
@@ -45,7 +45,7 @@ namespace MultiReplaceEngine {
             int value = 0;
             int digits = 0;
             while (i < input.size() && digits < maxDigits
-                   && isAsciiDigit(input[i]))
+                   && isASCIIDigit(input[i]))
             {
                 value = value * 10 + (input[i] - '0');
                 ++i;
@@ -58,7 +58,7 @@ namespace MultiReplaceEngine {
 
         // Skip zero-or-more ASCII whitespace at input[i].
         void skipSpaces(std::string_view input, std::size_t& i) noexcept {
-            while (i < input.size() && isAsciiSpace(input[i])) {
+            while (i < input.size() && isASCIISpace(input[i])) {
                 ++i;
             }
         }
@@ -251,7 +251,7 @@ namespace MultiReplaceEngine {
                     continue;
                 }
 
-                if (isAsciiSpace(fc)) {
+                if (isASCIISpace(fc)) {
                     // Whitespace in format -> zero-or-more whitespace
                     // in input. POSIX strptime behaviour: a single
                     // space absorbs runs of any whitespace.

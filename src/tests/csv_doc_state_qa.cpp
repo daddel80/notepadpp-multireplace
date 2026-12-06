@@ -14,12 +14,12 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-// QA for CsvDocState: what a document keeps while another one is active.
-// Build: g++ -std=c++20 -O1 -g -fsanitize=address,undefined -I.. csv_doc_state_qa.cpp ../CsvDocState.cpp -o csv_doc_state_qa
+// QA for CSVDocState: what a document keeps while another one is active.
+// Build: g++ -std=c++20 -O1 -g -fsanitize=address,undefined -I.. csv_doc_state_qa.cpp ../CSVDocState.cpp -o csv_doc_state_qa
 #include <cstdio>
-#include "CsvDocState.h"
+#include "CSVDocState.h"
 
-using namespace CsvDocState;
+using namespace CSVDocState;
 
 static int g_fail = 0;
 static void check(bool ok, const char* what) {

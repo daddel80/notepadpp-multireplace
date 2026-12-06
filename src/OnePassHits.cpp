@@ -148,9 +148,9 @@ bool OnePassHits::anchoredAt(const Entry& e, Sci_Position at, OnePassHit& out) c
 
 OnePassHits::Ctx OnePassHits::contextClass(int c)
 {
-    if (c == '\n' || c == '\f') return Ctx::Lf;   // Boost: form feed ends a line for ^ and $ too
-    if (c == '\r') return Ctx::Cr;
-    if (c >= 0x80) return Ctx::NonAscii;            // letters, separators (U+0085, U+2028) and invalid bytes alike
+    if (c == '\n' || c == '\f') return Ctx::LF;   // Boost: form feed ends a line for ^ and $ too
+    if (c == '\r') return Ctx::CR;
+    if (c >= 0x80) return Ctx::NonASCII;            // letters, separators (U+0085, U+2028) and invalid bytes alike
     return (std::isalnum(c) || c == '_') ? Ctx::Word : Ctx::Other;
 }
 
@@ -195,7 +195,7 @@ void OnePassHits::afterReplace(size_t w, const OnePassHit& hit, Sci_Position del
     // regex context (\b ^ $ ...) follows the engine's fixed ASCII classes; the whole-word
     // check of a literal follows the document's word characters, which the host can change,
     // so for it any other byte counts as a change
-    const bool ctxChanged = classAfter != _classBefore || classAfter == Ctx::NonAscii || _classBefore == Ctx::NonAscii;
+    const bool ctxChanged = classAfter != _classBefore || classAfter == Ctx::NonASCII || _classBefore == Ctx::NonASCII;
     const bool byteChanged = byteAfter != _byteBefore || byteAfter >= 0x80 || _byteBefore >= 0x80;
 
     for (size_t j = 0; j < _e.size(); ++j) {

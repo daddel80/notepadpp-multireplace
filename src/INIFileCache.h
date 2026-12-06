@@ -16,7 +16,7 @@
 
 #pragma once
 // --------------------------------------------------------------
-//  IniFileCache
+//  INIFileCache
 //  • Parses a Windows-style INI file (UTF-8, UTF-8-BOM, or ANSI)
 //  • Stores key/value pairs hierarchically in memory
 //  • Offers typed getters (string, int, bool …)
@@ -28,7 +28,7 @@
 #include <windows.h>    // BYTE
 #include "StringUtils.h"
 
-class IniFileCache
+class INIFileCache
 {
 public:
     // Load/replace the current cache; returns true on success
@@ -73,6 +73,6 @@ private:
     // ConfigManager::save() can re-escape them correctly.
     bool parse(const std::wstring& iniFile, std::set<std::wstring>* stringKeys = nullptr);
 
-    using IniData = std::map<std::wstring, Section>;
-    IniData _data;
+    using INIData = std::map<std::wstring, Section>;
+    INIData _data;
 };

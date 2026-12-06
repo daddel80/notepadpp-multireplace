@@ -174,7 +174,7 @@ namespace StringUtils {
 }
 
 namespace Encoding {
-    std::string wstringToUtf8(const std::wstring& w) {
+    std::string wstringToUTF8(const std::wstring& w) {
         std::string out;
         for (wchar_t wc : w) {
             const uint32_t c = static_cast<uint32_t>(wc);
@@ -199,7 +199,7 @@ namespace Encoding {
     }
     // Code page 1252 read as Latin-1, enough for display text; UTF-8 passes through. Code page 932: a lead
     // byte takes the next byte, an unmapped pair or a lone lead byte gives U+30FB.
-    std::string bytesToUtf8(const char* data, size_t len, UINT cp) {
+    std::string bytesToUTF8(const char* data, size_t len, UINT cp) {
         if (cp == SC_CP_UTF8) return std::string(data, len);
         std::wstring w;
         for (size_t i = 0; i < len; ++i) {
@@ -208,7 +208,7 @@ namespace Encoding {
             else if (IsDBCSLeadByteEx(cp, b)) { w += (i + 1 < len) ? cp932Pair(b, static_cast<unsigned char>(data[i + 1])) : L'\x30FB'; ++i; }
             else w += (b >= 0xA1 && b <= 0xDF) ? static_cast<wchar_t>(0xFF61 + b - 0xA1) : static_cast<wchar_t>(b);
         }
-        return wstringToUtf8(w);
+        return wstringToUTF8(w);
     }
 }
 
@@ -228,7 +228,7 @@ namespace EditorPalette {
 }
 
 namespace {
-    inline bool pathsEqualUtf8(const std::string& a, const std::string& b) { return strcasecmp(a.c_str(), b.c_str()) == 0; }
+    inline bool pathsEqualUTF8(const std::string& a, const std::string& b) { return strcasecmp(a.c_str(), b.c_str()) == 0; }
 }
 
 // A Scintilla document answering the SCI_* messages these functions send, as Editor does
@@ -434,7 +434,7 @@ void ResultDock::startSearchBlock(const std::wstring& header, bool groupView, bo
 
     // Intro line for the search header; hit/file numbers are patched in closeSearchBlock().
     _pendingText = getIndentStringU8(LineLevel::SearchHdr);
-    _pendingText += Encoding::wstringToUtf8(header);
+    _pendingText += Encoding::wstringToUTF8(header);
     _pendingText += "\r\n";
 }
 
@@ -462,8 +462,8 @@ void ResultDock::closeSearchBlock(int totalHits, int totalFiles, const std::wstr
     if (!_blockOpen) return;
 
     // Replace placeholders in the pending header line ONLY (first line)
-    const std::string hitsStr = Encoding::wstringToUtf8(StringUtils::formatNumber(static_cast<size_t>(totalHits)));
-    const std::string filesStr = Encoding::wstringToUtf8(StringUtils::formatNumber(static_cast<size_t>(totalFiles)));
+    const std::string hitsStr = Encoding::wstringToUTF8(StringUtils::formatNumber(static_cast<size_t>(totalHits)));
+    const std::string filesStr = Encoding::wstringToUTF8(StringUtils::formatNumber(static_cast<size_t>(totalFiles)));
 
     // Limit search to the first header line to avoid matching digits in
     // user search patterns or file content that follows
@@ -537,7 +537,7 @@ void ResultDock::closeSearchBlock(int totalHits, int totalFiles, const std::wstr
     // Append scan statistics AFTER the digit patching so the placeholder
     // scan above never picks up numbers from the suffix.
     if (!scanSuffix.empty()) {
-        const std::string sufU8 = Encoding::wstringToUtf8(scanSuffix);
+        const std::string sufU8 = Encoding::wstringToUTF8(scanSuffix);
         const size_t hdrEnd = _pendingText.find("\r\n");
         const size_t insertAt = (hdrEnd != std::string::npos) ? hdrEnd : _pendingText.size();
         _pendingText.insert(insertAt, sufU8);
@@ -825,7 +825,7 @@ void ResultDock::buildListText(
     auto appendIndented = [&](LineLevel lvl, const std::wstring& txt)
         {
             // Header text comes from translations and is converted once per call.
-            const std::string txtU8 = Encoding::wstringToUtf8(txt);
+            const std::string txtU8 = Encoding::wstringToUTF8(txt);
             body.append(getIndentUtf8Length(lvl), ' ');
             body.append(txtU8);
             body.append("\r\n", 2);
@@ -921,7 +921,7 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
     const size_t       indentHitU8 = indentHitU8_str.size();
 
     const std::wstring kLineW = LM.get(L"dock_line") + L" ";
-    const std::string  kLineU8_str = Encoding::wstringToUtf8(kLineW);  // converted once per call
+    const std::string  kLineU8_str = Encoding::wstringToUTF8(kLineW);  // converted once per call
     const size_t       kLineU8 = kLineU8_str.size();
     constexpr size_t    kColonSpaceU8 = 2; // ": "
 
@@ -1092,7 +1092,7 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
                 origU8Ptr = effectiveRaw;
             }
             else {
-                origU8Owned = Encoding::bytesToUtf8(effectiveRaw->data(), effectiveRaw->size(), docCp);
+                origU8Owned = Encoding::bytesToUTF8(effectiveRaw->data(), effectiveRaw->size(), docCp);
                 origU8Ptr = &origU8Owned;
             }
             const std::string& origU8 = *origU8Ptr;
@@ -1124,7 +1124,7 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
         auto it = u8PrefixLenByByte.find(byteCount);
         if (it != u8PrefixLenByByte.end()) return it->second;
         const size_t filteredByteCount = rawToFilteredPos(byteCount);
-        size_t val = Encoding::bytesToUtf8(effectiveRaw->data(), filteredByteCount, docCp).size();
+        size_t val = Encoding::bytesToUTF8(effectiveRaw->data(), filteredByteCount, docCp).size();
         u8PrefixLenByByte.emplace(byteCount, val);
         return val;
         };
@@ -1145,7 +1145,7 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
         const size_t filteredLen = (filteredEnd > filteredStart) ? (filteredEnd - filteredStart) : 0;
         const size_t hitLenU8_orig = isUtf8Doc
             ? filteredLen
-            : Encoding::bytesToUtf8(effectiveRaw->data() + filteredStart, filteredLen, docCp).size();
+            : Encoding::bytesToUTF8(effectiveRaw->data() + filteredStart, filteredLen, docCp).size();
 
 
         auto mapToDisp = [&](size_t offU8) -> size_t {
@@ -1334,7 +1334,7 @@ void ResultDock::adjustHitPositionsForFlowTab(
 
     for (auto& hit : _hits)
     {
-        if (!pathsEqualUtf8(hit.fullPathUtf8, filePathUtf8))
+        if (!pathsEqualUTF8(hit.fullPathUtf8, filePathUtf8))
             continue;
 
         // Adjust primary position
@@ -1653,7 +1653,7 @@ public:
     // Represents one visible "Line N:" entry in the dock; pos and length are those of its first match
     struct Hit
     {
-        std::string  fullPathUtf8;
+        std::string  fullPathUTF8;
         Sci_Position pos{};
         Sci_Position length{};
 
@@ -1691,7 +1691,7 @@ public:
     void appendFileBlock(FileMap& fm, const SciSendFn& sciSend);
     void closeSearchBlock(int totalHits, int totalFiles, const std::wstring& scanSuffix = L"");
     void applyStyling() const;
-    void adjustHitPositionsForFlowTab(const std::string& filePathUtf8,
+    void adjustHitPositionsForFlowTab(const std::string& filePathUTF8,
         const std::vector<std::pair<Sci_Position, Sci_Position>>& paddingRanges, bool added);
     void clear() {}
 
@@ -1703,12 +1703,12 @@ public:
     void buildListText(FileMap& files, bool groupView, const std::wstring& header, const SciSendFn& sciSend,
         std::string& outTextU8, std::vector<Hit>& outHits) const;
     struct SourceHit { const RawHit* hit; const CritAgg* crit; };
-    void formatHitsLines(const SciSendFn& sciSend, const std::string& pathUtf8, const std::vector<SourceHit>& hits,
+    void formatHitsLines(const SciSendFn& sciSend, const std::string& pathUTF8, const std::vector<SourceHit>& hits,
         std::string& outBlockU8, std::vector<Hit>& outRows) const;
     enum class LineLevel : int { SearchHdr = 0, FileHdr = 1, CritHdr = 2, HitLine = 3 };
     static constexpr int INDENT_SPACES[] = { 1, 2, 3, 4 };
     static std::string  getIndentStringU8(LineLevel lvl);
-    static size_t getIndentUtf8Length(LineLevel lvl);
+    static size_t getIndentUTF8Length(LineLevel lvl);
     static void shiftHits(std::vector<Hit>& v, size_t delta);
     void rebuildHitLineIndex();
     void rebuildFolding();
@@ -1780,7 +1780,7 @@ void ResultDock::startSearchBlock(const std::wstring& header, bool groupView, bo
 
     // Intro line for the search header; hit/file numbers are patched in closeSearchBlock().
     _pendingText = getIndentStringU8(LineLevel::SearchHdr);
-    _pendingText += Encoding::wstringToUtf8(header);
+    _pendingText += Encoding::wstringToUTF8(header);
     _pendingText += "\r\n";
 }
 
@@ -1808,8 +1808,8 @@ void ResultDock::closeSearchBlock(int totalHits, int totalFiles, const std::wstr
     if (!_blockOpen) return;
 
     // Replace placeholders in the pending header line ONLY (first line)
-    const std::string hitsStr = Encoding::wstringToUtf8(StringUtils::formatNumber(static_cast<size_t>(totalHits)));
-    const std::string filesStr = Encoding::wstringToUtf8(StringUtils::formatNumber(static_cast<size_t>(totalFiles)));
+    const std::string hitsStr = Encoding::wstringToUTF8(StringUtils::formatNumber(static_cast<size_t>(totalHits)));
+    const std::string filesStr = Encoding::wstringToUTF8(StringUtils::formatNumber(static_cast<size_t>(totalFiles)));
 
     // Limit search to the first header line to avoid matching digits in
     // user search patterns or file content that follows
@@ -1883,7 +1883,7 @@ void ResultDock::closeSearchBlock(int totalHits, int totalFiles, const std::wstr
     // Append scan statistics AFTER the digit patching so the placeholder
     // scan above never picks up numbers from the suffix.
     if (!scanSuffix.empty()) {
-        const std::string sufU8 = Encoding::wstringToUtf8(scanSuffix);
+        const std::string sufU8 = Encoding::wstringToUTF8(scanSuffix);
         const size_t hdrEnd = _pendingText.find("\r\n");
         const size_t insertAt = (hdrEnd != std::string::npos) ? hdrEnd : _pendingText.size();
         _pendingText.insert(insertAt, sufU8);
@@ -2148,8 +2148,8 @@ void ResultDock::buildListText(
     auto appendIndented = [&](LineLevel lvl, const std::wstring& txt)
         {
             // Header text comes from translations and is converted once per call.
-            const std::string txtU8 = Encoding::wstringToUtf8(txt);
-            body.append(getIndentUtf8Length(lvl), ' ');
+            const std::string txtU8 = Encoding::wstringToUTF8(txt);
+            body.append(getIndentUTF8Length(lvl), ' ');
             body.append(txtU8);
             body.append("\r\n", 2);
         };
@@ -2211,27 +2211,27 @@ void ResultDock::buildListText(
 }
 
 void ResultDock::formatHitsLines(const SciSendFn& sciSend,
-    const std::string& pathUtf8,
+    const std::string& pathUTF8,
     const std::vector<SourceHit>& hits,
     std::string& out,
     std::vector<Hit>& rows) const
 {
     const UINT docCp = (UINT)sciSend(SCI_GETCODEPAGE, 0, 0);
-    const bool isUtf8Doc = (docCp == SC_CP_UTF8);
+    const bool isUTF8Doc = (docCp == SC_CP_UTF8);
     CPINFO cpInfo{};
-    const bool isDbcsDoc = !isUtf8Doc && ::GetCPInfo(docCp, &cpInfo) && cpInfo.MaxCharSize == 2;
+    const bool isDBCSDoc = !isUTF8Doc && ::GetCPInfo(docCp, &cpInfo) && cpInfo.MaxCharSize == 2;
 
-    const std::string  indentHitU8_str = getIndentStringU8(LineLevel::HitLine);
-    const size_t       indentHitU8 = indentHitU8_str.size();
+    const std::string  indentHitU8Str = getIndentStringU8(LineLevel::HitLine);
+    const size_t       indentHitU8 = indentHitU8Str.size();
 
     const std::wstring LINE_W = LM.get(L"dock_line") + L" ";
-    const std::string  LINE_U8_STR = Encoding::wstringToUtf8(LINE_W);  // converted once per call
+    const std::string  LINE_U8_STR = Encoding::wstringToUTF8(LINE_W);  // converted once per call
     const size_t       LINE_U8 = LINE_U8_STR.size();
     constexpr size_t    COLON_SPACE_U8 = 2; // ": "
 
     constexpr size_t MAX_HIT_TEXT_UTF8 = 2048; // cap display text to limit memory/rendering cost on very long lines
 
-    auto capUtf8WithEllipsis = [](std::string& s, size_t maxBytes) {
+    auto capUTF8WithEllipsis = [](std::string& s, size_t maxBytes) {
         if (s.size() <= maxBytes) return;
         if (maxBytes <= 3) { s.assign("..."); return; }
         size_t cut = maxBytes - 3;
@@ -2295,16 +2295,16 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
     std::vector<size_t> mapRawToFiltered;
 
     // FlowTabs filtering: only scan when the document actually has padding.
-    const int flowTabsIndicatorId = EditorIndicators::shared().peek(EditorIndicators::Kind::FlowTabs);
+    const int flowTabsIndicatorID = EditorIndicators::shared().peek(EditorIndicators::Kind::FlowTabs);
     bool docHasFlowTabPadding = false;
-    if (flowTabsIndicatorId >= 0) {
+    if (flowTabsIndicatorID >= 0) {
         // Quick check: does the document have any indicator at all?
         const Sci_Position docLen = static_cast<Sci_Position>(sciSend(SCI_GETLENGTH, 0, 0));
         if (docLen > 0) {
             const Sci_Position firstEnd = static_cast<Sci_Position>(
-                sciSend(SCI_INDICATOREND, static_cast<WPARAM>(flowTabsIndicatorId), 0));
+                sciSend(SCI_INDICATOREND, static_cast<WPARAM>(flowTabsIndicatorID), 0));
             const int firstVal = static_cast<int>(
-                sciSend(SCI_INDICATORVALUEAT, static_cast<WPARAM>(flowTabsIndicatorId), 0));
+                sciSend(SCI_INDICATORVALUEAT, static_cast<WPARAM>(flowTabsIndicatorID), 0));
             // firstVal != 0: padding starts at pos 0.
             // firstEnd check: padding may start after pos 0, so detect any range boundary.
             docHasFlowTabPadding = (firstVal != 0) || (firstEnd > 0 && firstEnd < docLen);
@@ -2344,12 +2344,12 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
                     Sci_Position scanPos = cachedAbsLineStart;
                     while (scanPos < lineEndDoc) {
                         const Sci_Position rangeEnd = static_cast<Sci_Position>(
-                            sciSend(SCI_INDICATOREND, static_cast<WPARAM>(flowTabsIndicatorId),
+                            sciSend(SCI_INDICATOREND, static_cast<WPARAM>(flowTabsIndicatorID),
                                 static_cast<LPARAM>(scanPos)));
                         if (rangeEnd <= scanPos) break;
 
                         const int val = static_cast<int>(
-                            sciSend(SCI_INDICATORVALUEAT, static_cast<WPARAM>(flowTabsIndicatorId),
+                            sciSend(SCI_INDICATORVALUEAT, static_cast<WPARAM>(flowTabsIndicatorID),
                                 static_cast<LPARAM>(scanPos)));
                         if (val != 0) {
                             // This range [scanPos..rangeEnd) is padding
@@ -2393,11 +2393,11 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
             }
 
             // Point origU8Ptr at effectiveRaw (UTF-8 doc) or own a converted copy.
-            if (isUtf8Doc) {
+            if (isUTF8Doc) {
                 origU8Ptr = effectiveRaw;
             }
             else {
-                origU8Owned = Encoding::bytesToUtf8(effectiveRaw->data(), effectiveRaw->size(), docCp);
+                origU8Owned = Encoding::bytesToUTF8(effectiveRaw->data(), effectiveRaw->size(), docCp);
                 origU8Ptr = &origU8Owned;
             }
             const std::string& origU8 = *origU8Ptr;
@@ -2405,7 +2405,7 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
             // The row holds the line as it is, so its offsets are those of the line and every character
             // shows as in the editor; one byte past the cap marks a cut line.
             displayU8.assign(origU8, 0, MAX_HIT_TEXT_UTF8 + 1);
-            capUtf8WithEllipsis(displayU8, MAX_HIT_TEXT_UTF8);
+            capUTF8WithEllipsis(displayU8, MAX_HIT_TEXT_UTF8);
 
             u8PrefixBytes = 0;
             u8PrefixLen = 0;
@@ -2425,7 +2425,7 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
     // Hits of a line come in position order: only the bytes since the previous hit are converted.
     // A byte-wise regex can start a hit on a DBCS trail byte: the converted part ends before its lead byte.
     auto u8PrefixFromRawBytes = [&](size_t byteCount)->size_t {
-        if (isUtf8Doc) return rawToFilteredPos(byteCount); // byte pos == UTF-8 pos
+        if (isUTF8Doc) return rawToFilteredPos(byteCount); // byte pos == UTF-8 pos
         const size_t filteredByteCount = rawToFilteredPos(byteCount);
         if (filteredByteCount < u8PrefixBytes) {
             u8PrefixBytes = 0;
@@ -2433,7 +2433,7 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
         }
         const char* const raw = effectiveRaw->data();
         size_t charStart = filteredByteCount;
-        if (isDbcsDoc) {
+        if (isDBCSDoc) {
             charStart = u8PrefixBytes;
             while (charStart < filteredByteCount) {
                 const size_t next = charStart + (::IsDBCSLeadByteEx(docCp, static_cast<BYTE>(raw[charStart])) ? 2 : 1);
@@ -2441,10 +2441,10 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
                 charStart = next;
             }
         }
-        u8PrefixLen += Encoding::bytesToUtf8(raw + u8PrefixBytes, charStart - u8PrefixBytes, docCp).size();
+        u8PrefixLen += Encoding::bytesToUTF8(raw + u8PrefixBytes, charStart - u8PrefixBytes, docCp).size();
         u8PrefixBytes = charStart;
         if (charStart == filteredByteCount) return u8PrefixLen;
-        return u8PrefixLen + Encoding::bytesToUtf8(raw + charStart, filteredByteCount - charStart, docCp).size();
+        return u8PrefixLen + Encoding::bytesToUTF8(raw + charStart, filteredByteCount - charStart, docCp).size();
         };
 
     for (const SourceHit& source : hits) {
@@ -2463,9 +2463,9 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
         const size_t filteredStart = rawToFilteredPos(relBytes);
         const size_t filteredEnd = rawToFilteredPos(relBytes + h.length);
         const size_t filteredLen = (filteredEnd > filteredStart) ? (filteredEnd - filteredStart) : 0;
-        const size_t dispLen = isUtf8Doc
+        const size_t dispLen = isUTF8Doc
             ? filteredLen
-            : Encoding::bytesToUtf8(effectiveRaw->data() + filteredStart, filteredLen, docCp).size();
+            : Encoding::bytesToUTF8(effectiveRaw->data() + filteredStart, filteredLen, docCp).size();
 
         const size_t prefixU8Len = indentHitU8 + LINE_U8 + maxDigits + COLON_SPACE_U8;
         if (line0 != prevDocLine) {
@@ -2477,7 +2477,7 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
 
             // Build the prefix + body directly into out, no temp strings.
             // Layout: indent + "Line " + (pad spaces) + (digits of line1) + ": " + display + "\r\n"
-            out.append(indentHitU8_str);
+            out.append(indentHitU8Str);
             out.append(LINE_U8_STR);
             out.append(padCount, ' ');
             appendIntU8(out, line1);
@@ -2492,7 +2492,7 @@ void ResultDock::formatHitsLines(const SciSendFn& sciSend,
                 ++lineHitCount;
 
             Hit& row = rows.emplace_back();
-            row.fullPathUtf8 = pathUtf8;
+            row.fullPathUTF8 = pathUTF8;
             row.pos = h.pos;
             row.length = h.length;
             row.docLine = h.docLine;
@@ -2525,7 +2525,7 @@ std::string ResultDock::getIndentStringU8(LineLevel lvl) {
     return std::string(INDENT_SPACES[static_cast<int>(lvl)], ' ');
 }
 
-size_t ResultDock::getIndentUtf8Length(ResultDock::LineLevel lvl) {
+size_t ResultDock::getIndentUTF8Length(ResultDock::LineLevel lvl) {
     // Indent is ASCII spaces only, so the UTF-8 byte count equals the
     // wide-character count - no conversion needed.
     return static_cast<size_t>(INDENT_SPACES[static_cast<int>(lvl)]);
@@ -2550,11 +2550,11 @@ void ResultDock::rebuildHitLineIndex()
 }
 
 void ResultDock::adjustHitPositionsForFlowTab(
-    const std::string& filePathUtf8,
+    const std::string& filePathUTF8,
     const std::vector<std::pair<Sci_Position, Sci_Position>>& paddingRanges,
     bool added)
 {
-    if (paddingRanges.empty() || filePathUtf8.empty())
+    if (paddingRanges.empty() || filePathUTF8.empty())
         return;
 
     // paddingRanges: sorted by position, pairs of (start, end) for each padding region.
@@ -2602,7 +2602,7 @@ void ResultDock::adjustHitPositionsForFlowTab(
 
     for (auto& hit : _hits)
     {
-        if (!pathsEqualUtf8(hit.fullPathUtf8, filePathUtf8))
+        if (!pathsEqualUTF8(hit.fullPathUTF8, filePathUTF8))
             continue;
 
         // Adjust primary position
@@ -2798,8 +2798,8 @@ void ResultDock::deleteSelectedItems(HWND hSci)
         return;
 
     // Delete ranges bottom-up so the ranges still to delete keep their line numbers
-    std::sort(ranges.begin(), ranges.end(), [](auto& A, auto& B) {
-        return A.first != B.first ? A.first < B.first : A.last < B.last;
+    std::sort(ranges.begin(), ranges.end(), [](auto& lhs, auto& rhs) {
+        return lhs.first != rhs.first ? lhs.first < rhs.first : lhs.last < rhs.last;
         });
 
     for (auto it = ranges.rbegin(); it != ranges.rend(); ++it) {
@@ -2920,7 +2920,7 @@ static int verbatimCheck() {
         "void ResultDock::buildListText(",
         "void ResultDock::formatHitsLines(",
         "std::string ResultDock::getIndentStringU8(",
-        "size_t ResultDock::getIndentUtf8Length(",
+        "size_t ResultDock::getIndentUTF8Length(",
         "void ResultDock::shiftHits(",
         "void ResultDock::rebuildHitLineIndex()",
         "void ResultDock::adjustHitPositionsForFlowTab(",
@@ -3126,11 +3126,11 @@ static void compareRows(const Docks& docks) {
         const auto& a = o[i];
         const auto& b = n[i];
         ++g_checks;
-        if (a.fullPathUtf8 != b.fullPathUtf8 || a.pos != b.pos || a.length != b.length || a.docLine != b.docLine ||
+        if (a.fullPathUtf8 != b.fullPathUTF8 || a.pos != b.pos || a.length != b.length || a.docLine != b.docLine ||
             a.searchFlags != b.searchFlags || a.findTextW != b.findTextW || a.displayLineStart != b.displayLineStart ||
             a.numberStart != b.numberStart || a.numberLen != b.numberLen) { fail("row fields", describeHit("", i, a.displayLineStart)
-                + " old " + std::to_string(a.pos) + "/" + std::to_string(a.length) + "/" + std::to_string(a.docLine) + "/" + std::to_string(a.searchFlags) + "/" + Encoding::wstringToUtf8(a.findTextW) + "/" + std::to_string(a.displayLineStart)
-                + " new " + std::to_string(b.pos) + "/" + std::to_string(b.length) + "/" + std::to_string(b.docLine) + "/" + std::to_string(b.searchFlags) + "/" + Encoding::wstringToUtf8(b.findTextW) + "/" + std::to_string(b.displayLineStart)); continue; }
+                + " old " + std::to_string(a.pos) + "/" + std::to_string(a.length) + "/" + std::to_string(a.docLine) + "/" + std::to_string(a.searchFlags) + "/" + Encoding::wstringToUTF8(a.findTextW) + "/" + std::to_string(a.displayLineStart)
+                + " new " + std::to_string(b.pos) + "/" + std::to_string(b.length) + "/" + std::to_string(b.docLine) + "/" + std::to_string(b.searchFlags) + "/" + Encoding::wstringToUTF8(b.findTextW) + "/" + std::to_string(b.displayLineStart)); continue; }
         if (a.allFindTexts.size() != b.matches.size()) { fail("row matches", describeHit("", i, a.displayLineStart)); continue; }
         std::vector<std::tuple<int, int, int>> shown;
         for (size_t k = 0; k < b.matches.size(); ++k) {
@@ -3139,7 +3139,7 @@ static void compareRows(const Docks& docks) {
                 m.searchFlags != a.allSearchFlags[k]) fail("match fields", describeHit("", i, a.displayLineStart) + " k=" + std::to_string(k)
                     + " old pos " + std::to_string(a.allPositions[k]) + " len " + std::to_string(a.allLengths[k]) + " flags " + std::to_string(a.allSearchFlags[k])
                     + " new pos " + std::to_string(m.pos) + " len " + std::to_string(m.length) + " flags " + std::to_string(m.searchFlags)
-                    + " texts " + Encoding::wstringToUtf8(a.allFindTexts[k]) + "|" + (m.findTextW ? Encoding::wstringToUtf8(*m.findTextW) : std::string("null")));
+                    + " texts " + Encoding::wstringToUTF8(a.allFindTexts[k]) + "|" + (m.findTextW ? Encoding::wstringToUTF8(*m.findTextW) : std::string("null")));
             if (m.dispStart >= 0 && m.dispLen > 0) shown.emplace_back(m.dispStart, m.dispLen, m.colorIndex);   // a43e162 shows no empty match
         }
         if (b.matches.empty() || b.matches.front().colorIndex != a.colorIndex) fail("row color", describeHit("", i, a.displayLineStart));
@@ -3381,7 +3381,7 @@ static void dbcsLines() {
         { "\\", "\\" }, { "\t", "\t" } };
     static const char* regexes[] = { "\\w+", "e", "[a-z]+", "\\\\", "[@-~]{2}", "t.", "X" };
     ++g_checks;
-    if (Encoding::bytesToUtf8(words[0].bytes, std::strlen(words[0].bytes), 932) != words[0].u8) { fail("code page 932", "no converter"); return; }
+    if (Encoding::bytesToUTF8(words[0].bytes, std::strlen(words[0].bytes), 932) != words[0].u8) { fail("code page 932", "no converter"); return; }
     std::mt19937_64 rng(20261022);
     int blocks = 0;
     for (int round = 0; round < 60; ++round) {

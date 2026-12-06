@@ -36,7 +36,7 @@ namespace FileLoad {
             if (!::GetFileInformationByHandle(h, &info)) return {};
             Stamp s;
             s.volume = info.dwVolumeSerialNumber;
-            s.fileId = (uint64_t{ info.nFileIndexHigh } << 32) | info.nFileIndexLow;
+            s.fileID = (uint64_t{ info.nFileIndexHigh } << 32) | info.nFileIndexLow;
             s.size = (uint64_t{ info.nFileSizeHigh } << 32) | info.nFileSizeLow;
             s.lastWrite = (uint64_t{ info.ftLastWriteTime.dwHighDateTime } << 32) | info.ftLastWriteTime.dwLowDateTime;
             s.valid = true;
@@ -83,7 +83,7 @@ namespace FileLoad {
         };
 
         // Check for BOM (Byte Order Mark) - files with BOM are definitely text
-        bool hasBom(const char* data, size_t len)
+        bool hasBOM(const char* data, size_t len)
         {
             if (len < 2) return false;
 
@@ -113,7 +113,7 @@ namespace FileLoad {
 
         // UTF-16 LE without BOM: the pre-checks and probe of N++, which tests its first block of 128 KB + 4 bytes.
         // A file of odd length within that block is no UTF-16; a longer one is, its dangling last byte dropped.
-        bool isUtf16NoBomLe(const char* data, size_t len, uint64_t fileSize)
+        bool isUTF16NoBOMLE(const char* data, size_t len, uint64_t fileSize)
         {
             constexpr uint64_t NPP_FIRST_BLOCK = 128 * 1024 + 4;
             const unsigned char* u = reinterpret_cast<const unsigned char*>(data);
@@ -152,9 +152,9 @@ namespace FileLoad {
             if (!in.read(content.data(), headerSize, headerLen, nullptr)) return skip(SkipReason::Unreadable);
             content.resize(headerLen);
 
-            const bool bom = hasBom(content.data(), content.size());
-            const bool utf16NoBom = !bom && isUtf16NoBomLe(content.data(), content.size(), fileSize);
-            const bool binary = !bom && !utf16NoBom && hasNullBytes(content.data(), content.size());
+            const bool bom = hasBOM(content.data(), content.size());
+            const bool utf16NoBOM = !bom && isUTF16NoBOMLE(content.data(), content.size(), fileSize);
+            const bool binary = !bom && !utf16NoBOM && hasNullBytes(content.data(), content.size());
             if (binary && options.skipBinary) return skip(SkipReason::Binary);
 
             // Text beyond the converters' reach is refused before the full read
@@ -174,9 +174,9 @@ namespace FileLoad {
             if (binary) {
                 // Binary skip off: the bytes are searched as they are (N++ behavior). Valid UTF-8 only sets the
                 // codepage for patterns and dock lines; detectEncoding's text heuristics would guess wrong here.
-                if (Encoding::isValidUtf8(content.data(), content.size())) {
-                    r.enc.kind = Encoding::Kind::Utf8;
-                    r.enc.withBom = false;
+                if (Encoding::isValidUTF8(content.data(), content.size())) {
+                    r.enc.kind = Encoding::Kind::UTF8;
+                    r.enc.withBOM = false;
                     r.enc.bomBytes = 0;
                 }
                 r.kind = LoadKind::RawBytes;
@@ -184,17 +184,17 @@ namespace FileLoad {
             }
 
             // UTF-16 without BOM stays decided on the header: the whole file may have an odd length
-            if (utf16NoBom) r.enc.kind = Encoding::Kind::Utf16Le;
+            if (utf16NoBOM) r.enc.kind = Encoding::Kind::UTF16LE;
             else r.enc = Encoding::detectEncoding(content.data(), content.size());
 
             // UTF-8 is searched as it is: decoding would copy the same bytes, and they write back unchanged
-            if (r.enc.kind == Encoding::Kind::Utf8) {
+            if (r.enc.kind == Encoding::Kind::UTF8) {
                 content.erase(0, static_cast<size_t>(r.enc.bomBytes));
                 return r;
             }
 
             std::string u8;
-            if (!Encoding::convertBufferToUtf8(content.data(), content.size(), r.enc, u8))
+            if (!Encoding::convertBufferToUTF8(content.data(), content.size(), r.enc, u8))
                 return skip(SkipReason::Undecodable);
 
             // Replace path: refuse files whose decode would not write back losslessly
@@ -220,7 +220,7 @@ namespace FileLoad {
         if (h == INVALID_HANDLE_VALUE) return false;
         const Stamp now = stampOf(h);
         ::CloseHandle(h);
-        return now.valid && now.volume == stamp.volume && now.fileId == stamp.fileId
+        return now.valid && now.volume == stamp.volume && now.fileID == stamp.fileID
             && now.size == stamp.size && now.lastWrite == stamp.lastWrite;
     }
 

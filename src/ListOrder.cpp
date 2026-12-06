@@ -21,7 +21,7 @@
 
 namespace ListOrder {
 
-    std::vector<std::size_t> arranged(const Ids& order, const Ids& current, bool newFirst)
+    std::vector<std::size_t> arranged(const IDs& order, const IDs& current, bool newFirst)
     {
         std::unordered_map<std::size_t, std::size_t> rank;   // id -> its place in order; a repeated id keeps the first
         rank.reserve(order.size());

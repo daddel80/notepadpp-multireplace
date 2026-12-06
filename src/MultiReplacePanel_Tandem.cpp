@@ -55,7 +55,7 @@ namespace {
     const wchar_t TANDEM_INI_KEY[] = L"LastDockEdge";
     const wchar_t TANDEM_INI_KEY_ENABLED[] = L"Enabled";
 
-    const wchar_t* edgeToIniString(MultiReplace::TandemDockEdge e)
+    const wchar_t* edgeToINIString(MultiReplace::TandemDockEdge e)
     {
         switch (e) {
         case MultiReplace::TandemDockEdge::Right:  return L"Right";
@@ -64,7 +64,7 @@ namespace {
         }
         return L"Bottom";
     }
-    MultiReplace::TandemDockEdge edgeFromIniString(const std::wstring& s)
+    MultiReplace::TandemDockEdge edgeFromINIString(const std::wstring& s)
     {
         if (s == L"Right") return MultiReplace::TandemDockEdge::Right;
         if (s == L"Left")  return MultiReplace::TandemDockEdge::Left;
@@ -93,9 +93,9 @@ void MultiReplace::toggleTandemMode()
         if (_tandemDocked) {
             tandemReleaseHostStrip(_tandemDockEdge);
         }
-        if (_tandemTimerId) {
-            KillTimer(_hSelf, _tandemTimerId);
-            _tandemTimerId = 0;
+        if (_tandemTimerID) {
+            KillTimer(_hSelf, _tandemTimerID);
+            _tandemTimerID = 0;
         }
         _tandemEnabled = false;
         _tandemDocked = false;
@@ -122,7 +122,7 @@ void MultiReplace::toggleTandemMode()
     // Live actions only when the panel and host actually exist.
     // Without a panel there is nothing to dock; the next panel
     // open will pick up the persisted preference via
-    // tandemRestoreFromIniIfEnabled().
+    // tandemRestoreFromINIIfEnabled().
     if (!IsWindow(_hSelf) || !IsWindow(g_nppData._nppHandle)) {
         showStatusMessage(LM.get(L"status_tandem_enabled"), MessageStatus::Info);
         return;
@@ -132,14 +132,14 @@ void MultiReplace::toggleTandemMode()
     // tandem toggle), pick the host edge nearest to MR's current
     // position so the user gets an intuitive "dock where you
     // already are" behaviour instead of a jarring jump to Bottom.
-    if (!tandemLoadEdgeFromIni()) {
+    if (!tandemLoadEdgeFromINI()) {
         using namespace TandemDock;
         const RECT mrVis = getVisualBounds(_hSelf);
         const RECT hostVis = getVisualBounds(g_nppData._nppHandle);
         _tandemDockEdge = fromLibEdge(pickNearestEdge(mrVis, hostVis));
     }
 
-    _tandemTimerId = SetTimer(_hSelf, 0xFADE, 50, nullptr);
+    _tandemTimerID = SetTimer(_hSelf, 0xFADE, 50, nullptr);
 
     // Dock only if MR already sits at a host edge. A panel parked
     // somewhere else stays where it is; the free tick docks it as
@@ -149,7 +149,7 @@ void MultiReplace::toggleTandemMode()
     showStatusMessage(LM.get(L"status_tandem_enabled"), MessageStatus::Info);
 }
 
-bool MultiReplace::tandemRestoreFromIniIfEnabled()
+bool MultiReplace::tandemRestoreFromINIIfEnabled()
 {
     // Silent startup restore. Kept separate from toggleTandemMode()
     // so no toast appears and the INI is not re-written.
@@ -164,7 +164,7 @@ bool MultiReplace::tandemRestoreFromIniIfEnabled()
     if (!IsWindow(g_nppData._nppHandle)) return false;
 
     // Fallback if Enabled=true but LastDockEdge is missing (hand-edited INI).
-    if (!tandemLoadEdgeFromIni()) {
+    if (!tandemLoadEdgeFromINI()) {
         using namespace TandemDock;
         const RECT mrVis = getVisualBounds(_hSelf);
         const RECT hostVis = getVisualBounds(g_nppData._nppHandle);
@@ -172,7 +172,7 @@ bool MultiReplace::tandemRestoreFromIniIfEnabled()
     }
 
     _tandemEnabled = true;
-    _tandemTimerId = SetTimer(_hSelf, 0xFADE, 50, nullptr);
+    _tandemTimerID = SetTimer(_hSelf, 0xFADE, 50, nullptr);
     tandemDockIfNearHost();  // free position survives a restart
     return true;
 }
@@ -220,8 +220,8 @@ void MultiReplace::tandemDockToCurrentEdge()
 
     RECT mrRect{};
     if (!GetWindowRect(_hSelf, &mrRect)) return;
-    _tandemDesiredMrHeight = mrRect.bottom - mrRect.top;
-    _tandemDesiredMrWidth = mrRect.right - mrRect.left;
+    _tandemDesiredMRHeight = mrRect.bottom - mrRect.top;
+    _tandemDesiredMRWidth = mrRect.right - mrRect.left;
     _tandemDocked = true;
     _tandemPendingShrinkNpp = false;
     _tandemUserResize = false;
@@ -299,13 +299,13 @@ LRESULT MultiReplace::tandemFilterHitTest(LRESULT hit) const
 // Dock edge persists via the INI cache (CFG); writes reach disk on the
 // next CFG.save() at shutdown, so no extra save here.
 
-void MultiReplace::tandemPersistEdgeToIni() const
+void MultiReplace::tandemPersistEdgeToINI() const
 {
     CFG.writeString(TANDEM_INI_SECTION, TANDEM_INI_KEY,
-        edgeToIniString(_tandemDockEdge));
+        edgeToINIString(_tandemDockEdge));
 }
 
-bool MultiReplace::tandemLoadEdgeFromIni()
+bool MultiReplace::tandemLoadEdgeFromINI()
 {
     // Empty default: if we read back empty, no value was persisted
     // yet. Caller then picks a sensible initial edge (the one
@@ -316,7 +316,7 @@ bool MultiReplace::tandemLoadEdgeFromIni()
     if (value.empty()) {
         return false;
     }
-    _tandemDockEdge = edgeFromIniString(value);
+    _tandemDockEdge = edgeFromINIString(value);
     return true;
 }
 
@@ -379,7 +379,7 @@ void MultiReplace::onTandemTick()
     if (IsZoomed(_hSelf)) ShowWindow(_hSelf, SW_RESTORE);
     RECT mrNow{};
     GetWindowRect(_hSelf, &mrNow);
-    const bool mrMoved = !EqualRect(&mrNow, &_tandemLastMrRect);
+    const bool mrMoved = !EqualRect(&mrNow, &_tandemLastMRRect);
 
     RECT r{};
     if (!GetWindowRect(g_nppData._nppHandle, &r)) return;
@@ -414,10 +414,10 @@ void MultiReplace::onTandemTick()
             const int minOuterH = minFrame.bottom;
             const int minOuterW = minFrame.right;
             if (_tandemDockEdge == TandemDockEdge::Bottom) {
-                _tandemDesiredMrHeight = (std::max)(_tandemDesiredMrHeight - delta, minOuterH);
+                _tandemDesiredMRHeight = (std::max)(_tandemDesiredMRHeight - delta, minOuterH);
             }
             else {
-                _tandemDesiredMrWidth = (std::max)(_tandemDesiredMrWidth - delta, minOuterW);
+                _tandemDesiredMRWidth = (std::max)(_tandemDesiredMRWidth - delta, minOuterW);
             }
             // N++ grew on its own border; it owes us that much less back.
             _tandemHostShrinkPx -= delta;
@@ -451,7 +451,7 @@ void MultiReplace::onTandemFreeTick()
     // MR is free: dock as soon as it sits within magnet range of a
     // host edge (either window may have moved).
     if (tandemDockIfNearHost()) {
-        tandemPersistEdgeToIni();
+        tandemPersistEdgeToINI();
     }
 }
 
@@ -492,12 +492,12 @@ void MultiReplace::applyTandemLayout(const RECT& nppRect)
         int stripVis = 0;
         int waPrim = 0;
         if (_tandemDockEdge == TandemDockEdge::Bottom) {
-            stripVis = (std::max)(_tandemDesiredMrHeight, minOuterH)
+            stripVis = (std::max)(_tandemDesiredMRHeight, minOuterH)
                 - (mrSh.top + mrSh.bottom);
             waPrim = monWa.bottom - monWa.top;
         }
         else {
-            stripVis = (std::max)(_tandemDesiredMrWidth, minOuterW)
+            stripVis = (std::max)(_tandemDesiredMRWidth, minOuterW)
                 - (mrSh.left + mrSh.right);
             waPrim = monWa.right - monWa.left;
         }
@@ -536,12 +536,12 @@ void MultiReplace::applyTandemLayout(const RECT& nppRect)
 
     switch (_tandemDockEdge) {
     case TandemDockEdge::Bottom:
-        in.desiredClientPrimary = _tandemDesiredMrHeight;
+        in.desiredClientPrimary = _tandemDesiredMRHeight;
         in.minClientPrimary = minOuterH;
         break;
     case TandemDockEdge::Right:
     case TandemDockEdge::Left:
-        in.desiredClientPrimary = _tandemDesiredMrWidth;
+        in.desiredClientPrimary = _tandemDesiredMRWidth;
         in.minClientPrimary = minOuterW;
         break;
     }
@@ -606,13 +606,13 @@ void MultiReplace::applyTandemLayout(const RECT& nppRect)
         switch (_tandemDockEdge) {
         case TandemDockEdge::Bottom: {
             const int placedH = layout.clientOuter.bottom - layout.clientOuter.top;
-            if (placedH < _tandemDesiredMrHeight) _tandemDesiredMrHeight = placedH;
+            if (placedH < _tandemDesiredMRHeight) _tandemDesiredMRHeight = placedH;
             break;
         }
         case TandemDockEdge::Right:
         case TandemDockEdge::Left: {
             const int placedW = layout.clientOuter.right - layout.clientOuter.left;
-            if (placedW < _tandemDesiredMrWidth) _tandemDesiredMrWidth = placedW;
+            if (placedW < _tandemDesiredMRWidth) _tandemDesiredMRWidth = placedW;
             break;
         }
         }
@@ -657,7 +657,7 @@ void MultiReplace::applyTandemLayout(const RECT& nppRect)
         _tandemPendingShrinkNpp = false;
     }
 
-    GetWindowRect(_hSelf, &_tandemLastMrRect);
+    GetWindowRect(_hSelf, &_tandemLastMRRect);
 }
 
 // -------------------------------------------------------------------
@@ -897,10 +897,10 @@ void MultiReplace::tandemHandleExitSizeMove()
                 }
 
                 if (_tandemDockEdge == TandemDockEdge::Bottom) {
-                    _tandemDesiredMrHeight = seam.clientPrimaryOuter;
+                    _tandemDesiredMRHeight = seam.clientPrimaryOuter;
                 }
                 else {
-                    _tandemDesiredMrWidth = seam.clientPrimaryOuter;
+                    _tandemDesiredMRWidth = seam.clientPrimaryOuter;
                 }
                 _tandemUserResize = true;
                 RECT r{};
@@ -911,7 +911,7 @@ void MultiReplace::tandemHandleExitSizeMove()
                 _tandemUserResize = false;
             }
         }
-        tandemPersistEdgeToIni();
+        tandemPersistEdgeToINI();
     }
     else {
         // Drag ended with magnet disengaged -> UNDOCK in place. The

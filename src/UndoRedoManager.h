@@ -36,8 +36,8 @@ public:
     // Tab management. Default active tab id is 0, which matches the
     // default id used by the primary tab, so callers that never touch
     // these methods keep working as a single-tab setup.
-    void setActiveTab(int tabId);
-    void removeTab(int tabId);
+    void setActiveTab(int tabID);
+    void removeTab(int tabID);
     void clearAll();
 
     // Operate on the active tab.
@@ -81,7 +81,7 @@ private:
     // Setting capacity to 0 means unlimited (use with caution).
     size_t _capacity = 200;
 
-    int _activeTabId = 0;
+    int _activeTabID = 0;
     std::unordered_map<int, Stacks> _perTab;
 
     Stacks& active();

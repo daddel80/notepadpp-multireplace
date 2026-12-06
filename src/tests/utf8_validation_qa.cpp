@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-// QA harness for Encoding::isValidUtf8 with the eight-byte ASCII step: every verdict must
+// QA harness for Encoding::isValidUTF8 with the eight-byte ASCII step: every verdict must
 // equal the byte-by-byte validator it replaces (a43e162), which serves as the reference.
 //   E. all inputs of one to three bytes, and four-byte inputs over every lead byte with
 //      boundary continuation bytes
@@ -38,9 +38,9 @@
 #include <string>
 #include <vector>
 
-// ----------------------------- Reference: Encoding::isValidUtf8 as of a43e162
+// ----------------------------- Reference: Encoding::isValidUTF8 as of a43e162
 namespace reference {
-    bool isValidUtf8(const char* data, size_t len) {
+    bool isValidUTF8(const char* data, size_t len) {
         const unsigned char* s = reinterpret_cast<const unsigned char*>(data);
         size_t i = 0;
         while (i < len) {
@@ -68,9 +68,9 @@ namespace reference {
     }
 }
 
-// ----------------------------- VERBATIM: Encoding::isValidUtf8 (Encoding.cpp)
+// ----------------------------- VERBATIM: Encoding::isValidUTF8 (Encoding.cpp)
 namespace Encoding {
-    bool isValidUtf8(const char* data, size_t len) {
+    bool isValidUTF8(const char* data, size_t len) {
         const unsigned char* s = reinterpret_cast<const unsigned char*>(data);
         size_t i = 0;
         while (i < len) {
@@ -116,8 +116,8 @@ static void check(const std::string& s, const char* what) {
     ++g_cases;
     std::vector<char> exact(s.begin(), s.end());
     const char* p = exact.empty() ? "" : exact.data();
-    const bool want = reference::isValidUtf8(p, exact.size());
-    const bool got = Encoding::isValidUtf8(p, exact.size());
+    const bool want = reference::isValidUTF8(p, exact.size());
+    const bool got = Encoding::isValidUTF8(p, exact.size());
     if (want == got) return;
     if (++g_mismatches <= 10) {
         std::printf("  MISMATCH [%s] reference %d new %d, %zu bytes:", what, want, got, s.size());
@@ -225,7 +225,7 @@ static void corpus(const std::vector<std::string>& dirs) {
     section(name, c0, m0);
 }
 
-// The text of isValidUtf8 in a source file, from its signature to the closing brace
+// The text of isValidUTF8 in a source file, from its signature to the closing brace
 static std::string functionText(const std::string& path, const char* signature, int skip) {
     std::ifstream in(path, std::ios::binary);
     if (!in) return {};
@@ -245,7 +245,7 @@ static int verbatimCheck() {
     const std::filesystem::path here = std::filesystem::path(__FILE__).parent_path();
     const std::string self = (here / "utf8_validation_qa.cpp").string();
     const std::string product = (here / ".." / "Encoding.cpp").string();
-    const char* signature = "bool isValidUtf8(const char* data, size_t len) {";
+    const char* signature = "bool isValidUTF8(const char* data, size_t len) {";
     const std::string mine = functionText(self, signature, 1);   // the first one is the reference
     const std::string theirs = functionText(product, signature, 0);
     if (mine.empty() || theirs.empty()) { std::printf("V. copy vs ../Encoding.cpp: SKIP (source not found)\n"); return 0; }
@@ -255,7 +255,7 @@ static int verbatimCheck() {
 }
 
 int main(int argc, char** argv) {
-    std::printf("Encoding::isValidUtf8 with the eight-byte ASCII step against a43e162\n\n");
+    std::printf("Encoding::isValidUTF8 with the eight-byte ASCII step against a43e162\n\n");
     exhaustiveShort();
     boundaries();
     randomMix(20261010, 2000000);

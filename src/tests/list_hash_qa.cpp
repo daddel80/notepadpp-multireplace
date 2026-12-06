@@ -234,7 +234,7 @@ namespace {
     Seen newStart(const Ini& ini, const Disk& disk, bool untitled, Baseline& baseline)
     {
         if (ini.hasLegacy) {
-            baseline = ListHash::fromIni(ini.text, ini.legacy, disk.snapshot, [&disk](List& file) {
+            baseline = ListHash::fromINI(ini.text, ini.legacy, disk.snapshot, [&disk](List& file) {
                 if (!disk.hasFile) return false;
                 file = disk.file;
                 return true;
@@ -454,7 +454,7 @@ int main()
 
             // Next start of 6.3: its own key is up to date, the file is not read for it
             bool fileRead = false;
-            Baseline again = ListHash::fromIni(fromNew.text, fromNew.legacy, c.disk.snapshot, [&fileRead](List&) { fileRead = true; return false; });
+            Baseline again = ListHash::fromINI(fromNew.text, fromNew.legacy, c.disk.snapshot, [&fileRead](List&) { fileRead = true; return false; });
             check(!fileRead && again.hash == baseline.hash, std::string("next start: ") + c.name);
             check(same(newStart(fromNew, c.disk, c.untitled, again), c.now), std::string("next start, the picture: ") + c.name);
 
@@ -510,7 +510,7 @@ int main()
             const Disk kept{ f0, true, f0 };
             const Ini untouched = oldExit(fromNew, kept, fromNew.legacy, false, false);
             bool fileRead = false;
-            baseline = ListHash::fromIni(untouched.text, untouched.legacy, kept.snapshot, [&fileRead](List&) { fileRead = true; return false; });
+            baseline = ListHash::fromINI(untouched.text, untouched.legacy, kept.snapshot, [&fileRead](List&) { fileRead = true; return false; });
             check(!fileRead && baseline.matches(f0), "6.3 again: an untouched tab keeps its key");
         }
 

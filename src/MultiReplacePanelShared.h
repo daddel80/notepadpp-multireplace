@@ -21,7 +21,7 @@
 
 #include "MultiReplacePanel.h"
 #include "ConfigManager.h"
-#include "CsvListFormat.h"
+#include "CSVListFormat.h"
 #include "LanguageManager.h"
 #include "UndoRedoManager.h"
 
@@ -52,7 +52,7 @@ public:
 // The concrete on-disk format a save should produce.
 // Format derived from a path's extension by resolveFormat().
 struct FileFormat {
-    CsvListFormat::Dialect dialect = CsvListFormat::Dialect::Mr;
+    CSVListFormat::Dialect dialect = CSVListFormat::Dialect::MR;
     bool    hasSettingsBlock = true;
     bool    isInternalSnapshot = false;
     wchar_t delimiter = L',';
@@ -62,4 +62,4 @@ struct FileFormat {
 std::wstring lowerExtension(const std::wstring& path);
 std::wstring applyExtensionForFilter(const std::wstring& path, int filterIndex);
 FileFormat resolveFormat(const std::wstring& path);
-int resolveBookmarkMarkerId();
+int resolveBookmarkMarkerID();

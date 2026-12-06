@@ -16,7 +16,7 @@
 
 #include "ColumnTabs.h"
 
-#include "CsvLine.h"
+#include "CSVLine.h"
 #include "NumericToken.h"
 #include "SciIndicators.h"
 #include "Scintilla.h"
@@ -147,7 +147,7 @@ namespace ColumnTabs {
         void delimitersOf(std::string_view line, const Settings& s, std::vector<std::size_t>& out)
         {
             out.clear();
-            CsvLine::forEachDelimiter(line, s.delimiter, s.quote, [&](std::size_t d) { out.push_back(d); });
+            CSVLine::forEachDelimiter(line, s.delimiter, s.quote, [&](std::size_t d) { out.push_back(d); });
         }
 
         // Field c of a line with these delimiters: [first, second)
@@ -190,7 +190,7 @@ namespace ColumnTabs {
         public:
             Widths(const Send& v, const std::array<double, 128>& ascii) : _v(v), _ascii(ascii) {}
 
-            static std::array<double, 128> measureAscii(const Send& v)
+            static std::array<double, 128> measureASCII(const Send& v)
             {
                 std::array<double, 128> ascii{};
                 char sample[101] = {};
@@ -272,7 +272,7 @@ namespace ColumnTabs {
         // the delimiter
         void measure(const Send& v, Recipe& r, Meter* meter = nullptr)
         {
-            r.metrics.ascii = Widths::measureAscii(v);
+            r.metrics.ascii = Widths::measureASCII(v);
             Widths w(v, r.metrics.ascii);
             const double space = (std::max)(1.0, std::round(w.space()));
             r.metrics.gap = GAP_SPACES * space + std::ceil(space / 2);
@@ -576,7 +576,7 @@ namespace ColumnTabs {
         bool padded = false;                     // padding in the text, else tab stops only
         std::unordered_map<Pos, Record> records;
         std::deque<Pos> order;                   // tokens, oldest first
-        Pos nextId = 0;
+        Pos nextID = 0;
         Pos lastOff = 0;                         // marker of the last switch off
         std::deque<Deleted> journal;
         std::size_t journalBytes = 0;
@@ -588,8 +588,8 @@ namespace ColumnTabs {
 
         Pos addMarker(const Send& v, Aligner::Doc& d, Record record)
         {
-            d.nextId = d.nextId % MARKER_IDS + 1;
-            const Pos token = (MARKER_TAG << 16) | d.nextId;
+            d.nextID = d.nextID % MARKER_IDS + 1;
+            const Pos token = (MARKER_TAG << 16) | d.nextID;
             if (d.records.erase(token)) d.order.erase(std::find(d.order.begin(), d.order.end(), token));
             d.records.emplace(token, std::move(record));
             d.order.push_back(token);

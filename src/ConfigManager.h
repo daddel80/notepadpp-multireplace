@@ -18,11 +18,11 @@
 // --------------------------------------------------------------
 //  ConfigManager  (singleton)
 //  • Handles user-configurable settings stored in MultiReplace.ini
-//  • Uses IniFileCache for parsing / writing
+//  • Uses INIFileCache for parsing / writing
 //  • Differentiates between string values (escaped) and numeric values (raw)
 // --------------------------------------------------------------
 
-#include "IniFileCache.h"
+#include "INIFileCache.h"
 
 #include <string>
 #include <set>
@@ -102,7 +102,7 @@ public:
         const std::wstring& dstSec);
 
     // Raw access if absolutely necessary
-    const IniFileCache& ini() const { return _cache; }
+    const INIFileCache& ini() const { return _cache; }
 
 private:
     ConfigManager() = default;
@@ -110,7 +110,7 @@ private:
     ConfigManager(const ConfigManager&) = delete;
     ConfigManager& operator=(const ConfigManager&) = delete;
 
-    IniFileCache _cache;
+    INIFileCache _cache;
     std::wstring _iniPath;
     bool _isLoaded = false;
 

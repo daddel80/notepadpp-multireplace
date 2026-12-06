@@ -14,11 +14,11 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-#include "CsvDocState.h"
+#include "CSVDocState.h"
 
 #include <utility>
 
-namespace CsvDocState {
+namespace CSVDocState {
 
     void Store::park(Buffer doc, Sorting&& sorting)
     {

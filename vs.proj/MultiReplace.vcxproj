@@ -31,14 +31,14 @@
     <ClInclude Include="..\src\AtomicFile.h" />
     <ClInclude Include="..\src\BatchUIGuard.h" />
     <ClInclude Include="..\src\ColumnTabs.h" />
-    <ClInclude Include="..\src\CsvDocState.h" />
+    <ClInclude Include="..\src\CSVDocState.h" />
     <ClInclude Include="..\src\LineOrder.h" />
     <ClInclude Include="..\src\ListOrder.h" />
     <ClInclude Include="..\src\ListHash.h" />
-    <ClInclude Include="..\src\CsvLine.h" />
+    <ClInclude Include="..\src\CSVLine.h" />
     <ClInclude Include="..\src\OnePassHits.h" />
     <ClInclude Include="..\src\ConfigManager.h" />
-    <ClInclude Include="..\src\CsvListFormat.h" />
+    <ClInclude Include="..\src\CSVListFormat.h" />
     <ClInclude Include="..\src\DialogFreeze.h" />
     <ClInclude Include="..\src\DirectoryWalk.h" />
     <ClInclude Include="..\src\DocScope.h" />
@@ -69,17 +69,17 @@
     <ClInclude Include="..\src\FileLoadPool.h" />
     <ClInclude Include="..\src\HiddenSciGuard.h" />
     <ClInclude Include="..\src\HitNavigation.h" />
-    <ClInclude Include="..\src\image_data.h" />
-    <ClInclude Include="..\src\IniFileCache.h" />
+    <ClInclude Include="..\src\ImageData.h" />
+    <ClInclude Include="..\src\INIFileCache.h" />
     <ClInclude Include="..\src\InputBlock.h" />
     <ClInclude Include="..\src\LanguageManager.h" />
-    <ClInclude Include="..\src\language_mapping.h" />
+    <ClInclude Include="..\src\LanguageMapping.h" />
     <ClInclude Include="..\src\ListCodec.h" />
     <ClInclude Include="..\src\ListColumns.h" />
     <ClInclude Include="..\src\ListHitWalk.h" />
     <ClInclude Include="..\src\ListSearch.h" />
     <ClInclude Include="..\src\LiteralPrefilter.h" />
-    <ClInclude Include="..\src\luaEmbedded.h" />
+    <ClInclude Include="..\src\LuaEmbedded.h" />
     <ClInclude Include="..\src\lua\lapi.h" />
     <ClInclude Include="..\src\lua\lauxlib.h" />
     <ClInclude Include="..\src\lua\lcode.h" />
@@ -133,12 +133,12 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\src\ColumnTabs.cpp" />
-    <ClCompile Include="..\src\CsvDocState.cpp" />
+    <ClCompile Include="..\src\CSVDocState.cpp" />
     <ClCompile Include="..\src\LineOrder.cpp" />
     <ClCompile Include="..\src\ListOrder.cpp" />
     <ClCompile Include="..\src\OnePassHits.cpp" />
     <ClCompile Include="..\src\ConfigManager.cpp" />
-    <ClCompile Include="..\src\CsvListFormat.cpp" />
+    <ClCompile Include="..\src\CSVListFormat.cpp" />
     <ClCompile Include="..\src\DialogFreeze.cpp" />
     <ClCompile Include="..\src\DirectoryWalk.cpp" />
     <ClCompile Include="..\src\DPIManager.cpp" />
@@ -153,7 +153,7 @@
       <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'"> /bigobj %(AdditionalOptions)</AdditionalOptions>
       <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Debug|x64'"> /bigobj %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
-    <ClCompile Include="..\src\engine\Iformulaengine.cpp" />
+    <ClCompile Include="..\src\engine\IFormulaEngine.cpp" />
     <ClCompile Include="..\src\engine\LuaEngine.cpp" />
     <ClCompile Include="..\src\exprtk\DateParse.cpp" />
     <ClCompile Include="..\src\exprtk\EcmdParser.cpp" />
@@ -165,10 +165,10 @@
     <ClCompile Include="..\src\FileDialogUtil.cpp" />
     <ClCompile Include="..\src\FileLoad.cpp" />
     <ClCompile Include="..\src\FileLoadPool.cpp" />
-    <ClCompile Include="..\src\image_data.cpp" />
-    <ClCompile Include="..\src\IniFileCache.cpp" />
+    <ClCompile Include="..\src\ImageData.cpp" />
+    <ClCompile Include="..\src\INIFileCache.cpp" />
     <ClCompile Include="..\src\LanguageManager.cpp" />
-    <ClCompile Include="..\src\language_mapping.cpp" />
+    <ClCompile Include="..\src\LanguageMapping.cpp" />
     <ClCompile Include="..\src\ListCodec.cpp" />
     <ClCompile Include="..\src\lua\lapi.c">
       <AdditionalOptions>/w %(AdditionalOptions)</AdditionalOptions>
@@ -241,7 +241,7 @@
     <ClCompile Include="..\src\MultiReplacePanel.cpp" />
     <ClCompile Include="..\src\MultiReplace.cpp" />
     <ClCompile Include="..\src\MultiReplacePanel_BatchUI.cpp" />
-    <ClCompile Include="..\src\MultiReplacePanel_Csv.cpp" />
+    <ClCompile Include="..\src\MultiReplacePanel_CSV.cpp" />
     <ClCompile Include="..\src\MultiReplacePanel_FlowTabs.cpp" />
     <ClCompile Include="..\src\MultiReplacePanel_FormulaDebug.cpp" />
     <ClCompile Include="..\src\MultiReplacePanel_List.cpp" />
