@@ -117,7 +117,7 @@ namespace MultiReplaceEngine {
         // resolveLuaSyntax" pattern.
         //
         // Parameters:
-        //   scriptUtf8        The user's replace text (UTF-8)
+        //   scriptUTF8        The user's replace text (UTF-8)
         //   vars              CAP1..n, MATCH, FPATH, FNAME, counters, ...
         //   mode              The rule's search mode (controls escaping
         //                     of the result)

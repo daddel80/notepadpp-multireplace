@@ -1090,7 +1090,7 @@ namespace MultiReplaceEngine {
             std::size_t histBlocks = 0;
         };
 
-        // Parse and compile scriptUtf8 into out. Errors are reported to
+        // Parse and compile scriptUTF8 into out. Errors are reported to
         // the host; returns false then.
         bool compileTemplate(const std::string& scriptUTF8, CompiledTemplate& out);
 

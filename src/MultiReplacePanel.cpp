@@ -8691,7 +8691,7 @@ void MultiReplace::handleMarkMatchesButton() {
     showStatusMessage(msg, MessageStatus::Info);
 }
 
-// Search-and-mark loop: a match carries its text's list color, else the single color; a non-negative bookmarkMarkerId
+// Search-and-mark loop: a match carries its text's list color, else the single color; a non-negative bookmarkMarkerID
 // also bookmarks each match line (driven by the "+ Bookmarks" checkbox).
 int MultiReplace::markString(const SearchContext& context, Sci_Position initialStart, const std::wstring& findText, int bookmarkMarkerID)
 {
