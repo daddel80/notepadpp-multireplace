@@ -41,6 +41,10 @@
 //      together, an empty scope stops before the run, Notepad++ before 8.6.8 is not asked for
 //      colors, and a document that fails ends the run in both views. The Tab color entries follow
 //      the colors of Notepad++'s Apply Color menu (DocScope::colorMenuPositions).
+//  12. Replace in Files finds an open document again by its buffer id (locateOpenScanDoc).
+//      Notepad++ names a buffer by its address and may give a closed document's id to the next
+//      one it opens, and Save As gives a document another file: the id counts only while its
+//      buffer still has the file's path, otherwise the file is replaced on disk.
 //
 // Mirrors the panel/guard logic verbatim where mirrorable; Scintilla calls
 // are replaced by a reference-counting mock that asserts protocol violations.
@@ -1194,6 +1198,135 @@ int main() {
         CHECK("S11 ... and the run activates only the tabs it searches, then the user's tab", onlyScope == scenarios);
         CHECK("S11 ... an empty scope stops where the loops used to search nothing ("
               + std::to_string(stops) + " stops)", stopOk == stops && stops > 0);
+    }
+
+    std::printf("\n=== S12 Replace in Files: an open document closed or renamed during the run ===\n\n");
+    {
+        // Notepad++'s buffers in tab order; the id of a closed one goes to the next one opened
+        struct BufferM { long id; std::wstring path; };
+        struct NppBuffersM {
+            std::vector<BufferM> tabs;
+            std::vector<long> freeIDs;
+            long nextID = 1000;
+
+            long open(const std::wstring& path) {
+                long id = nextID;
+                if (freeIDs.empty()) ++nextID;
+                else { id = freeIDs.back(); freeIDs.pop_back(); }
+                tabs.push_back({ id, path });
+                return id;
+            }
+            void close(long id) {
+                const int pos = posOf(id);
+                if (pos < 0) return;
+                tabs.erase(tabs.begin() + pos);
+                freeIDs.push_back(id);
+            }
+            void saveAs(long id, const std::wstring& path) {
+                const int pos = posOf(id);
+                if (pos >= 0) tabs[static_cast<size_t>(pos)].path = path;
+            }
+            // NPPM_GETPOSFROMBUFFERID: the tab the buffer shows in, -1 for none
+            int posOf(long id) const {
+                for (size_t i = 0; i < tabs.size(); ++i)
+                    if (tabs[i].id == id) return static_cast<int>(i);
+                return -1;
+            }
+            // bufferFullPath: empty for an id no buffer has
+            std::wstring pathOf(long id) const {
+                const int pos = posOf(id);
+                return (pos < 0) ? std::wstring() : tabs[static_cast<size_t>(pos)].path;
+            }
+        };
+
+        // MIRROR (before): handleReplaceInFiles looked the id up alone
+        auto locateBefore = [](const NppBuffersM& npp, long bufID) { return npp.posOf(bufID); };
+        // MIRROR (now): locateOpenScanDoc - the id counts only while its buffer still has the file's path
+        auto locateNow = [](const NppBuffersM& npp, long bufID, const std::wstring& file) {
+            return (openDocPathKey(npp.pathOf(bufID)) == openDocPathKey(file)) ? npp.posOf(bufID) : -1;
+        };
+
+        const std::wstring file = L"C:\\p\\a.txt";
+        auto editor = [&](long& id) {
+            NppBuffersM npp;
+            npp.open(L"C:\\p\\first.txt");
+            id = npp.open(L"C:\\P\\A.TXT");   // the scan's file, as Notepad++ spells it
+            npp.open(L"C:\\p\\last.txt");
+            return npp;
+        };
+        long id = 0;
+        {
+            const NppBuffersM npp = editor(id);
+            CHECK("S12 still open, its path spelled in another case: replaced in its tab, before and now",
+                  locateBefore(npp, id) == 1 && locateNow(npp, id, file) == 1);
+        }
+        {
+            NppBuffersM npp = editor(id);
+            npp.close(npp.tabs[0].id);
+            CHECK("S12 its tab moved: found where it is now", locateBefore(npp, id) == 0 && locateNow(npp, id, file) == 0);
+        }
+        {
+            NppBuffersM npp = editor(id);
+            npp.close(id);
+            CHECK("S12 closed: the file on disk, before and now", locateBefore(npp, id) == -1 && locateNow(npp, id, file) == -1);
+        }
+        {
+            NppBuffersM npp = editor(id);
+            npp.close(id);
+            const long other = npp.open(L"C:\\elsewhere\\b.txt");
+            CHECK("S12 closed, another file opened under its id: before, that document was replaced",
+                  other == id && locateBefore(npp, id) == 2 && npp.tabs[2].path == L"C:\\elsewhere\\b.txt");
+            CHECK("S12 ... now the file on disk, the other document stays untouched", locateNow(npp, id, file) == -1);
+        }
+        {
+            NppBuffersM npp = editor(id);
+            npp.close(id);
+            const long again = npp.open(file);
+            CHECK("S12 closed and the same file opened again under its id: replaced there",
+                  again == id && locateNow(npp, id, file) == 2);
+        }
+        {
+            NppBuffersM npp = editor(id);
+            npp.saveAs(id, L"C:\\p\\copy.txt");
+            CHECK("S12 saved under another name: before, the copy was replaced; now the file on disk",
+                  locateBefore(npp, id) == 1 && locateNow(npp, id, file) == -1);
+        }
+
+        // Random runs: whatever happens to the tabs meanwhile, a located tab holds the file, and a buffer still naming it is found
+        std::mt19937 rng(12);
+        const std::wstring paths[5] = { L"C:\\p\\a.txt", L"C:\\p\\b.txt", L"C:\\p\\c.txt", L"C:\\q\\a.txt", L"C:\\q\\d.txt" };
+        std::uniform_int_distribution<int> pick(0, 4), action(0, 5);
+        int runs = 0, sound = 0, foreignBefore = 0, live = 0;
+        for (int t = 0; t < 20000; ++t) {
+            NppBuffersM npp;
+            std::vector<std::pair<long, std::wstring>> scan;   // open documents of the scan: id and path at its start
+            for (int i = 0; i < 5; ++i)
+                if (action(rng) < 4) scan.push_back({ npp.open(paths[i]), paths[i] });
+            auto anyTab = [&] { return npp.tabs[static_cast<size_t>(pick(rng)) % npp.tabs.size()].id; };
+            auto isOpen = [&](const std::wstring& path) {
+                for (const BufferM& tab : npp.tabs)
+                    if (tab.path == path) return true;
+                return false;
+            };
+            for (int step = action(rng); step > 0; --step) {
+                const int what = action(rng);
+                const std::wstring path = paths[pick(rng)] + ((what % 2) ? L"" : L".other");
+                if (what < 2) { if (!npp.tabs.empty()) npp.close(anyTab()); }
+                else if (what < 4) { if (!isOpen(path)) npp.open(path); }   // an open file gets no second buffer
+                else if (!npp.tabs.empty() && !isOpen(path)) npp.saveAs(anyTab(), path);
+            }
+            for (const auto& [bufID, path] : scan) {
+                ++runs;
+                const int before = locateBefore(npp, bufID), now = locateNow(npp, bufID, path);
+                const bool named = npp.pathOf(bufID) == path;   // the id still names the file
+                sound += ((now >= 0) == named && (now < 0 || npp.tabs[static_cast<size_t>(now)].path == path)) ? 1 : 0;
+                foreignBefore += (before >= 0 && npp.tabs[static_cast<size_t>(before)].path != path) ? 1 : 0;
+                live += (now >= 0) ? 1 : 0;
+            }
+        }
+        CHECK("S12 " + std::to_string(runs) + " located documents: a tab is used exactly when its buffer still names the file ("
+              + std::to_string(live) + " live)", sound == runs && live > 0);
+        CHECK("S12 ... before, " + std::to_string(foreignBefore) + " of them led to a document of another file", foreignBefore > 0);
     }
 
     std::printf("\n%s (%d failure%s)\n",

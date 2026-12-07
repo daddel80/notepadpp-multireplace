@@ -6002,6 +6002,13 @@ static std::wstring bufferFullPath(LRESULT bufID) {
     return path;
 }
 
+// The tab an open document of the scan shows in now. Not by the id alone: Notepad++ may hand a closed
+// document's id to the next one it opens, and Save As gives a document another file.
+static bool locateOpenScanDoc(const OpenScanDoc& doc, const std::filesystem::path& fp, int& viewOut, int& indexOut) {
+    return openDocPathKey(bufferFullPath(doc.bufID)) == openDocPathKey(fp.wstring())
+        && getViewIndexFromBufferID(static_cast<BufferID>(doc.bufID), viewOut, indexOut);
+}
+
 // The tabs a Find/Replace in Open Documents run visits: those of the visible views (a hidden
 // view cannot be activated), limited by Filter and Tab color while "All documents" is off.
 // Decided before the run, so the run activates only the tabs it searches.
@@ -6433,12 +6440,12 @@ void MultiReplace::handleReplaceInFiles() {
 
         if (openDoc && liveDocs) {
             int view = 0, index = 0;
-            if (getViewIndexFromBufferID(static_cast<BufferID>(openDoc->bufID), view, index)) {
+            if (locateOpenScanDoc(*openDoc, fp, view, index)) {
                 replaceInOpenDoc(view, index, fp);
                 if (aborted) break;
                 continue;
             }
-            // closed since the scan started: the disk copy is all that is left
+            // closed or saved under another name since the scan started: the disk copy is all that is left
         }
         else if (openDoc && openDoc->dirty) {
             guard.noteSkip(HiddenSciGuard::SkipReason::OpenUnsaved); continue;
