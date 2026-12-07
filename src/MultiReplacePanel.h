@@ -1210,6 +1210,8 @@ private:
     bool _editIsExpanded = false; // track expand state
     bool _isCancelRequested = false; // Flag to signal cancellation in Replace Files
     inline static bool  _isShuttingDown = false; // Flag to signal app shutdown
+    bool _followsOwner = false;      // inside WM_SHOWWINDOW while Notepad++ is minimized or restored
+    bool _hiddenWithOwner = false;   // hidden only because Notepad++ is minimized: the panel is still open
 
     CSVDocState::Store _csvDocs;      // CSV view of each document: column highlight, sort state, replaced bookmarks
     UINT_PTR _csvBuffer = 0;          // the document the panel's CSV view belongs to
@@ -1412,6 +1414,9 @@ private:
     static LRESULT CALLBACK listViewSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR uIDSubclass, DWORD_PTR dwRefData);
     void toggleEditExpand();
     void createContextMenu(HWND hwnd, POINT ptScreen, MenuState state);
+    void contextMenuPointsFromKeyboard(POINT& ptClick, POINT& ptMenu) const;
+    struct ListCell { int item = -1; int column = -1; };
+    ListCell listCellAt(POINT ptClient) const;
     MenuState checkMenuConditions(POINT ptScreen);
     void performItemAction(POINT pt, ItemAction action);
     void copySelectedItemsToClipboard();

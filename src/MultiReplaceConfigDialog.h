@@ -127,6 +127,7 @@ private:
     int _currentCategory = -1;
     DPIManager* _dpiMgr = nullptr;
     HFONT _hCategoryFont = nullptr;
+    bool _followsOwner = false;   // inside WM_SHOWWINDOW while Notepad++ is minimized or restored
 
     // Store user scale locally (from INI) to combine with System DPI
     double _userScaleFactor = 1.0;

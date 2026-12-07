@@ -963,7 +963,8 @@ void MultiReplace::signalShutdown() {
     // is a startup snapshot and would clobber direct INI edits the user
     // made during this session; the reload pulls those in before
     // PanelWasVisible is updated and saved.
-    const bool panelVisible = _instance && IsWindowVisible(_instance->_hSelf);
+    // Notepad++ closed while minimized: the panel is hidden with it and still counts as open
+    const bool panelVisible = _instance && (IsWindowVisible(_instance->_hSelf) || _instance->_hiddenWithOwner);
 
     if (panelVisible) {
         CFG.writeBool(GENERAL_INI_SECTION, GENERAL_INI_KEY_PANEL_WAS_VISIBLE, true);

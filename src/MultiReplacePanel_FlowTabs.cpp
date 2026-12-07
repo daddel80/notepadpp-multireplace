@@ -1017,6 +1017,7 @@ void MultiReplace::onTabToggleOnePass(int tabIndex)
         tdc.dwCommonButtons = TDCBF_OK_BUTTON;
         TaskDialogIndirect(&tdc, nullptr, nullptr, nullptr);
         CFG.writeBool(L"Options", L"OnePassIntroShown", true);
+        CFG.save(configFilePath());   // at once: with the panel closed at exit the INI is read anew before it is saved
     }
 }
 

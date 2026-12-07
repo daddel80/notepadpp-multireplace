@@ -3003,6 +3003,38 @@ void MultiReplace::createContextMenu(HWND hwnd, POINT ptScreen, MenuState state)
     }
 }
 
+// The list's context menu called from the keyboard: it acts on the Find cell of the focused row and opens below it
+void MultiReplace::contextMenuPointsFromKeyboard(POINT& ptClick, POINT& ptMenu) const {
+    RECT client{};
+    GetClientRect(_replaceListView, &client);
+    ptClick = { client.left, client.top };   // without a row: the corner of the list, no row under it
+    ptMenu = ptClick;
+
+    int row = ListView_GetNextItem(_replaceListView, -1, LVNI_FOCUSED);
+    if (row == -1) row = ListView_GetNextItem(_replaceListView, -1, LVNI_SELECTED);
+    if (row != -1) {
+        ListView_EnsureVisible(_replaceListView, row, FALSE);
+        RECT cell{}, visible{};
+        if (ListView_GetSubItemRect(_replaceListView, row, getColumnIndexFromID(ColumnID::Find), LVIR_LABEL, &cell)
+            && IntersectRect(&visible, &cell, &client)) {
+            ptClick = { (visible.left + visible.right) / 2, (visible.top + visible.bottom) / 2 };
+            ptMenu = { visible.left, visible.bottom };
+        }
+    }
+    ClientToScreen(_replaceListView, &ptClick);
+    ClientToScreen(_replaceListView, &ptMenu);
+}
+
+// The row and the column under a point of the list. The list answers itself, so dragged columns and scrolling count
+MultiReplace::ListCell MultiReplace::listCellAt(POINT ptClient) const {
+    LVHITTESTINFO row = {}, cell = {};
+    row.pt = cell.pt = ptClient;
+    ListCell result;
+    result.item = ListView_HitTest(_replaceListView, &row);
+    if (ListView_SubItemHitTest(_replaceListView, &cell) != -1) result.column = cell.iSubItem;
+    return result;
+}
+
 MenuState MultiReplace::checkMenuConditions(POINT ptScreen) {
     MenuState state;
 
@@ -3010,29 +3042,11 @@ MenuState MultiReplace::checkMenuConditions(POINT ptScreen) {
     POINT ptClient = ptScreen;
     ScreenToClient(_replaceListView, &ptClient);
 
-    // Hit-test the click location within the ListView
-    LVHITTESTINFO hitInfo = {};
-    hitInfo.pt = ptClient;
-    int hitTestResult = ListView_HitTest(_replaceListView, &hitInfo);
-    state.clickedOnItem = (hitTestResult != -1);
-
-    // Determine the clicked column
-    int clickedColumn = -1;
-    int totalWidth = 0;
-    HWND header = ListView_GetHeader(_replaceListView);
-    int columnCount = Header_GetItemCount(header);
-
-    // Iterate through the columns and calculate the total width
-    for (int i = 0; i < columnCount; ++i) {
-        totalWidth += ListView_GetColumnWidth(_replaceListView, i);
-        if (ptClient.x < totalWidth) {
-            clickedColumn = i;
-            break;
-        }
-    }
+    const ListCell clicked = listCellAt(ptClient);
+    state.clickedOnItem = (clicked.item != -1);
 
     // Map the clicked column to ColumnID, using a direct lookup in _columnIndices
-    ColumnID columnID = getColumnIDFromIndex(clickedColumn);
+    ColumnID columnID = (clicked.column != -1) ? getColumnIDFromIndex(clicked.column) : ColumnID::Invalid;
 
     // Enable editing if the clicked column is editable and currently visible
     state.canEdit = state.clickedOnItem && (
@@ -3075,37 +3089,8 @@ MenuState MultiReplace::checkMenuConditions(POINT ptScreen) {
 }
 
 void MultiReplace::performItemAction(POINT pt, ItemAction action) {
-    // Get the horizontal scroll offset
-    SCROLLINFO si = {};
-    si.cbSize = sizeof(si);
-    si.fMask = SIF_POS;
-    GetScrollInfo(_replaceListView, SB_HORZ, &si);
-    int scrollX = si.nPos;
-
-    // Adjust point based on horizontal scroll
-    POINT ptAdjusted = pt;
-    ptAdjusted.x += scrollX;
-
-    LVHITTESTINFO hitInfo = {};
-    hitInfo.pt = ptAdjusted; // Use adjusted coordinates
-    int hitTestResult = ListView_HitTest(_replaceListView, &hitInfo);
-
-    // Calculate the clicked column based on the adjusted X coordinate
-    int clickedColumn = -1;
-    int totalWidth = 0;
-    HWND header = ListView_GetHeader(_replaceListView);
-    int columnCount = Header_GetItemCount(header);
-
-    for (int i = 0; i < columnCount; ++i) {
-        totalWidth += ListView_GetColumnWidth(_replaceListView, i);
-        if (ptAdjusted.x < totalWidth) {
-            clickedColumn = i;
-            break; // Column found
-        }
-    }
-
-    // Correct mapping from clickedColumn to ColumnID
-    ColumnID columnID = getColumnIDFromIndex(clickedColumn);
+    const ListCell clicked = listCellAt(pt);
+    ColumnID columnID = (clicked.column != -1) ? getColumnIDFromIndex(clicked.column) : ColumnID::Invalid;
 
     switch (action) {
     case ItemAction::Undo:
@@ -3131,7 +3116,7 @@ void MultiReplace::performItemAction(POINT pt, ItemAction action) {
         if (columnID == ColumnID::Find ||
             columnID == ColumnID::Replace ||
             columnID == ColumnID::Comments) {
-            editTextAt(hitTestResult, columnID);
+            editTextAt(clicked.item, columnID);
         }
         else if (columnID == ColumnID::Selection ||
             columnID == ColumnID::WholeWord ||
@@ -3139,7 +3124,7 @@ void MultiReplace::performItemAction(POINT pt, ItemAction action) {
             columnID == ColumnID::FormulaSupport ||
             columnID == ColumnID::Extended ||
             columnID == ColumnID::Regex) {
-            toggleBooleanAt(hitTestResult, columnID);
+            toggleBooleanAt(clicked.item, columnID);
         }
         break;
     case ItemAction::Delete: {

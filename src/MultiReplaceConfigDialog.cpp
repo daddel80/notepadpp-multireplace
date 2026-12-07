@@ -386,10 +386,18 @@ intptr_t CALLBACK MultiReplaceConfigDialog::run_dlgProc(UINT message, WPARAM wPa
         return TRUE;
 
     case WM_SHOWWINDOW:
-        if (wParam == TRUE) {
+        // With lParam set the dialog just follows Notepad++, and Windows sends this once more without lParam
+        // while it hides or shows the dialog. Only a real opening reads the settings anew
+        if (lParam != 0) {
+            _followsOwner = true;
+            ::DefWindowProc(_hSelf, WM_SHOWWINDOW, wParam, lParam);
+            _followsOwner = false;
+            return TRUE;
+        }
+        if (wParam == TRUE && !_followsOwner) {
             loadSettingsToConfigUI(false);
         }
-        return TRUE;
+        return FALSE;
 
     case WM_NOTIFY:
     {

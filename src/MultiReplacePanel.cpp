@@ -2569,28 +2569,18 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
     {
         // Check if the right-click is on the ListView (not the header)
         if ((HWND)wParam == _replaceListView) {
-            POINT ptScreen;
-            ptScreen.x = LOWORD(lParam);
-            ptScreen.y = HIWORD(lParam);
-
-            // Virtual screen size (all monitors combined)
-            int virtualWidth = GetSystemMetrics(SM_CXVIRTUALSCREEN);
-            int virtualHeight = GetSystemMetrics(SM_CYVIRTUALSCREEN);
-
-            // Check if the x-coordinates are outside the expected range and adjust
-            if (ptScreen.x > virtualWidth) {
-                ptScreen.x -= 65536; // Adjust for potential overflow
+            // The click says what the menu acts on and where it opens. From the keyboard
+            // lParam is -1 and there is no click: the focused row stands in for it.
+            POINT ptClick = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+            POINT ptMenu = ptClick;
+            if (lParam == static_cast<LPARAM>(-1)) {
+                contextMenuPointsFromKeyboard(ptClick, ptMenu);
             }
 
-            // Check if the y-coordinates are outside the expected range and adjust
-            if (ptScreen.y > virtualHeight) {
-                ptScreen.y -= 65536; // Adjust for potential overflow
-            }
-
-            _contextMenuClickPoint = ptScreen; // Store initial click point for later action determination
+            _contextMenuClickPoint = ptClick; // Store initial click point for later action determination
             ScreenToClient(_replaceListView, &_contextMenuClickPoint); // Convert to client coordinates for hit testing
-            MenuState state = checkMenuConditions(ptScreen);
-            createContextMenu(_hSelf, ptScreen, state); // Show context menu
+            MenuState state = checkMenuConditions(ptClick);
+            createContextMenu(_hSelf, ptMenu, state); // Show context menu
             return TRUE;
         }
 
@@ -2612,6 +2602,18 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
 
     case WM_SHOWWINDOW:
     {
+        // Notepad++ minimized or restored (lParam is set then): the panel only follows its owner, nothing was
+        // opened or closed. Windows sends this once more without lParam while it hides or shows the panel
+        if (lParam != 0) {
+            _followsOwner = true;
+            ::DefWindowProc(_hSelf, WM_SHOWWINDOW, wParam, lParam);
+            _followsOwner = false;
+            _hiddenWithOwner = (wParam == FALSE);
+            return TRUE;
+        }
+        if (_followsOwner) return 0;
+        _hiddenWithOwner = false;
+
         if (wParam == TRUE) {
             pickupSelectionIntoFindEdit();
 
@@ -2636,8 +2638,8 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
             }
         }
         else {
-            handleClearTextMarksButton();
-            handleClearDelimiterState();
+            // The marks of Mark Matches stay until they are cleared; what belongs to the open panel ends
+            if (!_isShuttingDown) handleClearDelimiterState();
             parkCSVView();
             releaseAllSelectionScopes();
 
@@ -3274,23 +3276,9 @@ INT_PTR MultiReplace::onCommand(WPARAM wParam)
     {
         closeDebugWindow(); // Close the formula debug window if it is open
 
-        // Hand the docked strip back before hiding. EndDialog()
-        // already hides the dialog, so the later ShowWindow(SW_HIDE)
-        // is a no-op and WM_SHOWWINDOW never fires. Park the dock
-        // state so a re-open re-engages, same as the hide path.
-        if (_tandemDocked && !_isShuttingDown) {
-            _tandemSuspendedByHide = true;
-            tandemReleaseHostStrip(_tandemDockEdge);
-            _tandemDocked = false;
-        }
-
-        // The remembered areas end with the panel, as on the hide path; so do Flow Tabs and column highlighting
-        releaseAllSelectionScopes();
-        if (!_isShuttingDown) handleClearDelimiterState();
-        parkCSVView();
-
-        EndDialog(_hSelf, 0);
-        g_multiReplace.display(false);
+        // Hidden as by the menu command, WM_SHOWWINDOW ends what belongs to the open panel. Not EndDialog:
+        // Windows does not show an ended dialog again when Notepad++ comes back from minimized
+        display(false);
         return TRUE;
     }
 
@@ -3939,7 +3927,7 @@ INT_PTR MultiReplace::onCommand(WPARAM wParam)
     case IDM_COPY_DATA_TO_FIELDS:
     {
         NMITEMACTIVATE nmia = {};
-        nmia.iItem = ListView_HitTest(_replaceListView, &_contextMenuClickPoint);
+        nmia.iItem = listCellAt(_contextMenuClickPoint).item;
         handleCopyBack(&nmia);
         return TRUE;
     }
