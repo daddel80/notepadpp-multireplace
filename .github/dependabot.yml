@@ -10,4 +10,8 @@ updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "semiannually"
+    groups:
+      actions:
+        patterns:
+          - "*"
