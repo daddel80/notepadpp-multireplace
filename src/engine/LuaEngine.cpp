@@ -575,25 +575,18 @@ namespace MultiReplaceEngine {
 
     void LuaEngine::applyLuaSafeMode(lua_State* L)
     {
-        auto removeGlobal = [&](const char* name) {
+        // The script swaps what reaches the system for guards and keeps the clock functions of os;
+        // string/table/math/utf8/base stay as they are
+        if (luaL_loadstring(L, LUA_SAFE_MODE_CODE) == LUA_OK && lua_pcall(L, 0, 0, 0) == LUA_OK) {
+            return;
+        }
+        lua_pop(L, 1);
+
+        // Should the script fail, plain removal still holds
+        for (const char* name : { "dofile", "load", "loadfile", "require", "collectgarbage", "os", "io", "package", "debug" }) {
             lua_pushnil(L);
             setGlobalRaw(L, name);
-            };
-
-        // Remove dangerous base functions
-        removeGlobal("dofile");
-        removeGlobal("load");
-        removeGlobal("loadfile");
-        removeGlobal("require");
-        removeGlobal("collectgarbage");
-
-        // Remove whole libraries
-        removeGlobal("os");
-        removeGlobal("io");
-        removeGlobal("package");
-        removeGlobal("debug");
-
-        // Keep string/table/math/utf8/base intact.
+        }
     }
 
 } // namespace MultiReplaceEngine

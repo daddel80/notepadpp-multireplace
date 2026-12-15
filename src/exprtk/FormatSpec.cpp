@@ -26,6 +26,7 @@
 #include <cwchar>
 #include <locale.h>
 #include <string>
+#include <string_view>
 #if !defined(_WIN32)
 #include <locale>     // newlocale / wcsftime_l live here on glibc
 #endif
@@ -654,6 +655,30 @@ namespace FormatSpec {
             return applyFrame(spec, body, codepointCount, eff);
         }
 
+        // The date specifiers the Windows C runtime knows, each also after '#'. On any other its invalid
+        // parameter handler ends the process, so a pattern is checked before it gets there.
+        constexpr std::wstring_view DATE_SPECIFIERS = L"aAbBcCdDeFgGhHIjmMnprRStTuUVwWxXyYzZ%";
+
+        // What is wrong with the first specifier the runtime does not know, empty if it knows all
+        std::string dateSpecifierError(const std::wstring& pattern) {
+            for (std::size_t i = 0; i < pattern.size(); ++i) {
+                if (pattern[i] != L'%') continue;
+                const bool alternate = i + 1 < pattern.size() && pattern[i + 1] == L'#';
+                const std::size_t code = i + (alternate ? 2 : 1);
+                if (code >= pattern.size()) {
+                    return "Date pattern ends inside a specifier (write %% for a percent sign)";
+                }
+                const wchar_t c = pattern[code];
+                if (DATE_SPECIFIERS.find(c) == std::wstring_view::npos) {
+                    std::string shown = alternate ? "%#" : "%";
+                    if (c > L' ' && c < 0x7F) shown += static_cast<char>(c);
+                    return "Unknown date specifier '" + shown + "'";
+                }
+                i = code;
+            }
+            return {};
+        }
+
         // Form: d:<strftime fmt> or d:utc:<strftime fmt>
         // Caller has already verified that s starts with "d:".
         Spec parseDate(const std::wstring& s) {
@@ -673,6 +698,11 @@ namespace FormatSpec {
 
             if (body.empty()) {
                 return makeError("Date spec is empty (need a strftime pattern after 'd:')");
+            }
+
+            const std::string specifierError = dateSpecifierError(body);
+            if (!specifierError.empty()) {
+                return makeError(specifierError);
             }
 
             // Keep the pattern as wchar_t: wcsftime consumes it directly,

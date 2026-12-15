@@ -410,6 +410,32 @@ int main(int argc, char** argv) {
     checkParseError(L"d:",                   "date empty pattern");
     checkParseError(L"d:utc:",                  "date only utc marker");
 
+    // A specifier the Windows C runtime does not know is a parse error
+    checkParseError(L"d:%Y-%m-%d %k",        "date unknown specifier");
+    checkParseError(L"d:utc:%Q",             "date unknown specifier after utc");
+    checkParseError(L"d:%Ey",                "date E modifier");
+    checkParseError(L"d:%-d",                "date glibc flag");
+    checkParseError(L"d:%#k",                "date unknown specifier after #");
+    checkParseError(L"d:%Y %",               "date ends after %");
+    checkParseError(L"d:%Y %#",              "date ends after %#");
+    checkParseError(L"d:%\u00E4",            "date non-ASCII specifier");
+    check(L"d:utc:100%%",           0.0,          L"100%",               "date literal percent");
+
+    // Every specifier it knows parses and formats, plain and after '#'
+    for (const wchar_t c : std::wstring(L"aAbBcCdDeFgGhHIjmMnprRStTuUVwWxXyYzZ%")) {
+        for (const wchar_t* prefix : { L"d:utc:%", L"d:utc:%#" }) {
+            const auto sp = FormatSpec::parse(std::wstring(prefix) + c);
+            if (sp.valid) {
+                (void)FormatSpec::apply(sp, 1700000000.0);
+                ++passed;
+            }
+            else {
+                ++failed;
+                std::wcout << L"FAIL [date specifier " << prefix << c << L"]\n";
+            }
+        }
+    }
+
     // Date negative timestamp returns empty (defensive, would have been
     // routed through dialog upstream).
     {

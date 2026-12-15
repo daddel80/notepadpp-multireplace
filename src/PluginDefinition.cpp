@@ -131,8 +131,9 @@ bool setCommand(size_t index, TCHAR* cmdName, PFUNCPLUGINCMD pFunc, ShortcutKey*
     if (!pFunc && !isSeparator)
         return false;
 
+    // A name from languages.ini may be longer than the field
     if (cmdName)
-        lstrcpy(g_funcItem[index]._itemName, cmdName);
+        (void)lstrcpyn(g_funcItem[index]._itemName, cmdName, nbChar);
     else
         g_funcItem[index]._itemName[0] = 0;
 

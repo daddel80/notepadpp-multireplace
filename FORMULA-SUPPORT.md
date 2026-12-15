@@ -1420,7 +1420,7 @@ Grammar:
 
 Treats the value as a Unix timestamp (seconds since 1970-01-01 UTC) and formats it through `strftime`. A bare `d:` is all you need — it renders in the machine's local time zone. The `utc:` keyword is **optional** and only switches the output to UTC; it is not required for `d:` to work. Only the exact prefix `utc:` is the marker, so a pattern that itself contains colons (e.g. `%H:%M:%S`) is read correctly. An optional frame may precede the marker (see [Frame before a marker](#frame-before-a-marker)).
 
-The pattern accepts any standard strftime specifier. Literal text between specifiers is passed through verbatim. Common specifiers:
+The pattern takes the strftime specifiers of the Windows C runtime; any other is reported as an error. Literal text between specifiers is passed through verbatim. Common specifiers:
 
 | Specifier   | Meaning                                                    |
 |-------------|------------------------------------------------------------|

@@ -21,6 +21,7 @@
 //   L. several statements ending in text: text, not the number ExprTk gives the last statement
 //   N. several statements ending in a number or a comparison stay numeric
 //   R. return [...] keeps its path
+//   V. vectors of unequal length: an assignment computes over the shorter one
 //
 // Build (from src/tests):
 //   g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined -I.. -o exprtk_string_qa exprtk_string_qa.cpp
@@ -83,6 +84,10 @@ int main()
 
     check("R1", "var y := x; return [y > 1 ? 'A' : 'B']", 2, "R:A");
     check("R2", "return ['abc']", 0, "R:abc");
+
+    check("V1", "var b[3] := {1,2,3}; var r[2] := b + b; sum(r)", 0, "N:6");
+    check("V2", "var a[2] := {1,2}; var b[3] := {1,2,3}; var r[2]; r := (x > 0 ? b : a) * 2; sum(r)", 1, "N:6");
+    check("V3", "var a[2] := {1,2}; var b[3] := {1,2,3}; a := b; sum(a)", 0, "N:3");
 
     std::printf("\n%s (%d failure%s)\n", failures == 0 ? "ALL CHECKS PASSED" : "CHECKS FAILED", failures, failures == 1 ? "" : "s");
     return failures == 0 ? 0 : 1;

@@ -154,7 +154,7 @@ The **CSV** scope limits search and replace to chosen columns and adds tools for
   - Undo and Redo step through switching alignment on and off like through any other edit; the document keeps its saved state.
   - MultiReplace functions that change text (Replace, Replace All, sorting, deleting columns or duplicates) remove the alignment first and align again afterwards.
   - Notepad++'s change history marks of the document are cleared when the alignment is switched on or off.
-  - Read-only documents, and documents whose tab stops another plugin already sets (for example Columns++ with elastic tabstops), are not aligned; the status line says why.
+  - Read-only documents, and documents whose tab stops another plugin already sets, are not aligned; the status line says why.
 - **Duplicate Line Detection** — Identifies and marks duplicate rows based on specified columns.
   - The first occurrence of each group is kept; only subsequent duplicates are marked.
   - After detection, a dialog offers the option to delete duplicates or keep them for inspection.
@@ -519,7 +519,7 @@ Some advanced options are not exposed in the UI and can only be configured by ed
 
 | Section | Key | Default | Description |
 |---------|-----|---------|-------------|
-| `[Lua]` | `SafeMode` | `0` | When set to `1`, removes the Lua functions and libraries that reach the file system, load code or control the interpreter (`os`, `io`, `package`, `debug`, `dofile`, `load`, `loadfile`, `require`, `collectgarbage`). `lkp`, `lvars` and `lcmd` keep working, but code in an `lcmd` file cannot use `io` or `os` either. |
+| `[Lua]` | `SafeMode` | `0` | When set to `1`, a formula cannot reach the file system, start programs, load code or control the interpreter: `io`, `package`, `debug`, `dofile`, `load`, `loadfile`, `require` and `collectgarbage` are switched off, and `os` keeps only `date`, `time`, `clock` and `difftime`. A formula that uses one of them stops with a message naming it. `lkp`, `lvars` and `lcmd` keep working; code in an `lcmd` file is restricted in the same way. With the default `0` a formula can do whatever a Lua script can, so set `1` before running a list from someone else. |
 | `[ListView]` | `DimIntensity` | `50` | Controls how strongly the list is dimmed when inactive (with **Keep list always visible** enabled or during a Ctrl+Shift bypass). Range: `0` (no dimming, list looks identical whether active or not) to `100` (text fully blended into background). Changes take effect after restarting Notepad++. |
 | `[Interface]` | `TabMaxLength` | `15` | Maximum number of characters shown in tab labels before truncation with an ellipsis (…). Increase for longer logical names, decrease for a more compact tab bar. The full name remains visible in the tab tooltip regardless of this setting. Range: `4` to `60`. Changes take effect after restarting Notepad++. |
 | `[ReplaceInFiles]` | `LoadThreads` | `auto` | Worker threads that load files ahead of the search in *Find/Replace in Files*. `auto`: 8 on network drives, 1 on optical drives, hard disks, and external USB/FireWire disks that do not report whether they are an SSD, and 4 on all other drives such as SSDs, USB sticks and SD cards. `1` to `8` sets the number; `0` loads every file on the main thread as before (for troubleshooting). Changes take effect after restarting Notepad++. |

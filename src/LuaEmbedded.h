@@ -370,4 +370,32 @@ end
 
 )";
 
+
+// ---------- [Lua] SafeMode: what reaches files, programs or the interpreter names itself and stops ----------
+static const char* const LUA_SAFE_MODE_CODE = R"(
+local SWITCHED_OFF = " is switched off by [Lua] SafeMode in MultiReplace.ini"
+
+-- A library keeps the entries given; asking for one of the names (or for any, without names) raises.
+local function guard(lib, kept, names)
+  return setmetatable(kept, {
+    __index = function(_, key)
+      if names == nil or names[key] then
+        error("'" .. lib .. "." .. tostring(key) .. "'" .. SWITCHED_OFF, 2)
+      end
+    end,
+    __metatable = false,
+  })
+end
+
+os = guard("os", { date = os.date, time = os.time, clock = os.clock, difftime = os.difftime },
+  { execute = true, exit = true, getenv = true, remove = true, rename = true, setlocale = true, tmpname = true })
+io = guard("io", {})
+package = guard("package", {})
+debug = guard("debug", {})
+
+for _, name in ipairs({ "dofile", "load", "loadfile", "require", "collectgarbage" }) do
+  _G[name] = function() error("'" .. name .. "'" .. SWITCHED_OFF, 2) end
+end
+)";
+
 #endif // LUA_EMBEDDED_H
