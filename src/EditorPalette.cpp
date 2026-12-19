@@ -127,7 +127,8 @@ namespace EditorPalette {
     {
         text &= 0xFFFFFF;
         background &= 0xFFFFFF;
-        const double wanted = std::max(DIMMED_CONTRAST, std::pow(contrast(text, background), DIMMED_SHARE));
+        const double share = isDark(background) ? DIMMED_SHARE_DARK : DIMMED_SHARE_LIGHT;
+        const double wanted = std::max(DIMMED_CONTRAST, std::pow(contrast(text, background), share));
         Color result = text;
         for (int step = 1; step <= STEPS; ++step) {
             const Color candidate = blend(background, text, step * 255 / STEPS);

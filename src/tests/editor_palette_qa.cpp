@@ -27,9 +27,9 @@
 //   E. the default themes of Notepad++ keep their look: marks, frames, fills, column colors, Result Dock
 //   F. every shipped theme with the colors MR uses: marks, frames, column text and labels keep their
 //      contrast, and a fill whose alpha is lowered still stands out (CIELAB difference of at least 5)
-//   G. dimmed: the last step towards the background that keeps DIMMED_SHARE of the text's contrast and
-//      DIMMED_CONTRAST; band: the first step towards the text that stands BAND_CONTRAST off the background,
-//      never below the text's FILL_CONTRAST; both on the ramp, random colors and every shipped theme
+//   G. dimmed: the last step towards the background that keeps the share of the text's contrast its background
+//      asks for and DIMMED_CONTRAST; band: the first step towards the text that stands BAND_CONTRAST off the
+//      background, never below the text's FILL_CONTRAST; both on the ramp, random colors and every shipped theme
 // Build (from src/tests):
 //   g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined -I.. -o editor_palette_qa editor_palette_qa.cpp ../EditorPalette.cpp
 //   cl /std:c++17 /EHsc /I.. editor_palette_qa.cpp ..\EditorPalette.cpp /Fe:editor_palette_qa.exe
@@ -224,7 +224,8 @@ static void checkDimmed(const std::string& where, Color text, Color background)
 {
     const Color d = dimmed(text, background);
     const std::string name = where + " dimmed " + hex(text) + " on " + hex(background);
-    const double wanted = std::max(DIMMED_CONTRAST, std::pow(contrast(text, background), DIMMED_SHARE));
+    const double share = isDark(background) ? DIMMED_SHARE_DARK : DIMMED_SHARE_LIGHT;
+    const double wanted = std::max(DIMMED_CONTRAST, std::pow(contrast(text, background), share));
     int at = -1;
     for (int step = 0; step <= 64 && at < 0; ++step) if (stepTowards(text, background, step) == d) at = step;
     check(name + ": on the way to the background", at >= 0);
@@ -438,7 +439,7 @@ int main(int argc, char** argv)
         const ShippedTheme l = shipped("stylers.model");
         const ShippedTheme d = shipped("DarkModeDefault");
         const Color dl = dimmed(l.text, l.background), dd = dimmed(d.text, d.background);
-        check("G: light default: dimmed about a third of the way, " + hex(dl), dl >= 0x505050 && dl <= 0x565656);
+        check("G: light default: dimmed half of the way, " + hex(dl), dl >= 0x7B7B7B && dl <= 0x838383);
         check("G: dark default: dimmed about two fifths of the way, " + hex(dd),
             (dd & 0xFF) >= 0x92 && (dd & 0xFF) <= 0xA0 && contrast(dd, d.background) >= 3.6);
         check("G: dark default: the band reaches its contrast", contrast(band(d.background, d.text), d.background) >= BAND_CONTRAST);
