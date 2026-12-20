@@ -36,6 +36,7 @@
 #include "ReplaceMarks.h"
 #include "ResultDock.h"
 #include "RunOptions.h"
+#include "RunState.h"
 #include "SciUndoGuard.h"
 #include "SelectionFrame.h"
 #include "StaticDialog/resource.h"
@@ -901,11 +902,6 @@ private:
     bool _isReplaceInFiles = false;   // True if replacing in files, false for current document only.
     bool _debugModeEnabled = false;  // Debug Mode checkbox state
     bool _markReplacementsEnabled = false;  // Mark Replacements from the plugin menu, kept in the INI
-    // Set when the user clicks "Run to End" in the debug window: silences
-    // the per-match dialog for the remainder of the current run without
-    // touching the persistent _debugModeEnabled toggle. Reset to false at
-    // the start of each run.
-    bool _debugSkipForRun = false;
     bool _isFindAllInDocs = false;
     bool _isFindAllInFiles = false;
     bool _listSearchBarVisible = false;
@@ -977,7 +973,6 @@ private:
     const std::vector<int> _darkModeColumnColors = { 0x553333, 0x335577, 0x225522, 0x553355, 0x335555, 0x555522, 0x774444, 0x225555, 0x553366, 0x336633 };
 
     // Data-related variables
-    size_t _markedStringsCount = 0;
     bool _allSelected = true;
     std::map<ColumnID, SortDirection> _columnSortOrder;
     std::vector<size_t> _unsortedOrder;   // entry ids in the order before the list was sorted; going back to unsorted restores it
@@ -1003,7 +998,6 @@ private:
     size_t _currentRuleIndex = SIZE_MAX; // List entry of the running formula; SIZE_MAX outside the list
     Sci_Position _currentMatchPos = -1;  // Match position for the formula error texts; -1 without a match
     Sci_Position _currentMatchLen = 0;   // Its length, checked after the debug window waited
-    std::wstring _runStopReason;         // Why the run stopped when no dialog said it; ends the summary of a run over several documents
     bool _isColumnHighlighted = false;
     SIZE_T _csvHeaderLinesCount = 1; // Header rows excluded from sort and dedup (find/replace always searches every line)
     inline static POINT _debugWindowPosition{ CW_USEDEFAULT, CW_USEDEFAULT };
@@ -1123,7 +1117,6 @@ private:
     inline static bool _muteSounds = false;                // Status for Bell if String hasn't been found
     inline static bool _doubleClickEditsEnabled = true;    // Double click to Edit List entries
     inline static bool _highlightMatchEnabled = true;      // HighlightMatch during Find in List
-    bool _bulkReplaceInProgress = false;                  // one-pass walk: mute per-hit list highlight
     bool _searchRefused = false;                          // performSingleSearch refused the engine's answer (invalid pattern, exception, match ending before its start)
     inline static bool _isHoverTextEnabled = true;         // Important to set on false as TIMER will be triggered at startup.
     inline static int  _editFieldSize = 5;                 // Size of the edit field for find/replace input
@@ -1196,11 +1189,7 @@ private:
     SelectionRange _lastFindResult = { -1, -1 };
     ListHitWalk::Walk _listWalk;                        // Find Next and Find Previous through the hits of the list
     inline static unsigned long long _textEdits = 0;    // the text changes Notepad++ reported
-    int _lastTotalReplaceCount = 0;
-    // Replace in Files on an open document: verify replacement conversions
-    // against the document codepage (convertReplacementW) and remember a miss.
-    bool _strictReplaceCodepage = false;
-    bool _replaceCodepageLossy = false;
+    RunState* _run = nullptr;                           // the run in progress, for its dialogs and the Cancel button
     void adjustSelectionScope(Sci_Position replacePos, Sci_Position oldLen, Sci_Position newLen);
 
     inline static HWND  _hDebugWnd = nullptr; // Handle for the debug window
@@ -1209,7 +1198,6 @@ private:
     bool _isHoverTextSuppressed = false;    // Temporarily suppress HoverText to avoid flickering when Edit in list is open
 
     bool _editIsExpanded = false; // track expand state
-    bool _isCancelRequested = false; // Flag to signal cancellation in Replace Files
     inline static bool  _isShuttingDown = false; // Flag to signal app shutdown
     bool _followsOwner = false;      // inside WM_SHOWWINDOW while Notepad++ is minimized or restored
     bool _hiddenWithOwner = false;   // hidden only because Notepad++ is minimized: the panel is still open
@@ -1449,15 +1437,29 @@ private:
     // A match replaceOne() did not replace stays as it is; a failed formula or "Stop" in the debug window ends the run
     enum class ReplaceOutcome { Replaced, NotReplaced, FormulaFailed };
     void replaceAllInOpenedDocs();
+    // The run in progress is known to the panel while its handler is on the stack
+    struct ActiveRun {
+        MultiReplace& _panel; RunState* _previous;
+        ActiveRun(MultiReplace& panel, RunState& run) : _panel(panel), _previous(panel._run) { _panel._run = &run; }
+        ~ActiveRun() { _panel._run = _previous; }
+    };
+    // The list takes the counts of a document when its run ends, however it ends
+    struct ShowRunCounts {
+        MultiReplace& _panel; const RunResult& _counts;
+        ~ShowRunCounts() { _panel.applyRunCounts(_counts); }
+    };
+    size_t countedEntries(const RunOptions& options) const { return options.useList ? _replaceListData.size() : 0; }
+    void startRunTotals(RunResult& total, bool replaces) const;   // the sums of a run over several documents
+    void applyRunCounts(const RunResult& counts);                 // the one place where counts reach the list
     bool handleReplaceAllButton();
-    bool replaceInDocument(const RunOptions& options, const std::filesystem::path* explicitPath = nullptr);   // one document of a run
+    bool replaceInDocument(const RunOptions& options, RunState& run, const std::filesystem::path* explicitPath = nullptr);   // one document of a run
     bool matchSelectionUsable(const MatchSelection& matches);     // "Replace at matches" without its hit numbers ends the run
     void handleReplaceButton();
-    void startReplaceRun();                                       // run-scoped state, once per click
+    void startReplaceRun();                                       // once per click, before the first document
     void noteRunStop(const std::wstring& reason);                 // a stop no dialog reported, in the status line
     void showRunStatus(std::wstring message, MessageStatus status);   // with the engine's end-of-run summary
-    ReplaceOutcome replaceOne(const ReplaceItemData& itemData, const SelectionInfo& selection, SearchResult& searchResult, Sci_Position& newPos, size_t itemIndex, const SearchContext& context, int cnt = 1, int lcnt = 1, Sci_Position verifyFrom = -1); // verifyFrom: start of the confirming search, default the match itself
-    bool replaceAll(const ReplaceItemData& itemData, int& findCount, int& replaceCount, Sci_Position startPos, const size_t itemIndex, const RunOptions& options);
+    ReplaceOutcome replaceOne(const ReplaceItemData& itemData, const SelectionInfo& selection, SearchResult& searchResult, Sci_Position& newPos, size_t itemIndex, const SearchContext& context, RunState& run, int cnt = 1, int lcnt = 1, Sci_Position verifyFrom = -1); // verifyFrom: start of the confirming search, default the match itself
+    bool replaceAll(const ReplaceItemData& itemData, int& findCount, int& replaceCount, Sci_Position startPos, const size_t itemIndex, const RunOptions& options, RunState& run);
     Sci_Position performReplace(const std::string& replaceTextUTF8, Sci_Position pos, Sci_Position length);
     Sci_Position performRegexReplace(const std::string& replaceTextUTF8, Sci_Position pos, Sci_Position length);
     void updateLineDelimiterAfterReplace(Sci_Position pos);
@@ -1482,6 +1484,9 @@ private:
     MultiReplaceEngine::IFormulaEngineHost::RecoverableErrorChoice
         showRecoverableErrorDialog(const std::string& engineName,
             const std::string& details) override;
+    MultiReplaceEngine::IFormulaEngineHost::RecoverableErrorChoice
+        runRecoverableErrorDialog(const std::string& engineName,
+            const std::string& details);
     bool         isFormulaErrorDialogEnabled() const override;
     bool         isLuaSafeModeEnabled()    const override;
     bool         isDebugModeEnabled()      const override;
@@ -1535,7 +1540,7 @@ private:
     bool handleBrowseDirectoryButton();
     void handleReplaceInFiles();
     bool collectScanFiles(const std::wstring& dir, bool recurse, bool includeHidden,
-        HiddenSciGuard& guard, std::vector<std::filesystem::path>& files);
+        HiddenSciGuard& guard, std::vector<std::filesystem::path>& files, const RunState& run);
     // Scan reporting. "searched" always means files whose content was actually
     // loaded and searched - skipped files are never counted as searched.
     std::wstring buildSkipBreakdown(const HiddenSciGuard& guard) const;
@@ -1724,7 +1729,7 @@ private:
 #pragma region Utilities
     std::string convertAndExtendW(const std::wstring& input, bool extended, UINT cp) const;
     std::string convertAndExtendW(const std::wstring& input, bool extended);
-    std::string convertReplacementW(const std::wstring& input, bool extended, UINT cp, bool& lossy) const;
+    std::string convertReplacementW(const std::wstring& input, bool extended, UINT cp, bool strict, bool& lossy) const;
     static void addStringToComboBoxHistory(HWND hComboBox, const std::wstring& str, int maxItems = 100);
     std::wstring getTextFromDialogItem(HWND hwnd, int itemID) const;
     void setTextInDialogItem(HWND hDlg, int itemID, const std::wstring& text);
@@ -1819,7 +1824,7 @@ private:
     void onTabRename(int tabIndex);
     void onTabDuplicate(int tabIndex);
     void onTabToggleOnePass(int tabIndex);
-    bool onePassReplaceAll(const SearchContext& startCtx, Sci_Position fixedStart, int& totalReplaceCount, const RunOptions& options);
+    bool onePassReplaceAll(const SearchContext& startCtx, Sci_Position fixedStart, int& totalReplaceCount, const RunOptions& options, RunState& run);
     void onTabClose(int tabIndex);
     void onTabCloseOthers(int keepTabIndex);
     void onTabCloseAll();

@@ -610,9 +610,9 @@ LRESULT CALLBACK MultiReplace::debugWindowProc(HWND hwnd, UINT msg, WPARAM wPara
         }
         else if (LOWORD(wParam) == 5) {  // Run to End: silence dialog for the rest of this run
             // The engines read the flag through isDebugRunSilenced(), also over
-            // DEBUG=true in a script; the next run clears it, the toggle stays.
-            if (_instance) {
-                _instance->_debugSkipForRun = true;
+            // DEBUG=true in a script; it ends with the run, the toggle stays.
+            if (_instance && _instance->_run) {
+                _instance->_run->debugSkip = true;
             }
             _debugWindowResponse = 2;  // continue (same semantics as Next)
 

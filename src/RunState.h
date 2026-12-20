@@ -1,0 +1,67 @@
+﻿// This file is part of the MultiReplace plugin for Notepad++.
+// Copyright (C) 2026 Thomas Knoefel
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+#pragma once
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+// What a run counts and the switches that hold while it runs. One RunState belongs to one click.
+
+struct RunResult {
+    std::vector<int> finds;             // per list entry as its count column shows it, -1 for none; empty without the list
+    std::vector<int> replaces;
+    int replaced = 0;
+    bool lossy = false;                 // a replacement did not survive the codepage of its document
+
+    void reset(std::size_t entries)
+    {
+        finds.assign(entries, -1);
+        replaces.assign(entries, -1);
+        replaced = 0;
+        lossy = false;
+    }
+
+    // findCount: -2 takes the count away, -1 leaves it. replaceCount: -1 leaves it.
+    void count(std::size_t entry, int findCount, int replaceCount = -1)
+    {
+        if (entry >= finds.size()) return;
+        if (findCount == -2) finds[entry] = -1;
+        else if (findCount != -1) finds[entry] = findCount;
+        if (replaceCount != -1) replaces[entry] = replaceCount;
+    }
+
+    // A document joins the sum of its run; an entry the sum does not count stays without
+    void add(const RunResult& document)
+    {
+        for (std::size_t i = 0; i < finds.size() && i < document.finds.size(); ++i) {
+            if (finds[i] >= 0 && document.finds[i] > 0) finds[i] += document.finds[i];
+            if (replaces[i] >= 0 && document.replaces[i] > 0) replaces[i] += document.replaces[i];
+        }
+        replaced += document.replaced;
+    }
+};
+
+struct RunState {
+    RunResult document;                 // of the document the run is in
+    RunResult total;                    // over the documents of the run
+    std::wstring stopReason;            // why the run stopped when no dialog said it
+    bool debugSkip = false;             // "Run to End" in the debug window, for the rest of the run
+    bool cancelRequested = false;
+    bool bulk = false;                  // one-pass walk: no list highlight per hit
+    bool strictCodepage = false;        // open document in a run over files: a replacement its codepage cannot hold is noted
+};

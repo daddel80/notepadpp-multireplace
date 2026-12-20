@@ -984,7 +984,7 @@ void MultiReplace::signalShutdown() {
 
     if (_instance) {
         _instance->_isShuttingDown = true;
-        _instance->_isCancelRequested = true; // Also trigger the cancel flag
+        if (_instance->_run) _instance->_run->cancelRequested = true; // Also trigger the cancel flag
     }
 }
 

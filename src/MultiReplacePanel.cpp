@@ -3873,7 +3873,7 @@ INT_PTR MultiReplace::onCommand(WPARAM wParam)
 
     case IDC_CANCEL_REPLACE_BUTTON:
     {
-        _isCancelRequested = true;
+        if (_run) _run->cancelRequested = true;
         return TRUE;
     }
 
@@ -4217,6 +4217,8 @@ void MultiReplace::replaceAllInOpenedDocs()
 {
     const UiState ui = readUiState(RunKind::ReplaceInDocs);
     const RunOptions options = makeRunOptions(ui);
+    RunState run;
+    ActiveRun active(*this, run);
 
     // Fail fast before confirming: asking "really replace in all docs"
     // makes no sense when nothing in the list can actually run.
@@ -4231,7 +4233,7 @@ void MultiReplace::replaceAllInOpenedDocs()
         }
     }
     else {
-        // History once for the run, as in Replace in Files; the documents themselves run in Docs scope
+        // History once for the run, as in Replace in Files; the documents themselves record none
         addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_FIND_EDIT), options.single.findText);
         addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_REPLACE_EDIT), options.single.replaceText);
     }
@@ -4265,9 +4267,7 @@ void MultiReplace::replaceAllInOpenedDocs()
 
     // Reset the UI counters before starting
     resetCountColumns();
-    std::vector<int> listFindTotals(_replaceListData.size(), 0);
-    std::vector<int> listReplaceTotals(_replaceListData.size(), 0);
-    int grandTotalReplace = 0;
+    startRunTotals(run.total, /*replaces=*/true);
 
     // The run switches tabs itself: the editor returns to its documents on exit
     DocCycleGuard cycle;
@@ -4288,16 +4288,9 @@ void MultiReplace::replaceAllInOpenedDocs()
 
         // The document's run converts the column input once more
         if (options.columnMode && !parseColumnAndDelimiterData(options.columns)) return false;
-        if (!replaceInDocument(options)) return false; // aborted via Stop/Error
-        grandTotalReplace += _lastTotalReplaceCount;
-
-        // Accumulate the per-list-entry counters from the UI
-        for (size_t j = 0; j < _replaceListData.size(); ++j) {
-            int f = (_replaceListData[j].findCount > -1) ? _replaceListData[j].findCount : 0;
-            int r = (_replaceListData[j].replaceCount > -1) ? _replaceListData[j].replaceCount : 0;
-            listFindTotals[j] += f;
-            listReplaceTotals[j] += r;
-        }
+        run.document.reset(countedEntries(options));
+        if (!replaceInDocument(options, run)) return false; // aborted via Stop/Error
+        run.total.add(run.document);
         resetCountColumns();
         return true;
         };
@@ -4309,29 +4302,25 @@ void MultiReplace::replaceAllInOpenedDocs()
     discardDelimiterSnapshot();
     cycle.restore();
 
-    // Write back only the enabled entries that search; an empty Find is an init entry
-    for (size_t j = 0; j < _replaceListData.size(); ++j) {
-        if (!_replaceListData[j].isEnabled || _replaceListData[j].findText.empty()) continue;
-        updateCountColumns(j, listFindTotals[j], listReplaceTotals[j]);
-    }
+    applyRunCounts(run.total);
     refreshUIListView();
 
     // Show summary: total replacements across all documents. When the
     // scope excluded documents, append how many were searched vs. excluded.
     std::wstring docsSummary = LM.get(L"status_replace_in_docs_summary",
-        { StringUtils::formatNumber(grandTotalReplace) });
+        { StringUtils::formatNumber(run.total.replaced) });
     if (scope.excluded() > 0)
         docsSummary += LM.get(L"status_docs_filtered",
             { StringUtils::formatNumber(docsSearched), StringUtils::formatNumber(scope.excluded()) });
-    if (!_runStopReason.empty())
-        docsSummary += L" - " + _runStopReason;
-    showRunStatus(docsSummary, _runStopReason.empty() ? MessageStatus::Success : MessageStatus::Error);
+    if (!run.stopReason.empty())
+        docsSummary += L" - " + run.stopReason;
+    showRunStatus(docsSummary, run.stopReason.empty() ? MessageStatus::Success : MessageStatus::Error);
 }
 
 // One-pass Replace All: single sweep, the nearest match of any enabled
 // entry wins (tie: upper entry), the pass continues after the inserted
 // text - the Replace button semantics run in a loop.
-bool MultiReplace::onePassReplaceAll(const SearchContext& startCtx, Sci_Position fixedStart, int& totalReplaceCount, const RunOptions& options)
+bool MultiReplace::onePassReplaceAll(const SearchContext& startCtx, Sci_Position fixedStart, int& totalReplaceCount, const RunOptions& options, RunState& run)
 {
     // --- Replace at matches ---
     if (!matchSelectionUsable(options.matches)) return false;
@@ -4408,7 +4397,7 @@ bool MultiReplace::onePassReplaceAll(const SearchContext& startCtx, Sci_Position
         : ctx.isSelectionMode ? OnePassHits::Scope::Selection : OnePassHits::Scope::Full;
     OnePassHits hits(doc, std::move(entries), scope);
 
-    _bulkReplaceInProgress = true;
+    run.bulk = true;
 
     bool replaceSuccess = true;
     Sci_Position pos = fixedStart;
@@ -4439,7 +4428,7 @@ bool MultiReplace::onePassReplaceAll(const SearchContext& startCtx, Sci_Position
             SearchResult verify;
             Sci_Position newPos = -1;
             const Sci_Position lenBefore = ctx.docLength;
-            const ReplaceOutcome outcome = replaceOne(item, matchSel, verify, newPos, w, ctx, findTotals[w], lineFind[w], hits.verifyFrom(w, hit.pos));
+            const ReplaceOutcome outcome = replaceOne(item, matchSel, verify, newPos, w, ctx, run, findTotals[w], lineFind[w], hits.verifyFrom(w, hit.pos));
 
             // the walk continues right after the hit; a hit that was not replaced is
             // barred for its entry, so an empty one cannot be found twice
@@ -4464,18 +4453,16 @@ bool MultiReplace::onePassReplaceAll(const SearchContext& startCtx, Sci_Position
             pos = hit.pos + hit.len;
         }
 
-        updateCountColumns(w, findTotals[w], replTotals[w]); // absolute totals override replaceOne's per-hit values
+        run.document.count(w, findTotals[w], replTotals[w]); // absolute totals override replaceOne's per-hit values
     }
 
-    _bulkReplaceInProgress = false;
+    run.bulk = false;
     return replaceSuccess;
 }
 
-// Run-scoped state, once per click: "Run to End", "Skip all errors" and a stop reason hold for every document of the run
+// Once per click, before the first document: the engine's "Skip all errors" holds for every document of the run
 void MultiReplace::startReplaceRun()
 {
-    _debugSkipForRun = false;
-    _runStopReason.clear();
     _listWalk.clear();   // the run changes the text the walk remembers
     if (auto* engine = getActiveEngine()) {
         engine->beginRun();
@@ -4485,8 +4472,28 @@ void MultiReplace::startReplaceRun()
 // A stop no dialog reported: the status line says why, the summary of a run over several documents ends with it
 void MultiReplace::noteRunStop(const std::wstring& reason)
 {
-    _runStopReason = reason;
+    if (_run) _run->stopReason = reason;
     showStatusMessage(reason, MessageStatus::Error);
+}
+
+// The sums of a run over several documents: an enabled entry that searches is counted from 0,
+// the others show no count; an empty Find is an init entry
+void MultiReplace::startRunTotals(RunResult& total, bool replaces) const
+{
+    total.reset(_replaceListData.size());
+    for (size_t i = 0; i < _replaceListData.size(); ++i) {
+        if (!_replaceListData[i].isEnabled || _replaceListData[i].findText.empty()) continue;
+        total.finds[i] = 0;
+        if (replaces) total.replaces[i] = 0;
+    }
+}
+
+void MultiReplace::applyRunCounts(const RunResult& counts)
+{
+    for (size_t i = 0; i < counts.finds.size() && i < _replaceListData.size(); ++i) {
+        _replaceListData[i].findCount = counts.finds[i];
+        _replaceListData[i].replaceCount = counts.replaces[i];
+    }
 }
 
 // The engine's end-of-run summary joins the status line; after "Skip all errors" its notice follows
@@ -4509,21 +4516,22 @@ void MultiReplace::showRunStatus(std::wstring message, MessageStatus status)
 bool MultiReplace::handleReplaceAllButton()
 {
     const RunOptions options = makeRunOptions(readUiState(RunKind::ReplaceAll));
-
-    _lastTotalReplaceCount = 0;
+    RunState run;
+    ActiveRun active(*this, run);
+    run.document.reset(countedEntries(options));
 
     if (options.columnMode && !parseColumnAndDelimiterData(options.columns)) {
         return false;
     }
 
     startReplaceRun();
-    if (!replaceInDocument(options)) return false;
+    if (!replaceInDocument(options, run)) return false;
 
     // Status message: replacement count plus the engine's end-of-run summary
     showRunStatus(LM.get(options.onePass
         ? L"status_occurrences_replaced_one_pass"
         : L"status_occurrences_replaced",
-        { std::to_wstring(_lastTotalReplaceCount) }), MessageStatus::Success);
+        { std::to_wstring(run.document.replaced) }), MessageStatus::Success);
     return true;
 }
 
@@ -4542,9 +4550,9 @@ bool MultiReplace::matchSelectionUsable(const MatchSelection& matches)
 }
 
 // One document of a run. A run over several documents starts once, before its first document; each document starts fresh
-bool MultiReplace::replaceInDocument(const RunOptions& options, const std::filesystem::path* explicitPath)
+bool MultiReplace::replaceInDocument(const RunOptions& options, RunState& run, const std::filesystem::path* explicitPath)
 {
-    _lastTotalReplaceCount = 0;
+    const ShowRunCounts show{ *this, run.document };
 
     if (auto* engine = getActiveEngine()) {
         engine->beginDocument();
@@ -4629,7 +4637,7 @@ bool MultiReplace::replaceInDocument(const RunOptions& options, const std::files
 
             if (options.onePass)
             {
-                replaceSuccess = onePassReplaceAll(startCtx, fixedStart, totalReplaceCount, options);
+                replaceSuccess = onePassReplaceAll(startCtx, fixedStart, totalReplaceCount, options, run);
                 refreshUIListView();
             }
             else
@@ -4641,7 +4649,7 @@ bool MultiReplace::replaceInDocument(const RunOptions& options, const std::files
                         int replaceCount = 0;
 
                         // Call replaceAll and break out if there is an error or a Debug Stop
-                        replaceSuccess = replaceAll(_replaceListData[i], findCount, replaceCount, fixedStart, i, options);
+                        replaceSuccess = replaceAll(_replaceListData[i], findCount, replaceCount, fixedStart, i, options, run);
 
                         // Refresh ListView to show updated statistics
                         refreshUIListView();
@@ -4677,7 +4685,7 @@ bool MultiReplace::replaceInDocument(const RunOptions& options, const std::files
 
             ScopedUndoAction undo(*this);
             int findCount = 0;
-            replaceSuccess = replaceAll(itemData, findCount, totalReplaceCount, fixedStart, SIZE_MAX, options);
+            replaceSuccess = replaceAll(itemData, findCount, totalReplaceCount, fixedStart, SIZE_MAX, options, run);
 
             send(SCI_SETMODEVENTMASK, savedEventMask, 0);
             ensureModEventMask();
@@ -4702,13 +4710,17 @@ bool MultiReplace::replaceInDocument(const RunOptions& options, const std::files
     }
     releaseSelectionScope();
 
-    // Store count for callers that need accumulated totals (e.g. replaceAllInOpenedDocs)
-    _lastTotalReplaceCount = totalReplaceCount;
+    run.document.replaced = totalReplaceCount;
 
     return replaceSuccess;
 }
 
 void MultiReplace::handleReplaceButton() {
+
+    RunState run;
+    ActiveRun active(*this, run);
+    run.document.reset(_useListEnabled ? _replaceListData.size() : 0);
+    const ShowRunCounts show{ *this, run.document };
 
     if (!validateDelimiterData()) {
         return;
@@ -4793,7 +4805,7 @@ void MultiReplace::handleReplaceButton() {
                 // Set search flags before calling replaceOne
                 send(SCI_SETSEARCHFLAGS, context.searchFlags);
 
-                const ReplaceOutcome outcome = replaceOne(_replaceListData[i], selection, searchResult, newPos, i, context);
+                const ReplaceOutcome outcome = replaceOne(_replaceListData[i], selection, searchResult, newPos, i, context, run);
                 if (outcome == ReplaceOutcome::FormulaFailed) {
                     waitForDebugWindowClose(true);   // the click ends here
                     return;
@@ -4822,7 +4834,7 @@ void MultiReplace::handleReplaceButton() {
                 showStatusMessage(LM.get(L"status_replace_one"), MessageStatus::Success);
             }
             else if (searchResult.pos >= 0) {
-                updateCountColumns(matchIndex, 1);
+                run.document.count(matchIndex, 1);
                 refreshUIListView();
                 showStatusMessage(LM.get(L"status_replace_one_next_found"), MessageStatus::Info);
             }
@@ -4836,7 +4848,7 @@ void MultiReplace::handleReplaceButton() {
                 showStatusMessage(LM.get(L"status_no_occurrence_found"), MessageStatus::Error, true);
             }
             else {
-                updateCountColumns(matchIndex, 1);
+                run.document.count(matchIndex, 1);
                 refreshUIListView();
                 selectListItem(matchIndex);
                 showStatusMessage(LM.get(L"status_found_text_not_replaced"), MessageStatus::Info);
@@ -4866,7 +4878,7 @@ void MultiReplace::handleReplaceButton() {
         // Set search flags before performSearchForward/replaceOne (latter calls it too)
         send(SCI_SETSEARCHFLAGS, context.searchFlags);
 
-        const ReplaceOutcome outcome = replaceOne(replaceItem, selection, searchResult, newPos, SIZE_MAX, context);
+        const ReplaceOutcome outcome = replaceOne(replaceItem, selection, searchResult, newPos, SIZE_MAX, context, run);
         if (outcome == ReplaceOutcome::FormulaFailed) {
             waitForDebugWindowClose(true);   // the click ends here
             return;
@@ -4917,7 +4929,7 @@ static MultiReplaceEngine::ReplaceMode replaceModeOf(const ReplaceItemData& item
     return item.extended ? MultiReplaceEngine::ReplaceMode::Extended : MultiReplaceEngine::ReplaceMode::Normal;
 }
 
-MultiReplace::ReplaceOutcome MultiReplace::replaceOne(const ReplaceItemData& itemData, const SelectionInfo& selection, SearchResult& searchResult, Sci_Position& newPos, size_t itemIndex, const SearchContext& context, int cnt, int lcnt, Sci_Position verifyFrom)
+MultiReplace::ReplaceOutcome MultiReplace::replaceOne(const ReplaceItemData& itemData, const SelectionInfo& selection, SearchResult& searchResult, Sci_Position& newPos, size_t itemIndex, const SearchContext& context, RunState& run, int cnt, int lcnt, Sci_Position verifyFrom)
 {
     // Get the document's codepage once at the beginning.
     int documentCodepage = getCurrentDocCodePage();
@@ -4933,8 +4945,8 @@ MultiReplace::ReplaceOutcome MultiReplace::replaceOne(const ReplaceItemData& ite
         bool skipReplace = false;
 
         if (itemIndex != SIZE_MAX) {
-            updateCountColumns(itemIndex, 1);
-            selectListItem(itemIndex);
+            run.document.count(itemIndex, 1);
+            if (!run.bulk) selectListItem(itemIndex);
         }
 
         {
@@ -4977,16 +4989,16 @@ MultiReplace::ReplaceOutcome MultiReplace::replaceOne(const ReplaceItemData& ite
                 // Convert engine result (UTF-8) to the document codepage.
                 finalReplaceText = convertReplacementW(
                     Encoding::utf8ToWString(res.output),
-                    itemData.extended, documentCodepage, finalReplaceLossy);
+                    itemData.extended, documentCodepage, run.strictCodepage, finalReplaceLossy);
             }
             else {
                 // Case without variables: convert once using the safe helper.
-                finalReplaceText = convertReplacementW(itemData.replaceText, itemData.extended, documentCodepage, finalReplaceLossy);
+                finalReplaceText = convertReplacementW(itemData.replaceText, itemData.extended, documentCodepage, run.strictCodepage, finalReplaceLossy);
             }
 
             // --- Final Replacement Execution ---
             if (!skipReplace) {
-                if (finalReplaceLossy) _replaceCodepageLossy = true;
+                if (finalReplaceLossy) run.document.lossy = true;
                 bool useRegexReplace = itemData.formulaSupport
                     ? engineOutputIsRegexSafe
                     : itemData.regex;
@@ -5009,7 +5021,7 @@ MultiReplace::ReplaceOutcome MultiReplace::replaceOne(const ReplaceItemData& ite
 
                 send(SCI_SETSEL, newPos, newPos);
                 if (itemIndex != SIZE_MAX) {
-                    updateCountColumns(itemIndex, -2, 1);
+                    run.document.count(itemIndex, -2, 1);
                 }
                 return ReplaceOutcome::Replaced;
             }
@@ -5022,7 +5034,7 @@ MultiReplace::ReplaceOutcome MultiReplace::replaceOne(const ReplaceItemData& ite
     return ReplaceOutcome::NotReplaced;
 }
 
-bool MultiReplace::replaceAll(const ReplaceItemData& itemData, int& findCount, int& replaceCount, Sci_Position startPos, size_t itemIndex, const RunOptions& options)
+bool MultiReplace::replaceAll(const ReplaceItemData& itemData, int& findCount, int& replaceCount, Sci_Position startPos, size_t itemIndex, const RunOptions& options, RunState& run)
 {
     // An empty Find never matches; an init entry already ran in preProcessListForReplace
     if (itemData.findText.empty()) {
@@ -5076,7 +5088,7 @@ bool MultiReplace::replaceAll(const ReplaceItemData& itemData, int& findCount, i
     std::string fixedReplace;
     bool fixedReplaceLossy = false;
     if (!itemData.formulaSupport) {
-        fixedReplace = convertReplacementW(itemData.replaceText, itemData.extended, documentCodepage, fixedReplaceLossy);
+        fixedReplace = convertReplacementW(itemData.replaceText, itemData.extended, documentCodepage, run.strictCodepage, fixedReplaceLossy);
     }
 
     int prevLineIdx = -1;
@@ -5087,7 +5099,7 @@ bool MultiReplace::replaceAll(const ReplaceItemData& itemData, int& findCount, i
     {
         bool skipReplace = false;
         ++findCount;
-        if (itemIndex != SIZE_MAX) updateCountColumns(itemIndex, findCount);
+        if (itemIndex != SIZE_MAX) run.document.count(itemIndex, findCount);
 
         const bool replaceThisHit =
             !useMatchList || NumberRanges::contains(matchRanges, findCount);
@@ -5134,13 +5146,13 @@ bool MultiReplace::replaceAll(const ReplaceItemData& itemData, int& findCount, i
                     if (!skipReplace) {
                         finalReplaceText = convertReplacementW(
                             Encoding::utf8ToWString(res.output),
-                            itemData.extended, documentCodepage, finalReplaceLossy);
+                            itemData.extended, documentCodepage, run.strictCodepage, finalReplaceLossy);
                     }
                 }
             }
 
             if (replaceThisHit && !skipReplace) {
-                if (itemData.formulaSupport ? finalReplaceLossy : fixedReplaceLossy) _replaceCodepageLossy = true;
+                if (itemData.formulaSupport ? finalReplaceLossy : fixedReplaceLossy) run.document.lossy = true;
                 if (!itemData.formulaSupport) {
                     nextPos = itemData.regex
                         ? performRegexReplace(fixedReplace, searchResult.pos, searchResult.length)
@@ -5160,7 +5172,7 @@ bool MultiReplace::replaceAll(const ReplaceItemData& itemData, int& findCount, i
                 }
 
                 ++replaceCount;
-                if (itemIndex != SIZE_MAX) updateCountColumns(itemIndex, -1, replaceCount);
+                if (itemIndex != SIZE_MAX) run.document.count(itemIndex, -1, replaceCount);
                 context.docLength = send(SCI_GETLENGTH); // Update doc length after modification.
             }
             else {
@@ -5403,6 +5415,8 @@ std::string MultiReplace::escapeForRegex(const std::string& input) {
 
 int MultiReplace::showDebugWindow(const std::string& message)
 {
+    if (_run) applyRunCounts(_run->document);
+
     // The run goes on only where it left the document
     const WaitPoint before = waitPoint();
     const int response = runDebugWindow(message);
@@ -5447,6 +5461,8 @@ void MultiReplace::showErrorMessage(
     const std::wstring engineW = Encoding::utf8ToWString(engineName);
     const std::wstring detailsW = Encoding::utf8ToWString(details);
 
+    if (_run) applyRunCounts(_run->document);
+
     // Jump to the offending rule so the user sees the row the message names
     focusListRow(_currentRuleIndex);
 
@@ -5490,6 +5506,15 @@ void MultiReplace::showErrorMessage(
 
 MultiReplaceEngine::IFormulaEngineHost::RecoverableErrorChoice
 MultiReplace::showRecoverableErrorDialog(
+    const std::string& engineName,
+    const std::string& details)
+{
+    if (_run) applyRunCounts(_run->document);
+    return runRecoverableErrorDialog(engineName, details);
+}
+
+MultiReplaceEngine::IFormulaEngineHost::RecoverableErrorChoice
+MultiReplace::runRecoverableErrorDialog(
     const std::string& engineName,
     const std::string& details)
 {
@@ -5563,15 +5588,14 @@ bool MultiReplace::isLuaSafeModeEnabled() const
 
 bool MultiReplace::isDebugModeEnabled() const
 {
-    // The user-facing toggle stays active across runs; _debugSkipForRun
-    // is the one-shot override set by "Run to End" in the debug window
-    // and cleared at the start of the next run.
-    return _debugModeEnabled && !_debugSkipForRun;
+    // The user-facing toggle stays active across runs; "Run to End" in the
+    // debug window overrides it for the rest of the run it was clicked in.
+    return _debugModeEnabled && !isDebugRunSilenced();
 }
 
 bool MultiReplace::isDebugRunSilenced() const
 {
-    return _debugSkipForRun;
+    return _run && _run->debugSkip;
 }
 
 bool MultiReplace::readCurrentRowColumnByIndex(int colIndex1Based,
@@ -5884,16 +5908,16 @@ namespace {
 // that cannot be read are skipped and counted in the guard.
 // Returns false when the root cannot be read, the user canceled or the panel is shutting down.
 bool MultiReplace::collectScanFiles(const std::wstring& dir, bool recurse, bool includeHidden,
-    HiddenSciGuard& guard, std::vector<std::filesystem::path>& files)
+    HiddenSciGuard& guard, std::vector<std::filesystem::path>& files, const RunState& run)
 {
     namespace fs = std::filesystem;
     files.clear();
 
     ScanMessagePump pump;
     ScanStatusThrottle status;
-    auto keepAlive = [this, &pump, &status](size_t count) -> bool {
+    auto keepAlive = [this, &pump, &status, &run](size_t count) -> bool {
         pump.run();
-        if (_isShuttingDown || _isCancelRequested) return false;
+        if (_isShuttingDown || run.cancelRequested) return false;
         if (status.due())
             showStatusMessage(LM.get(L"status_discovering_files", { StringUtils::formatNumber(count) }), MessageStatus::Info);
         return true;
@@ -6162,6 +6186,8 @@ void MultiReplace::handleReplaceInFiles() {
     // Read all inputs once at the beginning.
     const UiState ui = readUiState(RunKind::ReplaceInFiles);
     const RunOptions options = makeRunOptions(ui);
+    RunState run;
+    ActiveRun active(*this, run);
     const std::wstring& wDir = ui.directory;
     std::wstring wFilter = ui.filter;
     const bool recurse = ui.subfolders;
@@ -6212,9 +6238,8 @@ void MultiReplace::handleReplaceInFiles() {
 
     // Panel frozen from here on: the file discovery can run long and must stay cancelable
     BatchUIGuard uiGuard(this, _hSelf);
-    _isCancelRequested = false;
     std::vector<std::filesystem::path> files;
-    if (!collectScanFiles(wDir, recurse, hide, guard, files)) return;
+    if (!collectScanFiles(wDir, recurse, hide, guard, files, run)) return;
 
     if (files.empty()) {
         MessageBox(_hSelf, LM.getW(L"msgbox_no_files"), LM.getW(L"msgbox_title_confirm"), MB_OK);
@@ -6240,11 +6265,8 @@ void MultiReplace::handleReplaceInFiles() {
         resetCountColumns();
     }
 
-    std::vector<int> listFindTotals;
-    std::vector<int> listReplaceTotals;
     if (options.useList) {
-        listFindTotals.assign(_replaceListData.size(), 0);
-        listReplaceTotals.assign(_replaceListData.size(), 0);
+        startRunTotals(run.total, /*replaces=*/true);
     }
 
     int total = static_cast<int>(files.size()), idx = 0, changed = 0;
@@ -6284,12 +6306,9 @@ void MultiReplace::handleReplaceInFiles() {
     // WideCharToMultiByte substitutes silently. Strict mode records such a
     // conversion (convertReplacementW) so the document can be rolled back.
     struct StrictReplaceCodepage {
-        MultiReplace* _self;
-        explicit StrictReplaceCodepage(MultiReplace* s) : _self(s) {
-            _self->_strictReplaceCodepage = true; _self->_replaceCodepageLossy = false;
-        }
-        ~StrictReplaceCodepage() { _self->_strictReplaceCodepage = false; }
-        bool lossy() const { return _self->_replaceCodepageLossy; }
+        RunState& _run;
+        explicit StrictReplaceCodepage(RunState& run) : _run(run) { _run.strictCodepage = true; }
+        ~StrictReplaceCodepage() { _run.strictCodepage = false; }
     };
 
     bool aborted = false;
@@ -6357,23 +6376,6 @@ void MultiReplace::handleReplaceInFiles() {
     // Each document's run converts the column input once more
     auto columnsParsed = [&]() { return !options.columnMode || parseColumnAndDelimiterData(options.columns); };
 
-    // replaceAll sets an entry's counts only on a hit: every file starts with them cleared
-    auto clearListCounts = [&]() {
-        if (!options.useList) return;
-        for (ReplaceItemData& item : _replaceListData) item.findCount = item.replaceCount = -1;
-    };
-
-    // Per-list-entry find/replace tallies, summed over all files
-    auto accumulateListTotals = [&]() {
-        if (!options.useList) return;
-        for (size_t i = 0; i < _replaceListData.size(); ++i) {
-            if (!_replaceListData[i].isEnabled) continue;
-            const int f = (_replaceListData[i].findCount > -1) ? _replaceListData[i].findCount : 0;
-            const int r = (_replaceListData[i].replaceCount > -1) ? _replaceListData[i].replaceCount : 0;
-            listFindTotals[i] += f;
-            listReplaceTotals[i] += r;
-        }
-    };
 
     // Open document: replace in the editor, like Replace All on that document.
     // A document that was clean is saved afterwards (N++ parity, no reload
@@ -6386,23 +6388,23 @@ void MultiReplace::handleReplaceInFiles() {
         if (send(SCI_GETREADONLY, 0, 0)) { guard.noteSkip(HiddenSciGuard::SkipReason::ReadOnly); return; }
         const bool wasDirty = (send(SCI_GETMODIFY, 0, 0) != 0);
 
-        StrictReplaceCodepage strict(this);
+        StrictReplaceCodepage strict(run);
 
         // Every document brings its own delimiters and its own selection
         if (options.columnMode && !loadDelimitersForScan(options.columns)) { aborted = true; return; }
         _selectionScope.clear();
 
-        clearListCounts();
-        const bool stopped = !(columnsParsed() && replaceInDocument(options, &fp));
-        if (stopped) { _isCancelRequested = true; aborted = true; }
+        run.document.reset(countedEntries(options));
+        const bool stopped = !(columnsParsed() && replaceInDocument(options, run, &fp));
+        if (stopped) { run.cancelRequested = true; aborted = true; }
 
-        if (!stopped && _lastTotalReplaceCount > 0 && strict.lossy()) {
+        if (!stopped && run.document.replaced > 0 && run.document.lossy) {
             send(SCI_UNDO, 0, 0);   // the run is one undo group (ScopedUndoAction)
             guard.noteSkip(HiddenSciGuard::SkipReason::Unencodable);
             return;
         }
-        accumulateListTotals();
-        if (_lastTotalReplaceCount == 0) return;
+        run.total.add(run.document);
+        if (run.document.replaced == 0) return;
 
         // What a stopped run changed stays in the editor unsaved, for undo
         ++changed;
@@ -6422,9 +6424,9 @@ void MultiReplace::handleReplaceInFiles() {
 
         if (options.columnMode && !loadDelimitersForScan(options.columns)) { aborted = true; return true; }
 
-        clearListCounts();
-        if (!(columnsParsed() && replaceInDocument(options, &fp))) {
-            _isCancelRequested = true; aborted = true;
+        run.document.reset(countedEntries(options));
+        if (!(columnsParsed() && replaceInDocument(options, run, &fp))) {
+            run.cancelRequested = true; aborted = true;
             return true;   // a run that stopped in the file leaves it as it was
         }
 
@@ -6451,16 +6453,16 @@ void MultiReplace::handleReplaceInFiles() {
             }
             ++changed;
         }
-        accumulateListTotals();   // after the write: a skipped file adds nothing
+        run.total.add(run.document);   // after the write: a skipped file adds nothing
         return true;
     };
 
     std::string u8in;   // file after file loads into the same string
     FileLoadPool::File loaded;
-    auto stopRequested = [this] { return _isShuttingDown || _isCancelRequested; };
+    auto stopRequested = [&run] { return _isShuttingDown || run.cancelRequested; };
     for (const auto& fp : files) {
         pump.run();
-        if (_isShuttingDown || _isCancelRequested) { aborted = true; break; }
+        if (_isShuttingDown || run.cancelRequested) { aborted = true; break; }
 
         ++idx;
         if (progress.due())
@@ -6519,16 +6521,13 @@ void MultiReplace::handleReplaceInFiles() {
     cycle.restore();
 
     if (options.useList) {
-        for (size_t i = 0; i < _replaceListData.size(); ++i) {
-            if (!_replaceListData[i].isEnabled || _replaceListData[i].findText.empty()) continue;
-            updateCountColumns(i, listFindTotals[i], listReplaceTotals[i]);
-        }
+        applyRunCounts(run.total);
         refreshUIListView();
     }
 
     // status line
     if (!_isShuttingDown) {
-        const bool wasCanceled = (_isCancelRequested || aborted);
+        const bool wasCanceled = (run.cancelRequested || aborted);
 
         // The summary's denominator is what was actually searched: every file the
         // loop reached (idx, which falls short of files.size() when canceled),
@@ -6543,20 +6542,19 @@ void MultiReplace::handleReplaceInFiles() {
             msg += LM.get(L"status_replace_open_unsaved", { StringUtils::formatNumber(changedOpenUnsaved) });
         msg += buildSkipSentence(guard);
         if (wasCanceled) {
-            msg += L" - " + (_runStopReason.empty() ? LM.get(L"status_canceled") : _runStopReason);
+            msg += L" - " + (run.stopReason.empty() ? LM.get(L"status_canceled") : run.stopReason);
         }
 
         MessageStatus ms = MessageStatus::Success;
         if (wasCanceled || changed == 0) {
             ms = MessageStatus::Info;
         }
-        if (!_runStopReason.empty()) {
+        if (!run.stopReason.empty()) {
             ms = MessageStatus::Error;
         }
 
         showRunStatus(msg, ms);
     }
-    _isCancelRequested = false;
 }
 
 #pragma endregion
@@ -6640,6 +6638,8 @@ void MultiReplace::handleFindAllButton()
 {
     const UiState ui = readUiState(RunKind::FindAll);
     const RunOptions options = makeRunOptions(ui);
+    RunState run;
+    run.document.reset(countedEntries(options));
 
     if (options.columnMode && !parseColumnAndDelimiterData(options.columns)) return;
 
@@ -6716,7 +6716,7 @@ void MultiReplace::handleFindAllButton()
 
         for (size_t idx : workIndices)
         {
-            auto& item = _replaceListData[idx];
+            const auto& item = _replaceListData[idx];
 
             // Limit Handling
             int slotIndex = static_cast<int>(idx);
@@ -6734,8 +6734,7 @@ void MultiReplace::handleFindAllButton()
             std::vector<ResultDock::RawHit> rawHits = collectHits(context, scanStart);
 
             const int hitCnt = static_cast<int>(rawHits.size());
-            item.findCount = hitCnt;
-            updateCountColumns(idx, hitCnt);
+            run.document.count(idx, hitCnt);
 
             if (hitCnt > 0) {
                 auto& agg = fileMap[utf8FilePath];
@@ -6746,6 +6745,7 @@ void MultiReplace::handleFindAllButton()
                 totalHits += hitCnt;
             }
         }
+        applyRunCounts(run.document);
         refreshUIListView();
     }
     else {
@@ -6800,6 +6800,7 @@ void MultiReplace::handleFindAllInDocsButton()
 {
     const UiState ui = readUiState(RunKind::FindInDocs);
     const RunOptions options = makeRunOptions(ui);
+    RunState run;
 
     if (options.columnMode && !parseColumnAndDelimiterData(options.columns)) return;
 
@@ -6835,8 +6836,10 @@ void MultiReplace::handleFindAllInDocsButton()
     int totalHits = 0;
     size_t skippedDuplicates = 0;
     std::unordered_set<std::string> uniqueFiles;
-    if (options.useList) resetCountColumns();
-    std::vector<int> listHitTotals(options.useList ? _replaceListData.size() : 0, 0);
+    if (options.useList) {
+        resetCountColumns();
+        startRunTotals(run.total, /*replaces=*/false);
+    }
 
     std::vector<size_t> workIndices;
     if (options.useList) {
@@ -6890,8 +6893,8 @@ void MultiReplace::handleFindAllInDocsButton()
         auto collect = [&](size_t critIdx, const std::wstring& patt, SearchContext& ctx) {
             std::vector<ResultDock::RawHit> raw = collectHits(ctx, scanStart);
             const int hitCnt = static_cast<int>(raw.size());
-            if (options.useList && critIdx < listHitTotals.size())
-                listHitTotals[critIdx] += hitCnt;
+            if (options.useList && critIdx < run.total.finds.size())
+                run.total.finds[critIdx] += hitCnt;
             if (hitCnt == 0) return;
 
             int slot = 0;
@@ -6963,10 +6966,7 @@ void MultiReplace::handleFindAllInDocsButton()
     cycle.restore();
 
     if (options.useList) {
-        for (size_t i = 0; i < listHitTotals.size(); ++i) {
-            if (!_replaceListData[i].isEnabled || _replaceListData[i].findText.empty()) continue;
-            updateCountColumns(i, listHitTotals[i]);
-        }
+        applyRunCounts(run.total);
         refreshUIListView();
     }
 
@@ -7001,6 +7001,8 @@ void MultiReplace::handleFindInFiles() {
 
     const UiState ui = readUiState(RunKind::FindInFiles);
     const RunOptions options = makeRunOptions(ui);
+    RunState run;
+    ActiveRun active(*this, run);
     const std::wstring& wDir = ui.directory;
     std::wstring wFilter = ui.filter;
     const bool recurse = ui.subfolders;
@@ -7037,9 +7039,8 @@ void MultiReplace::handleFindInFiles() {
 
     // Panel frozen from here on: the file discovery can run long and must stay cancelable
     BatchUIGuard uiGuard(this, _hSelf);
-    _isCancelRequested = false;
     std::vector<std::filesystem::path> files;
-    if (!collectScanFiles(wDir, recurse, hide, guard, files)) return;
+    if (!collectScanFiles(wDir, recurse, hide, guard, files, run)) return;
 
     if (files.empty()) {
         MessageBox(_hSelf, LM.getW(L"msgbox_no_files"), LM.getW(L"msgbox_title_confirm"), MB_OK);
@@ -7068,8 +7069,10 @@ void MultiReplace::handleFindInFiles() {
     int totalHits = 0;
     size_t skippedDuplicates = 0;
     std::unordered_set<std::string> uniqueFiles;
-    if (options.useList) resetCountColumns();
-    std::vector<int> listHitTotals(options.useList ? _replaceListData.size() : 0, 0);
+    if (options.useList) {
+        resetCountColumns();
+        startRunTotals(run.total, /*replaces=*/false);
+    }
 
     std::vector<size_t> workIndices;
     if (options.useList) {
@@ -7162,11 +7165,11 @@ void MultiReplace::handleFindInFiles() {
     bool aborted = false;
     std::string content;   // file after file loads into the same string
     FileLoadPool::File loaded;
-    auto stopRequested = [this] { return _isShuttingDown || _isCancelRequested; };
+    auto stopRequested = [&run] { return _isShuttingDown || run.cancelRequested; };
 
     for (const auto& fp : files) {
         pump.run();
-        if (_isShuttingDown || _isCancelRequested) { aborted = true; break; }
+        if (_isShuttingDown || run.cancelRequested) { aborted = true; break; }
 
         ++idx;
         if (progress.due())
@@ -7237,7 +7240,7 @@ void MultiReplace::handleFindInFiles() {
             agg.crits.push_back({ pattern.label, pattern.findShared, pattern.searchFlags, pattern.colorIndex, std::move(raw) });
             hitsInFile += n;
             totalHits += n;
-            if (options.useList && pattern.critIdx < listHitTotals.size()) listHitTotals[pattern.critIdx] += n;
+            if (options.useList && pattern.critIdx < run.total.finds.size()) run.total.finds[pattern.critIdx] += n;
             };
 
         for (FilePattern& pattern : patterns) {
@@ -7279,20 +7282,16 @@ void MultiReplace::handleFindInFiles() {
     dock.closeSearchBlock(totalHits, static_cast<int>(uniqueFiles.size()), buildScanSuffix(guard, searchedFiles));
 
     if (options.useList) {
-        for (size_t i = 0; i < listHitTotals.size(); ++i) {
-            if (!_replaceListData[i].isEnabled || _replaceListData[i].findText.empty()) continue;
-            updateCountColumns(i, listHitTotals[i]);
-        }
+        applyRunCounts(run.total);
         refreshUIListView();
     }
-    const bool wasCanceled = (_isCancelRequested || aborted);
+    const bool wasCanceled = (run.cancelRequested || aborted);
     const std::wstring canceledSuffix = wasCanceled ? (L" - " + LM.get(L"status_canceled")) : L"";
     std::wstring msg = (totalHits == 0) ? LM.get(L"status_no_matches_found") : LM.get(L"status_occurrences_found", { StringUtils::formatNumber(totalHits) });
     if (skippedDuplicates > 0) msg += LM.get(L"status_duplicates_skipped", { std::to_wstring(skippedDuplicates) });
     MessageStatus ms = wasCanceled ? MessageStatus::Info : (totalHits == 0 ? MessageStatus::Error : MessageStatus::Success);
 
     showStatusMessage(msg + canceledSuffix, ms);
-    _isCancelRequested = false;
 }
 #pragma endregion
 
@@ -8071,9 +8070,6 @@ void MultiReplace::selectListItem(size_t matchIndex) {
     if (!_highlightMatchEnabled) {
         return;
     }
-    if (_bulkReplaceInProgress) {
-        return; // one-pass walk: no per-hit highlight
-    }
 
     HWND hListView = GetDlgItem(_hSelf, IDC_REPLACE_LIST);
     if (hListView && matchIndex != std::numeric_limits<size_t>::max()) {
@@ -8599,6 +8595,8 @@ int resolveBookmarkMarkerID()
 void MultiReplace::handleMarkMatchesButton() {
     const UiState ui = readUiState(RunKind::MarkAll);
     const RunOptions options = makeRunOptions(ui);
+    RunState run;
+    run.document.reset(countedEntries(options));
 
     if (options.columnMode && !parseColumnAndDelimiterData(options.columns)) return;
 
@@ -8626,7 +8624,6 @@ void MultiReplace::handleMarkMatchesButton() {
 
     int totalMatchCount = 0;
     size_t skippedDuplicates = 0;
-    _markedStringsCount = 0;
 
     // Bookmark companion mode: when "+ Bookmarks" is ticked, resolve N++'s
     // bookmark marker id once and forward it to every markString call so
@@ -8673,10 +8670,11 @@ void MultiReplace::handleMarkMatchesButton() {
             const int matchCount = markString(context, startPos, item.findText, bookmarkMarkerID, options);
             if (matchCount > 0) {
                 totalMatchCount += matchCount;
-                updateCountColumns(i, matchCount);
+                run.document.count(i, matchCount);
             }
         }
         send(SCI_SETMODEVENTMASK, savedEventMask, 0);
+        applyRunCounts(run.document);
         refreshUIListView();
     }
     else {
@@ -8743,7 +8741,6 @@ int MultiReplace::markString(const SearchContext& context, Sci_Position initialS
         return next < context.docLength;
     });
 
-    if (options.useList && markCount > 0) ++_markedStringsCount;
     return markCount;
 }
 
@@ -8817,8 +8814,6 @@ void MultiReplace::handleClearTextMarksButton()
             ::SendMessage(hSci, SCI_MARKERDELETEALL, markerID, 0);
         }
     }
-
-    _markedStringsCount = 0;
 }
 
 // The marked text of the document, a line per piece: the duplicate rows first, then the matches of each list entry in
@@ -9015,15 +9010,15 @@ std::string MultiReplace::convertAndExtendW(const std::wstring& input, bool exte
     return convertAndExtendW(input, extended, cp);
 }
 
-// Replacement text on its way into the document. Under _strictReplaceCodepage
+// Replacement text on its way into the document. With strict
 // (Replace in Files on an open document) a conversion that does not round-trip
 // through the target codepage is reported in lossy; the caller flags the
 // insertion so the document can be rolled back instead of keeping substitutes.
-std::string MultiReplace::convertReplacementW(const std::wstring& input, bool extended, UINT targetCodepage, bool& lossy) const
+std::string MultiReplace::convertReplacementW(const std::wstring& input, bool extended, UINT targetCodepage, bool strict, bool& lossy) const
 {
     std::string bytes = convertAndExtendW(input, extended, targetCodepage);
     lossy = false;
-    if (_strictReplaceCodepage && targetCodepage != CP_UTF8) {
+    if (strict && targetCodepage != CP_UTF8) {
         const std::wstring expanded = Encoding::utf8ToWString(convertAndExtendW(input, extended, CP_UTF8));
         lossy = (Encoding::bytesToWString(bytes, targetCodepage) != expanded);
     }
