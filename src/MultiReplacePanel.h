@@ -35,6 +35,7 @@
 #include "PluginInterface.h"
 #include "ReplaceMarks.h"
 #include "ResultDock.h"
+#include "RunOptions.h"
 #include "SciUndoGuard.h"
 #include "SelectionFrame.h"
 #include "StaticDialog/resource.h"
@@ -1444,6 +1445,7 @@ private:
 #pragma endregion
 
 #pragma region Replace
+    UiState readUiState(RunKind kind) const;                      // the controls and settings a run depends on, once per click
     // Docs/Files: one document of a run over several, which records history and reports itself. Such a run
     // covers whole documents as in Notepad++ (no start at the cursor); Files also ignore the selection scope.
     enum class RunScope { Editor, Docs, Files };
@@ -1679,6 +1681,7 @@ private:
 #pragma endregion
 
 #pragma region Scope
+    ColumnInput readColumnInput() const;
     bool parseColumnAndDelimiterData();
     bool validateDelimiterData();
     bool loadDelimitersForScan();

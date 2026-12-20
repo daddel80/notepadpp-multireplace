@@ -362,6 +362,7 @@
     </ClInclude>
     <ClInclude Include="..\src\ListCodec.h" />
     <ClInclude Include="..\src\ReplaceItemData.h" />
+    <ClInclude Include="..\src\RunOptions.h" />
     <ClInclude Include="..\src\FileDialogUtil.h" />
     <ClInclude Include="..\src\FileLoad.h" />
     <ClInclude Include="..\src\FileLoadPool.h" />

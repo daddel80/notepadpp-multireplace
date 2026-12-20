@@ -1433,6 +1433,14 @@ int MultiReplace::compareColumnValue(const ColumnValue& left, const ColumnValue&
 
 #pragma region Scope
 
+ColumnInput MultiReplace::readColumnInput() const {
+    ColumnInput input;
+    input.columns = getTextFromDialogItem(_hSelf, IDC_COLUMN_NUM_EDIT);
+    input.delimiter = getTextFromDialogItem(_hSelf, IDC_DELIMITER_EDIT);
+    input.quoteChar = getTextFromDialogItem(_hSelf, IDC_QUOTECHAR_EDIT);
+    return input;
+}
+
 bool MultiReplace::parseColumnAndDelimiterData() {
     // Retrieve data from dialog items
     std::wstring columnDataString = getTextFromDialogItem(_hSelf, IDC_COLUMN_NUM_EDIT);

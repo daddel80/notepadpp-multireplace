@@ -119,6 +119,7 @@
     <ClInclude Include="..\src\ReplaceItemData.h" />
     <ClInclude Include="..\src\ReplaceMarks.h" />
     <ClInclude Include="..\src\ResultDock.h" />
+    <ClInclude Include="..\src\RunOptions.h" />
     <ClInclude Include="..\src\SciUndoGuard.h" />
     <ClInclude Include="..\src\SelectionFrame.h" />
     <ClInclude Include="..\src\StaticDialog\Docking.h" />

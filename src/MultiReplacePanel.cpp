@@ -4157,6 +4157,62 @@ INT_PTR MultiReplace::onCommand(WPARAM wParam)
 
 #pragma region Replace
 
+UiState MultiReplace::readUiState(RunKind kind) const
+{
+    const bool replaces = (kind == RunKind::ReplaceAll || kind == RunKind::ReplaceInDocs || kind == RunKind::ReplaceInFiles);
+    const bool inDocs = (kind == RunKind::ReplaceInDocs || kind == RunKind::FindInDocs);
+    const bool inFiles = (kind == RunKind::ReplaceInFiles || kind == RunKind::FindInFiles);
+
+    UiState ui;
+    ui.kind = kind;
+    ui.useList = _useListEnabled;
+    ui.onePass = (_activeTabIndex >= 0 &&
+        _activeTabIndex < static_cast<int>(_tabs.size()) &&
+        _tabs[_activeTabIndex]->onePass);
+    if (!ui.useList) {
+        ui.fields = buildItemDataFromDialogOptions();
+        ui.fields.findText = getTextFromDialogItem(_hSelf, IDC_FIND_EDIT);
+        if (replaces) ui.fields.replaceText = getTextFromDialogItem(_hSelf, IDC_REPLACE_EDIT);
+    }
+
+    // A search over files takes no area from the editor; Replace in Files still checks the radio
+    if (kind != RunKind::FindInFiles) ui.selectionScope = (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED);
+    ui.columnScope = (IsDlgButtonChecked(_hSelf, IDC_COLUMN_MODE_RADIO) == BST_CHECKED);
+    if (ui.columnScope) ui.columns = readColumnInput();
+
+    if (kind != RunKind::FindInDocs && kind != RunKind::FindInFiles) {
+        ui.wrapAround = (IsDlgButtonChecked(_hSelf, IDC_WRAP_AROUND_CHECKBOX) == BST_CHECKED);
+    }
+    ui.allFromCursor = _allFromCursorEnabled;
+    if (replaces) {
+        ui.replaceAtMatches = (IsDlgButtonChecked(_hSelf, IDC_REPLACE_AT_MATCHES_CHECKBOX) == BST_CHECKED);
+        if (ui.replaceAtMatches) ui.matchSelection = getTextFromDialogItem(_hSelf, IDC_REPLACE_HIT_EDIT);
+    }
+    if (kind == RunKind::MarkAll) {
+        ui.bookmarkMatches = (IsDlgButtonChecked(_hSelf, IDC_BOOKMARK_MATCHES_CHECKBOX) == BST_CHECKED);
+    }
+    ui.listColorsForMarking = _useListColorsForMarking;
+    ui.groupResults = _groupResultsEnabled;
+
+    if (inDocs) {
+        ui.allDocs = (IsDlgButtonChecked(_hSelf, IDC_ALL_DOCS_CHECKBOX) == BST_CHECKED);
+        if (!ui.allDocs) ui.filter = getTextFromDialogItem(_hSelf, IDC_FILTER_EDIT);
+    }
+    ui.docsTabColorMask = _docsTabColorMask;
+    if (inFiles) {
+        ui.filter = getTextFromDialogItem(_hSelf, IDC_FILTER_EDIT);
+        ui.directory = getTextFromDialogItem(_hSelf, IDC_DIR_EDIT);
+        ui.subfolders = (IsDlgButtonChecked(_hSelf, IDC_SUBFOLDERS_CHECKBOX) == BST_CHECKED);
+        ui.hiddenFiles = (IsDlgButtonChecked(_hSelf, IDC_HIDDENFILES_CHECKBOX) == BST_CHECKED);
+    }
+    ui.searchOpenDocs = _searchOpenDocsEnabled;
+    ui.limitFileSize = _limitFileSizeEnabled;
+    ui.maxFileSizeMB = _maxFileSizeMB;
+    ui.skipBinaryFiles = _skipBinaryFilesEnabled;
+    ui.loadThreads = _loadThreads;
+    return ui;
+}
+
 void MultiReplace::replaceAllInOpenedDocs()
 {
     // Fail fast before confirming: asking "really replace in all docs"
