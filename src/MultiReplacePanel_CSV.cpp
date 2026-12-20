@@ -46,7 +46,7 @@
 
 bool MultiReplace::confirmColumnDeletion() {
     // Attempt to parse columns and delimiters
-    if (!parseColumnAndDelimiterData()) {
+    if (!parseColumnAndDelimiterData(readColumnInput())) {
         return false;  // Parsing failed, exit with false indicating no confirmation
     }
 
@@ -478,7 +478,7 @@ void MultiReplace::findAndMarkDuplicates(bool showDialog)
     clearDuplicateMarks();
 
     // Re-parse column and delimiter data to ensure fresh data
-    if (!parseColumnAndDelimiterData()) {
+    if (!parseColumnAndDelimiterData(readColumnInput())) {
         showStatusMessage(LM.get(L"status_invalid_column_or_delimiter"), MessageStatus::Error);
         return;
     }
@@ -1441,11 +1441,10 @@ ColumnInput MultiReplace::readColumnInput() const {
     return input;
 }
 
-bool MultiReplace::parseColumnAndDelimiterData() {
-    // Retrieve data from dialog items
-    std::wstring columnDataString = getTextFromDialogItem(_hSelf, IDC_COLUMN_NUM_EDIT);
-    std::wstring delimiterData = getTextFromDialogItem(_hSelf, IDC_DELIMITER_EDIT);
-    std::wstring quoteCharString = getTextFromDialogItem(_hSelf, IDC_QUOTECHAR_EDIT);
+bool MultiReplace::parseColumnAndDelimiterData(const ColumnInput& input) {
+    std::wstring columnDataString = input.columns;
+    std::wstring delimiterData = input.delimiter;
+    const std::wstring& quoteCharString = input.quoteChar;
 
     // Remove invalid delimiter characters (\n, \r)
     std::vector<std::wstring> stringsToRemove = { L"\\n", L"\\r" };
@@ -1516,7 +1515,7 @@ bool MultiReplace::parseColumnAndDelimiterData() {
 
 bool MultiReplace::validateDelimiterData() {
     if (IsDlgButtonChecked(_hSelf, IDC_COLUMN_MODE_RADIO) == BST_CHECKED) {
-        return parseColumnAndDelimiterData();
+        return parseColumnAndDelimiterData(readColumnInput());
     }
 
     return true;
@@ -1525,8 +1524,8 @@ bool MultiReplace::validateDelimiterData() {
 // Column mode in a run: the delimiters of the bound document (hidden buffer, attached open
 // document, or the editor document a run returns to), settings converted to its codepage. The editor's
 // column state (document switch, highlighting) is not touched; handleDelimiterPositions would rebind to the editor.
-bool MultiReplace::loadDelimitersForScan() {
-    if (!parseColumnAndDelimiterData()) {
+bool MultiReplace::loadDelimitersForScan(const ColumnInput& input) {
+    if (!parseColumnAndDelimiterData(input)) {
         return false;
     }
     findAllDelimitersInDocument();
@@ -1821,7 +1820,7 @@ void MultiReplace::restoreColumnVisuals() {
         _flowTabs.restoreStops(directSend(_hScintilla));
 
     // The run converted the delimiter last for its last document, maybe into another codepage
-    if (!loadDelimitersForScan()) return;
+    if (!loadDelimitersForScan(readColumnInput())) return;
 
     if (_isColumnHighlighted) {
         initializeColumnStyles();
@@ -2172,7 +2171,7 @@ void MultiReplace::handleDelimiterPositions(DelimiterOperation operation) {
 
     if (operation == DelimiterOperation::LoadAll) {
         // Parse column and delimiter data; exit if parsing fails or if delimiter is empty
-        if (!parseColumnAndDelimiterData() || !_columnDelimiterData.isValid()) {
+        if (!parseColumnAndDelimiterData(readColumnInput()) || !_columnDelimiterData.isValid()) {
             return;
         }
         noteCSVText();

@@ -4215,9 +4215,12 @@ UiState MultiReplace::readUiState(RunKind kind) const
 
 void MultiReplace::replaceAllInOpenedDocs()
 {
+    const UiState ui = readUiState(RunKind::ReplaceInDocs);
+    const RunOptions options = makeRunOptions(ui);
+
     // Fail fast before confirming: asking "really replace in all docs"
     // makes no sense when nothing in the list can actually run.
-    if (_useListEnabled) {
+    if (options.useList) {
         if (_replaceListData.empty()) {
             showStatusMessage(LM.get(L"status_add_values_or_uncheck"), MessageStatus::Error);
             return;
@@ -4229,14 +4232,14 @@ void MultiReplace::replaceAllInOpenedDocs()
     }
     else {
         // History once for the run, as in Replace in Files; the documents themselves run in Docs scope
-        addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_FIND_EDIT), getTextFromDialogItem(_hSelf, IDC_FIND_EDIT));
-        addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_REPLACE_EDIT), getTextFromDialogItem(_hSelf, IDC_REPLACE_EDIT));
+        addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_FIND_EDIT), options.single.findText);
+        addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_REPLACE_EDIT), options.single.replaceText);
     }
 
     // CSV config (no-op if column mode is off)
-    if (!validateDelimiterData()) return;
+    if (options.columnMode && !parseColumnAndDelimiterData(options.columns)) return;
 
-    const DocScope::Plan scope = planOpenDocsRun();
+    const DocScope::Plan scope = planOpenDocsRun(ui);
     if (scope.tabs.empty()) {
         MessageBox(_hSelf, LM.getW(L"msgbox_no_docs"), LM.getW(L"msgbox_title_confirm"), MB_OK);
         return;
@@ -4268,7 +4271,6 @@ void MultiReplace::replaceAllInOpenedDocs()
 
     // The run switches tabs itself: the editor returns to its documents on exit
     DocCycleGuard cycle;
-    const bool columnMode = (IsDlgButtonChecked(_hSelf, IDC_COLUMN_MODE_RADIO) == BST_CHECKED);
 
     // Summary counter; the documents the scope excludes are reported, never silently dropped.
     size_t docsSearched = 0;
@@ -4281,10 +4283,12 @@ void MultiReplace::replaceAllInOpenedDocs()
         bindToView(view);  // rebind _hScintilla to the activated view
 
         // Every document brings its own delimiters and its own selection
-        if (columnMode && !loadDelimitersForScan()) return false;
+        if (options.columnMode && !loadDelimitersForScan(options.columns)) return false;
         _selectionScope.clear();
 
-        if (!handleReplaceAllButton(RunScope::Docs)) return false; // aborted via Stop/Error
+        // The document's run converts the column input once more
+        if (options.columnMode && !parseColumnAndDelimiterData(options.columns)) return false;
+        if (!replaceInDocument(options)) return false; // aborted via Stop/Error
         grandTotalReplace += _lastTotalReplaceCount;
 
         // Accumulate the per-list-entry counters from the UI
@@ -4327,20 +4331,12 @@ void MultiReplace::replaceAllInOpenedDocs()
 // One-pass Replace All: single sweep, the nearest match of any enabled
 // entry wins (tie: upper entry), the pass continues after the inserted
 // text - the Replace button semantics run in a loop.
-bool MultiReplace::onePassReplaceAll(const SearchContext& startCtx, Sci_Position fixedStart, int& totalReplaceCount)
+bool MultiReplace::onePassReplaceAll(const SearchContext& startCtx, Sci_Position fixedStart, int& totalReplaceCount, const RunOptions& options)
 {
     // --- Replace at matches ---
-    const bool useMatchList = IsDlgButtonChecked(_hSelf, IDC_REPLACE_AT_MATCHES_CHECKBOX) == BST_CHECKED;
-    std::vector<NumberRanges::Range> matchRanges;
-    if (useMatchList) {
-        std::wstring matchData = getTextFromDialogItem(_hSelf, IDC_REPLACE_HIT_EDIT);
-        if (matchData.empty()) {
-            showStatusMessage(LM.get(L"status_missing_match_selection"), MessageStatus::Error);
-            return false;
-        }
-        matchRanges = parseNumberRanges(matchData, NumberRanges::NO_LIMIT, LM.get(L"status_invalid_range_in_match_data"));
-        if (matchRanges.empty()) return false;
-    }
+    if (!matchSelectionUsable(options.matches)) return false;
+    const bool useMatchList = (options.matches.state == MatchSelection::State::Ready);
+    const std::vector<NumberRanges::Range>& matchRanges = options.matches.ranges;
 
     // Compile formula entries up front like replaceAll: a syntax error
     // aborts before any edit. Empty finds ran in preprocess.
@@ -4510,16 +4506,46 @@ void MultiReplace::showRunStatus(std::wstring message, MessageStatus status)
     }
 }
 
-bool MultiReplace::handleReplaceAllButton(RunScope scope, const std::filesystem::path* explicitPath) {
+bool MultiReplace::handleReplaceAllButton()
+{
+    const RunOptions options = makeRunOptions(readUiState(RunKind::ReplaceAll));
 
     _lastTotalReplaceCount = 0;
 
-    if (!validateDelimiterData()) {
+    if (options.columnMode && !parseColumnAndDelimiterData(options.columns)) {
         return false;
     }
 
-    // A run over several documents starts once, before its first document; each document starts fresh
-    if (scope == RunScope::Editor) startReplaceRun();
+    startReplaceRun();
+    if (!replaceInDocument(options)) return false;
+
+    // Status message: replacement count plus the engine's end-of-run summary
+    showRunStatus(LM.get(options.onePass
+        ? L"status_occurrences_replaced_one_pass"
+        : L"status_occurrences_replaced",
+        { std::to_wstring(_lastTotalReplaceCount) }), MessageStatus::Success);
+    return true;
+}
+
+// "Replace at matches" needs its hit numbers: without them the status line says so and the run ends
+bool MultiReplace::matchSelectionUsable(const MatchSelection& matches)
+{
+    if (matches.state == MatchSelection::State::Missing) {
+        showStatusMessage(LM.get(L"status_missing_match_selection"), MessageStatus::Error);
+        return false;
+    }
+    if (matches.state == MatchSelection::State::Invalid) {
+        showStatusMessage(LM.get(L"status_invalid_range_in_match_data"), MessageStatus::Error);
+        return false;
+    }
+    return true;
+}
+
+// One document of a run. A run over several documents starts once, before its first document; each document starts fresh
+bool MultiReplace::replaceInDocument(const RunOptions& options, const std::filesystem::path* explicitPath)
+{
+    _lastTotalReplaceCount = 0;
+
     if (auto* engine = getActiveEngine()) {
         engine->beginDocument();
     }
@@ -4527,10 +4553,10 @@ bool MultiReplace::handleReplaceAllButton(RunScope scope, const std::filesystem:
     // Selection mode with no selection: different behavior for single-doc vs. multi-doc.
     // Use hasAnyNonEmptySelection() so rectangular selections (where some
     // sub-selections can legitimately be zero-length) are handled correctly.
-    if (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED &&
+    if (options.selectionRequested &&
         !hasAnyNonEmptySelection() && !hasSelectionScope())
     {
-        if (scope == RunScope::Docs) {
+        if (options.quietSkip) {
             return true;  // Multi-doc mode: skip to next document silently
         }
         else {
@@ -4539,10 +4565,10 @@ bool MultiReplace::handleReplaceAllButton(RunScope scope, const std::filesystem:
         }
     }
 
-    updateSelectionScope();
+    if (options.selectionRequested) updateSelectionScope();
 
     // Selection mode requires valid scope
-    if (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED && _selectionScope.empty()) {
+    if (options.selectionRequested && _selectionScope.empty()) {
         showStatusMessage(LM.get(L"status_select_area_first"), MessageStatus::Error, true);
         return false;
     }
@@ -4550,7 +4576,7 @@ bool MultiReplace::handleReplaceAllButton(RunScope scope, const std::filesystem:
     // First check if the document is read-only
     LRESULT isReadOnly = send(SCI_GETREADONLY, 0, 0);
     if (isReadOnly) {
-        if (scope == RunScope::Docs) {
+        if (options.quietSkip) {
             return true;  // Multi-doc mode: skip read-only document silently
         }
         showStatusMessage(LM.get(L"status_cannot_replace_read_only"), MessageStatus::Error);
@@ -4564,24 +4590,19 @@ bool MultiReplace::handleReplaceAllButton(RunScope scope, const std::filesystem:
 
     int totalReplaceCount = 0;
     bool replaceSuccess = true;
-    bool usedOnePass = false;
-
-    // The start is fixed once per run, so every list entry begins at the same place
-    const bool wrapAroundEnabled = (IsDlgButtonChecked(_hSelf, IDC_WRAP_AROUND_CHECKBOX) == BST_CHECKED);
-    // Only the editor starts at the cursor; runs over several documents cover them whole, as in Notepad++
-    const bool allFromCursor = (scope == RunScope::Editor) && _allFromCursorEnabled;
 
     SearchContext startCtx{};
     startCtx.docLength = send(SCI_GETLENGTH, 0, 0);
-    startCtx.isColumnMode = (IsDlgButtonChecked(_hSelf, IDC_COLUMN_MODE_RADIO) == BST_CHECKED);
-    startCtx.isSelectionMode = (scope != RunScope::Files) && (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED);
-    startCtx.useStoredSelections = startCtx.isSelectionMode;
+    startCtx.isColumnMode = options.columnMode;
+    startCtx.isSelectionMode = options.inSelection;
+    startCtx.useStoredSelections = options.storedSelection;
     startCtx.retrieveFoundText = false;
     startCtx.highlightMatch = false;
 
-    const Sci_Position fixedStart = computeAllStartPos(startCtx, wrapAroundEnabled, allFromCursor);
+    // The start is fixed once per run, so every list entry begins at the same place
+    const Sci_Position fixedStart = computeAllStartPos(startCtx, options.wrapAround, options.fromCursor);
 
-    if (_useListEnabled)
+    if (options.useList)
     {
         // Check if the _replaceListData is empty and warn the user if so
         if (_replaceListData.empty()) {
@@ -4606,13 +4627,9 @@ bool MultiReplace::handleReplaceAllButton(RunScope scope, const std::filesystem:
 
             ScopedUndoAction undo(*this);
 
-            usedOnePass = (_activeTabIndex >= 0 &&
-                _activeTabIndex < static_cast<int>(_tabs.size()) &&
-                _tabs[_activeTabIndex]->onePass);
-
-            if (usedOnePass)
+            if (options.onePass)
             {
-                replaceSuccess = onePassReplaceAll(startCtx, fixedStart, totalReplaceCount);
+                replaceSuccess = onePassReplaceAll(startCtx, fixedStart, totalReplaceCount, options);
                 refreshUIListView();
             }
             else
@@ -4624,7 +4641,7 @@ bool MultiReplace::handleReplaceAllButton(RunScope scope, const std::filesystem:
                         int replaceCount = 0;
 
                         // Call replaceAll and break out if there is an error or a Debug Stop
-                        replaceSuccess = replaceAll(_replaceListData[i], findCount, replaceCount, fixedStart, i, scope);
+                        replaceSuccess = replaceAll(_replaceListData[i], findCount, replaceCount, fixedStart, i, options);
 
                         // Refresh ListView to show updated statistics
                         refreshUIListView();
@@ -4646,17 +4663,10 @@ bool MultiReplace::handleReplaceAllButton(RunScope scope, const std::filesystem:
     }
     else
     {
-        ReplaceItemData itemData;
-        itemData.findText = getTextFromDialogItem(_hSelf, IDC_FIND_EDIT);
-        itemData.replaceText = getTextFromDialogItem(_hSelf, IDC_REPLACE_EDIT);
-        itemData.wholeWord = (IsDlgButtonChecked(_hSelf, IDC_WHOLE_WORD_CHECKBOX) == BST_CHECKED);
-        itemData.matchCase = (IsDlgButtonChecked(_hSelf, IDC_MATCH_CASE_CHECKBOX) == BST_CHECKED);
-        itemData.formulaSupport = (IsDlgButtonChecked(_hSelf, IDC_FORMULA_SUPPORT_CHECKBOX) == BST_CHECKED);
-        itemData.regex = (IsDlgButtonChecked(_hSelf, IDC_REGEX_RADIO) == BST_CHECKED);
-        itemData.extended = (IsDlgButtonChecked(_hSelf, IDC_EXTENDED_RADIO) == BST_CHECKED);
+        const ReplaceItemData& itemData = options.single;
 
         // A run over several documents records the history once, not per document
-        if (scope == RunScope::Editor) {
+        if (options.recordHistory) {
             addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_FIND_EDIT), itemData.findText);
             addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_REPLACE_EDIT), itemData.replaceText);
         }
@@ -4667,7 +4677,7 @@ bool MultiReplace::handleReplaceAllButton(RunScope scope, const std::filesystem:
 
             ScopedUndoAction undo(*this);
             int findCount = 0;
-            replaceSuccess = replaceAll(itemData, findCount, totalReplaceCount, fixedStart, SIZE_MAX, scope);
+            replaceSuccess = replaceAll(itemData, findCount, totalReplaceCount, fixedStart, SIZE_MAX, options);
 
             send(SCI_SETMODEVENTMASK, savedEventMask, 0);
             ensureModEventMask();
@@ -4695,16 +4705,7 @@ bool MultiReplace::handleReplaceAllButton(RunScope scope, const std::filesystem:
     // Store count for callers that need accumulated totals (e.g. replaceAllInOpenedDocs)
     _lastTotalReplaceCount = totalReplaceCount;
 
-    // Status message: replacement count plus the engine's end-of-run summary
-    if (replaceSuccess && scope == RunScope::Editor) {
-        showRunStatus(LM.get(usedOnePass
-            ? L"status_occurrences_replaced_one_pass"
-            : L"status_occurrences_replaced",
-            { std::to_wstring(totalReplaceCount) }), MessageStatus::Success);
-    }
-
     return replaceSuccess;
-
 }
 
 void MultiReplace::handleReplaceButton() {
@@ -4728,7 +4729,7 @@ void MultiReplace::handleReplaceButton() {
         }
     }
 
-    updateSelectionScope();
+    if (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED) updateSelectionScope();
 
     // First check if the document is read-only
     LRESULT isReadOnly = send(SCI_GETREADONLY, 0, 0);
@@ -5021,7 +5022,7 @@ MultiReplace::ReplaceOutcome MultiReplace::replaceOne(const ReplaceItemData& ite
     return ReplaceOutcome::NotReplaced;
 }
 
-bool MultiReplace::replaceAll(const ReplaceItemData& itemData, int& findCount, int& replaceCount, Sci_Position startPos, size_t itemIndex, RunScope scope)
+bool MultiReplace::replaceAll(const ReplaceItemData& itemData, int& findCount, int& replaceCount, Sci_Position startPos, size_t itemIndex, const RunOptions& options)
 {
     // An empty Find never matches; an init entry already ran in preProcessListForReplace
     if (itemData.findText.empty()) {
@@ -5040,9 +5041,9 @@ bool MultiReplace::replaceAll(const ReplaceItemData& itemData, int& findCount, i
         /*dotMatchesNL=*/false, /*isReplaceAll=*/true);
     context.docLength = send(SCI_GETLENGTH, 0, 0);
     context.cachedCodepage = documentCodepage;
-    context.isColumnMode = IsDlgButtonChecked(_hSelf, IDC_COLUMN_MODE_RADIO) == BST_CHECKED;
-    context.isSelectionMode = (scope != RunScope::Files) && (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED);
-    context.useStoredSelections = context.isSelectionMode;
+    context.isColumnMode = options.columnMode;
+    context.isSelectionMode = options.inSelection;
+    context.useStoredSelections = options.storedSelection;
     context.retrieveFoundText = itemData.formulaSupport;
     context.highlightMatch = false;
 
@@ -5051,17 +5052,9 @@ bool MultiReplace::replaceAll(const ReplaceItemData& itemData, int& findCount, i
     SearchResult searchResult = performSearchForward(context, startPos);
 
     // --- Replace at matches---
-    bool useMatchList = IsDlgButtonChecked(_hSelf, IDC_REPLACE_AT_MATCHES_CHECKBOX) == BST_CHECKED;
-    std::vector<NumberRanges::Range> matchRanges;
-    if (useMatchList) {
-        std::wstring sel = getTextFromDialogItem(_hSelf, IDC_REPLACE_HIT_EDIT);
-        if (sel.empty()) {
-            showStatusMessage(LM.get(L"status_missing_match_selection"), MessageStatus::Error);
-            return false;
-        }
-        matchRanges = parseNumberRanges(sel, NumberRanges::NO_LIMIT, LM.get(L"status_invalid_range_in_match_data"));
-        if (matchRanges.empty()) return false;
-    }
+    if (!matchSelectionUsable(options.matches)) return false;
+    const bool useMatchList = (options.matches.state == MatchSelection::State::Ready);
+    const std::vector<NumberRanges::Range>& matchRanges = options.matches.ranges;
 
     // --- Prepare replacement text template (only if needed for engine) ---
     std::string luaTemplateUTF8;
@@ -6056,12 +6049,11 @@ static bool locateOpenScanDoc(const OpenScanDoc& doc, const std::filesystem::pat
 // The tabs a Find/Replace in Open Documents run visits: those of the visible views (a hidden
 // view cannot be activated), limited by Filter and Tab color while "All documents" is off.
 // Decided before the run, so the run activates only the tabs it searches.
-DocScope::Plan MultiReplace::planOpenDocsRun() const
+DocScope::Plan MultiReplace::planOpenDocsRun(const UiState& ui) const
 {
-    const bool limited = (_isReplaceAllInDocs || _isFindAllInDocs)
-        && (IsDlgButtonChecked(_hSelf, IDC_ALL_DOCS_CHECKBOX) != BST_CHECKED);
-    const std::wstring filter = limited ? getTextFromDialogItem(_hSelf, IDC_FILTER_EDIT) : std::wstring();
-    const unsigned colors = (limited && tabColorsSupported()) ? _docsTabColorMask : 0;
+    const bool limited = (_isReplaceAllInDocs || _isFindAllInDocs) && !ui.allDocs;
+    const std::wstring filter = limited ? ui.filter : std::wstring();
+    const unsigned colors = (limited && tabColorsSupported()) ? ui.docsTabColorMask : 0;
 
     std::vector<int> views;
     if (IsWindowVisible(g_nppData._scintillaMainHandle)) views.push_back(MAIN_VIEW);
@@ -6168,10 +6160,12 @@ void MultiReplace::handleReplaceInFiles() {
     }
 
     // Read all inputs once at the beginning.
-    auto wDir = getTextFromDialogItem(_hSelf, IDC_DIR_EDIT);
-    auto wFilter = getTextFromDialogItem(_hSelf, IDC_FILTER_EDIT);
-    const bool recurse = (IsDlgButtonChecked(_hSelf, IDC_SUBFOLDERS_CHECKBOX) == BST_CHECKED);
-    const bool hide = (IsDlgButtonChecked(_hSelf, IDC_HIDDENFILES_CHECKBOX) == BST_CHECKED);
+    const UiState ui = readUiState(RunKind::ReplaceInFiles);
+    const RunOptions options = makeRunOptions(ui);
+    const std::wstring& wDir = ui.directory;
+    std::wstring wFilter = ui.filter;
+    const bool recurse = ui.subfolders;
+    const bool hide = ui.hiddenFiles;
 
     if (wFilter.empty()) {
         wFilter = L"*.*";
@@ -6182,11 +6176,9 @@ void MultiReplace::handleReplaceInFiles() {
     addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_FILTER_EDIT), wFilter);
     addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_DIR_EDIT), wDir);
 
-    if (!_useListEnabled) {
-        std::wstring findW = getTextFromDialogItem(_hSelf, IDC_FIND_EDIT);
-        std::wstring replW = getTextFromDialogItem(_hSelf, IDC_REPLACE_EDIT);
-        addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_FIND_EDIT), findW);
-        addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_REPLACE_EDIT), replW);
+    if (!options.useList) {
+        addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_FIND_EDIT), options.single.findText);
+        addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_REPLACE_EDIT), options.single.replaceText);
     }
     else {
         // Fail fast before scanning the directory: avoids a pointless
@@ -6209,13 +6201,13 @@ void MultiReplace::handleReplaceInFiles() {
     }
 
     // CSV config (no-op if column mode is off)
-    if (!validateDelimiterData()) return;
+    if (options.columnMode && !parseColumnAndDelimiterData(options.columns)) return;
 
     // parse filter after UI/defaults/checks
     guard.parseFilter(wFilter);
-    guard.setFileSizeLimitEnabled(_limitFileSizeEnabled);
-    guard.setMaxFileSizeMB(_maxFileSizeMB);
-    guard.setSkipBinaryEnabled(_skipBinaryFilesEnabled);
+    guard.setFileSizeLimitEnabled(ui.limitFileSize);
+    guard.setMaxFileSizeMB(ui.maxFileSizeMB);
+    guard.setSkipBinaryEnabled(ui.skipBinaryFiles);
     guard.setVerifyRoundtrip(true);
 
     // Panel frozen from here on: the file discovery can run long and must stay cancelable
@@ -6244,13 +6236,13 @@ void MultiReplace::handleReplaceInFiles() {
     // "Run to End" and "Skip all errors" hold for all files of this run
     startReplaceRun();
 
-    if (_useListEnabled) {
+    if (options.useList) {
         resetCountColumns();
     }
 
     std::vector<int> listFindTotals;
     std::vector<int> listReplaceTotals;
-    if (_useListEnabled) {
+    if (options.useList) {
         listFindTotals.assign(_replaceListData.size(), 0);
         listReplaceTotals.assign(_replaceListData.size(), 0);
     }
@@ -6262,13 +6254,12 @@ void MultiReplace::handleReplaceInFiles() {
     // the editor (replaceInOpenDoc); otherwise only their dirty state matters,
     // because a disk write under unsaved edits would fork the file: skip and
     // report.
-    const bool liveDocs = _searchOpenDocsEnabled;
+    const bool liveDocs = ui.searchOpenDocs;
 
     // Probe and run switch tabs: one cycle for both
     DocCycleGuard cycle;
     const auto openDocs = collectOpenScanDocs(files,
         liveDocs ? OpenDocProbe::Enumerate : OpenDocProbe::Dirty);
-    const bool columnMode = (IsDlgButtonChecked(_hSelf, IDC_COLUMN_MODE_RADIO) == BST_CHECKED);
 
     showStatusMessage(LM.get(L"status_scan_progress", { L"0" }), MessageStatus::Info);
     ScanStatusThrottle progress;
@@ -6308,18 +6299,18 @@ void MultiReplace::handleReplaceInFiles() {
     // report errors per file whether or not there is a match.
     struct LiteralFind { std::wstring findW; bool extended; int searchFlags; int codepage = -1; std::string bytes{}; };
     std::vector<LiteralFind> literalFinds;
-    bool prefilterFiles = (IsDlgButtonChecked(_hSelf, IDC_REPLACE_AT_MATCHES_CHECKBOX) != BST_CHECKED);
+    bool prefilterFiles = (options.matches.state == MatchSelection::State::Off);
     auto addLiteralFind = [&](const ReplaceItemData& item) {
         if (item.regex || item.formulaSupport || item.findText.empty()) { prefilterFiles = false; return; }
         literalFinds.push_back({ item.findText, item.extended,
             buildSearchFlags(item.wholeWord, item.matchCase, item.regex, /*dotMatchesNL=*/false, /*isReplaceAll=*/true) });
     };
-    if (_useListEnabled) {
+    if (options.useList) {
         for (const ReplaceItemData& item : _replaceListData)
             if (item.isEnabled) addLiteralFind(item);
     }
     else {
-        addLiteralFind(buildItemDataFromDialogFields());
+        addLiteralFind(options.single);
     }
     prefilterFiles = prefilterFiles && !literalFinds.empty();
     auto anyFindMayMatch = [&](const std::string& text, int codepage) {
@@ -6343,13 +6334,13 @@ void MultiReplace::handleReplaceInFiles() {
     };
     auto loopOnly = [liveDocs](const OpenScanDoc* openDoc) { return openDoc && (liveDocs || openDoc->dirty); };
     std::unique_ptr<FileLoadPool> pool;
-    if (const unsigned workers = FileLoadPool::workersFor(_loadThreads, wDir)) {
+    if (const unsigned workers = FileLoadPool::workersFor(ui.loadThreads, wDir)) {
         std::vector<std::filesystem::path> onDisk;
         for (const auto& fp : files)
             if (!loopOnly(openDocOf(fp))) onDisk.push_back(fp);
-        FileLoad::Options options = guard.loadOptions();
-        options.skipReadOnly = true;
-        options.stamp = true;
+        FileLoad::Options loadOptions = guard.loadOptions();
+        loadOptions.skipReadOnly = true;
+        loadOptions.stamp = true;
         std::vector<FileLoadPool::Pattern> prefilter;
         if (prefilterFiles) {
             for (const LiteralFind& find : literalFinds) {
@@ -6360,18 +6351,21 @@ void MultiReplace::handleReplaceInFiles() {
                 prefilter.push_back(std::move(bytes));
             }
         }
-        pool = startLoadPool(std::move(onDisk), options, std::move(prefilter), workers);
+        pool = startLoadPool(std::move(onDisk), loadOptions, std::move(prefilter), workers);
     }
+
+    // Each document's run converts the column input once more
+    auto columnsParsed = [&]() { return !options.columnMode || parseColumnAndDelimiterData(options.columns); };
 
     // replaceAll sets an entry's counts only on a hit: every file starts with them cleared
     auto clearListCounts = [&]() {
-        if (!_useListEnabled) return;
+        if (!options.useList) return;
         for (ReplaceItemData& item : _replaceListData) item.findCount = item.replaceCount = -1;
     };
 
     // Per-list-entry find/replace tallies, summed over all files
     auto accumulateListTotals = [&]() {
-        if (!_useListEnabled) return;
+        if (!options.useList) return;
         for (size_t i = 0; i < _replaceListData.size(); ++i) {
             if (!_replaceListData[i].isEnabled) continue;
             const int f = (_replaceListData[i].findCount > -1) ? _replaceListData[i].findCount : 0;
@@ -6395,11 +6389,11 @@ void MultiReplace::handleReplaceInFiles() {
         StrictReplaceCodepage strict(this);
 
         // Every document brings its own delimiters and its own selection
-        if (columnMode && !loadDelimitersForScan()) { aborted = true; return; }
+        if (options.columnMode && !loadDelimitersForScan(options.columns)) { aborted = true; return; }
         _selectionScope.clear();
 
         clearListCounts();
-        const bool stopped = !handleReplaceAllButton(RunScope::Files, &fp);
+        const bool stopped = !(columnsParsed() && replaceInDocument(options, &fp));
         if (stopped) { _isCancelRequested = true; aborted = true; }
 
         if (!stopped && _lastTotalReplaceCount > 0 && strict.lossy()) {
@@ -6426,10 +6420,10 @@ void MultiReplace::handleReplaceInFiles() {
             guard.noteSkip(HiddenSciGuard::SkipReason::TooLarge); return true;
         }
 
-        if (columnMode && !loadDelimitersForScan()) { aborted = true; return true; }
+        if (options.columnMode && !loadDelimitersForScan(options.columns)) { aborted = true; return true; }
 
         clearListCounts();
-        if (!handleReplaceAllButton(RunScope::Files, &fp)) {
+        if (!(columnsParsed() && replaceInDocument(options, &fp))) {
             _isCancelRequested = true; aborted = true;
             return true;   // a run that stopped in the file leaves it as it was
         }
@@ -6524,7 +6518,7 @@ void MultiReplace::handleReplaceInFiles() {
     discardDelimiterSnapshot();
     cycle.restore();
 
-    if (_useListEnabled) {
+    if (options.useList) {
         for (size_t i = 0; i < _replaceListData.size(); ++i) {
             if (!_replaceListData[i].isEnabled || _replaceListData[i].findText.empty()) continue;
             updateCountColumns(i, listFindTotals[i], listReplaceTotals[i]);
@@ -6617,21 +6611,24 @@ void MultiReplace::trimHitToFirstLine(
 
 void MultiReplace::handleFindAllButton()
 {
-    if (!validateDelimiterData()) return;
+    const UiState ui = readUiState(RunKind::FindAll);
+    const RunOptions options = makeRunOptions(ui);
+
+    if (options.columnMode && !parseColumnAndDelimiterData(options.columns)) return;
 
     // Safety: Selection mode with no selection and no stored scope -> do nothing.
     // hasAnyNonEmptySelection() is rectangular-safe.
-    if (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED) {
+    if (options.selectionRequested) {
         if (!hasAnyNonEmptySelection() && !hasSelectionScope()) {
             showStatusMessage(LM.get(L"status_no_selection"), MessageStatus::Error, true);
             return;
         }
     }
 
-    updateSelectionScope();
+    if (options.selectionRequested) updateSelectionScope();
 
     // Selection mode requires valid scope
-    if (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED && _selectionScope.empty()) {
+    if (options.selectionRequested && _selectionScope.empty()) {
         showStatusMessage(LM.get(L"status_select_area_first"), MessageStatus::Error, true);
         return;
     }
@@ -6640,9 +6637,8 @@ void MultiReplace::handleFindAllButton()
     ::SendMessage(_hScintilla, SCI_AUTOCCANCEL, 0, 0);
     ::SendMessage(_hScintilla, SCI_CALLTIPCANCEL, 0, 0);
 
-    if (!_useListEnabled) {
-        std::wstring earlyFind = getTextFromDialogItem(_hSelf, IDC_FIND_EDIT);
-        addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_FIND_EDIT), earlyFind);
+    if (!options.useList) {
+        addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_FIND_EDIT), options.single.findText);
     }
 
     ResultDock& dock = ResultDock::instance();
@@ -6659,20 +6655,19 @@ void MultiReplace::handleFindAllButton()
 
     SearchContext context;
     context.docLength = sciSend(SCI_GETLENGTH);
-    context.isColumnMode = (IsDlgButtonChecked(_hSelf, IDC_COLUMN_MODE_RADIO) == BST_CHECKED);
-    context.isSelectionMode = (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED);
-    context.useStoredSelections = context.isSelectionMode;
+    context.isColumnMode = options.columnMode;
+    context.isSelectionMode = options.inSelection;
+    context.useStoredSelections = options.storedSelection;
     context.retrieveFoundText = false;
     context.highlightMatch = false;
 
-    const bool wrapAroundEnabled = (IsDlgButtonChecked(_hSelf, IDC_WRAP_AROUND_CHECKBOX) == BST_CHECKED);
-    Sci_Position scanStart = computeAllStartPos(context, wrapAroundEnabled, _allFromCursorEnabled);
+    Sci_Position scanStart = computeAllStartPos(context, options.wrapAround, options.fromCursor);
 
     ResultDock::FileMap fileMap;
     int totalHits = 0;
     size_t skippedDuplicates = 0;
 
-    if (_useListEnabled)
+    if (options.useList)
     {
         if (_replaceListData.empty()) {
             showStatusMessage(LM.get(L"status_add_values_or_uncheck"), MessageStatus::Error);
@@ -6739,18 +6734,15 @@ void MultiReplace::handleFindAllButton()
     }
     else {
         // Single Mode
-        std::wstring findW = getTextFromDialogItem(_hSelf, IDC_FIND_EDIT);
+        const std::wstring& findW = options.single.findText;
         std::wstring headerPattern = this->sanitizeSearchPattern(findW);
 
         const bool isDark = ResultDock::contentTheme().dark;
         COLORREF c = isDark ? MARKER_COLOR_DARK : MARKER_COLOR_LIGHT;
         dock.defineSlotColor(0, c);
 
-        context.findText = convertAndExtendW(findW, IsDlgButtonChecked(_hSelf, IDC_EXTENDED_RADIO) == BST_CHECKED);
-        context.searchFlags = buildSearchFlags(
-            IsDlgButtonChecked(_hSelf, IDC_WHOLE_WORD_CHECKBOX) == BST_CHECKED,
-            IsDlgButtonChecked(_hSelf, IDC_MATCH_CASE_CHECKBOX) == BST_CHECKED,
-            IsDlgButtonChecked(_hSelf, IDC_REGEX_RADIO) == BST_CHECKED,
+        context.findText = convertAndExtendW(findW, options.single.extended);
+        context.searchFlags = buildSearchFlags(options.single.wholeWord, options.single.matchCase, options.single.regex,
             /*dotMatchesNL=*/false, /*isReplaceAll=*/false);
         sciSend(SCI_SETSEARCHFLAGS, context.searchFlags);
 
@@ -6782,15 +6774,15 @@ void MultiReplace::handleFindAllButton()
     // by replacing the last two digit runs of the header. A pre-formatted
     // "1.500" is two digit runs, so passing final numbers here would corrupt
     // the header ("1.1.500"). Same contract as the other two search paths.
-    const std::wstring header = _useListEnabled
+    const std::wstring header = options.useList
         ? LM.get(L"dock_list_header", { L"0", L"0" })
-        : LM.get(L"dock_single_header", { this->sanitizeSearchPattern(getTextFromDialogItem(_hSelf, IDC_FIND_EDIT)), L"0", L"0" });
+        : LM.get(L"dock_single_header", { this->sanitizeSearchPattern(options.single.findText), L"0", L"0" });
 
     // NOW show the dock (after search is complete, like Notepad++ does)
     dock.ensureCreatedAndVisible(g_nppData);
     if (ResultDock::purgeEnabled()) dock.clear();
 
-    dock.startSearchBlock(header, _useListEnabled ? _groupResultsEnabled : false, false);
+    dock.startSearchBlock(header, options.useList ? ui.groupResults : false, false);
     if (fileCount > 0) dock.appendFileBlock(fileMap, sciSend);
     dock.closeSearchBlock(totalHits, static_cast<int>(fileCount));
 
@@ -6801,15 +6793,17 @@ void MultiReplace::handleFindAllButton()
 
 void MultiReplace::handleFindAllInDocsButton()
 {
-    if (!validateDelimiterData()) return;
+    const UiState ui = readUiState(RunKind::FindInDocs);
+    const RunOptions options = makeRunOptions(ui);
+
+    if (options.columnMode && !parseColumnAndDelimiterData(options.columns)) return;
 
     // Close open autocomplete/calltip windows to avoid artifacts during search
     ::SendMessage(_hScintilla, SCI_AUTOCCANCEL, 0, 0);
     ::SendMessage(_hScintilla, SCI_CALLTIPCANCEL, 0, 0);
 
-    if (!_useListEnabled) {
-        std::wstring findW = getTextFromDialogItem(_hSelf, IDC_FIND_EDIT);
-        addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_FIND_EDIT), findW);
+    if (!options.useList) {
+        addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_FIND_EDIT), options.single.findText);
     }
     else {
         // Bail out before touching the dock / iterating documents
@@ -6824,7 +6818,7 @@ void MultiReplace::handleFindAllInDocsButton()
         }
     }
 
-    const DocScope::Plan scope = planOpenDocsRun();
+    const DocScope::Plan scope = planOpenDocsRun(ui);
     if (scope.tabs.empty()) {
         MessageBox(_hSelf, LM.getW(L"msgbox_no_docs"), LM.getW(L"msgbox_title_confirm"), MB_OK);
         return;
@@ -6836,11 +6830,11 @@ void MultiReplace::handleFindAllInDocsButton()
     int totalHits = 0;
     size_t skippedDuplicates = 0;
     std::unordered_set<std::string> uniqueFiles;
-    if (_useListEnabled) resetCountColumns();
-    std::vector<int> listHitTotals(_useListEnabled ? _replaceListData.size() : 0, 0);
+    if (options.useList) resetCountColumns();
+    std::vector<int> listHitTotals(options.useList ? _replaceListData.size() : 0, 0);
 
     std::vector<size_t> workIndices;
-    if (_useListEnabled) {
+    if (options.useList) {
         UniqueEnabledItems uniqueItems = getIndicesOfUniqueEnabledItems(true);
         workIndices = std::move(uniqueItems.indices);
         skippedDuplicates = uniqueItems.skippedDuplicates;
@@ -6849,7 +6843,7 @@ void MultiReplace::handleFindAllInDocsButton()
     int maxListSlots = calcMaxListSlots();
     const bool isDark = ResultDock::contentTheme().dark;
 
-    if (_useListEnabled) {
+    if (options.useList) {
 
         // Define Colors Loop (using clean list)
         for (size_t idx : workIndices) {
@@ -6860,22 +6854,19 @@ void MultiReplace::handleFindAllInDocsButton()
         }
     }
     else {
-        std::wstring findW = getTextFromDialogItem(_hSelf, IDC_FIND_EDIT);
         COLORREF c = isDark ? MARKER_COLOR_DARK : MARKER_COLOR_LIGHT;
         dock.defineSlotColor(0, c);
     }
 
-    std::wstring placeholder = _useListEnabled
+    std::wstring placeholder = options.useList
         ? LM.get(L"dock_list_header", { L"0", L"0" })
-        : LM.get(L"dock_single_header", { sanitizeSearchPattern(getTextFromDialogItem(_hSelf, IDC_FIND_EDIT)), L"0", L"0" });
+        : LM.get(L"dock_single_header", { sanitizeSearchPattern(options.single.findText), L"0", L"0" });
 
-    dock.startSearchBlock(placeholder, _useListEnabled ? _groupResultsEnabled : false, false);
-
-    const bool columnMode = (IsDlgButtonChecked(_hSelf, IDC_COLUMN_MODE_RADIO) == BST_CHECKED);
+    dock.startSearchBlock(placeholder, options.useList ? ui.groupResults : false, false);
 
     auto processCurrentBuffer = [&](int view) -> bool {
         bindToView(view);   // rebind _hScintilla to the activated view
-        if (columnMode && !loadDelimitersForScan()) return false;   // own delimiters per document
+        if (options.columnMode && !loadDelimitersForScan(options.columns)) return false;   // own delimiters per document
         auto sciSend = [this](UINT m, WPARAM w = 0, LPARAM l = 0)->LRESULT { return send(m, w, l); };  // Direct-Function
 
         wchar_t wBuf[MAX_PATH] = {};
@@ -6883,7 +6874,7 @@ void MultiReplace::handleFindAllInDocsButton()
         std::wstring wPath = *wBuf ? wBuf : L"<untitled>";
         std::string  u8Path = Encoding::wstringToUTF8(wPath);
 
-        const bool selMode = (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED);
+        const bool selMode = options.inSelection;
         SelectionInfo sel = getSelectionInfo(false);
         if (selMode && sel.length == 0) return true;
         Sci_Position scanStart = selMode ? sel.startPos : 0;
@@ -6905,12 +6896,12 @@ void MultiReplace::handleFindAllInDocsButton()
                 raw.push_back(h);
             }
             const int hitCnt = static_cast<int>(raw.size());
-            if (_useListEnabled && critIdx < listHitTotals.size())
+            if (options.useList && critIdx < listHitTotals.size())
                 listHitTotals[critIdx] += hitCnt;
             if (hitCnt == 0) return;
 
             int slot = 0;
-            if (_useListEnabled) {
+            if (options.useList) {
                 slot = static_cast<int>(critIdx);
                 if (slot >= maxListSlots) slot = maxListSlots - 1;
             }
@@ -6923,13 +6914,13 @@ void MultiReplace::handleFindAllInDocsButton()
             };
         // collect() expects the raw find text; labels are sanitized inside.
 
-        if (_useListEnabled) {
+        if (options.useList) {
             // Optimized: Re-use clean vector
             for (size_t idx : workIndices) {
                 const auto& it = _replaceListData[idx];
                 SearchContext ctx;
                 ctx.docLength = sciSend(SCI_GETLENGTH);
-                ctx.isColumnMode = columnMode; ctx.isSelectionMode = selMode;
+                ctx.isColumnMode = options.columnMode; ctx.isSelectionMode = selMode;
                 ctx.findText = convertAndExtendW(it.findText, it.extended);
                 ctx.searchFlags = buildSearchFlags(it.wholeWord, it.matchCase, it.regex,
                     /*dotMatchesNL=*/false, /*isReplaceAll=*/false);
@@ -6939,16 +6930,13 @@ void MultiReplace::handleFindAllInDocsButton()
         }
         else {
             // Single Mode
-            std::wstring findW = getTextFromDialogItem(_hSelf, IDC_FIND_EDIT);
+            const std::wstring& findW = options.single.findText;
             if (!findW.empty()) {
                 SearchContext ctx;
                 ctx.docLength = sciSend(SCI_GETLENGTH);
-                ctx.isColumnMode = columnMode; ctx.isSelectionMode = selMode;
-                ctx.findText = convertAndExtendW(findW, IsDlgButtonChecked(_hSelf, IDC_EXTENDED_RADIO) == BST_CHECKED);
-                ctx.searchFlags = buildSearchFlags(
-                    IsDlgButtonChecked(_hSelf, IDC_WHOLE_WORD_CHECKBOX) == BST_CHECKED,
-                    IsDlgButtonChecked(_hSelf, IDC_MATCH_CASE_CHECKBOX) == BST_CHECKED,
-                    IsDlgButtonChecked(_hSelf, IDC_REGEX_RADIO) == BST_CHECKED,
+                ctx.isColumnMode = options.columnMode; ctx.isSelectionMode = selMode;
+                ctx.findText = convertAndExtendW(findW, options.single.extended);
+                ctx.searchFlags = buildSearchFlags(options.single.wholeWord, options.single.matchCase, options.single.regex,
                     /*dotMatchesNL=*/false, /*isReplaceAll=*/false);
                 sciSend(SCI_SETSEARCHFLAGS, ctx.searchFlags);
                 collect(0, findW, ctx);
@@ -6980,7 +6968,7 @@ void MultiReplace::handleFindAllInDocsButton()
     discardDelimiterSnapshot();
     cycle.restore();
 
-    if (_useListEnabled) {
+    if (options.useList) {
         for (size_t i = 0; i < listHitTotals.size(); ++i) {
             if (!_replaceListData[i].isEnabled || _replaceListData[i].findText.empty()) continue;
             updateCountColumns(i, listHitTotals[i]);
@@ -7017,16 +7005,17 @@ void MultiReplace::handleFindInFiles() {
         return;
     }
 
-    auto wDir = getTextFromDialogItem(_hSelf, IDC_DIR_EDIT);
-    auto wFilter = getTextFromDialogItem(_hSelf, IDC_FILTER_EDIT);
-    const bool recurse = (IsDlgButtonChecked(_hSelf, IDC_SUBFOLDERS_CHECKBOX) == BST_CHECKED);
-    const bool hide = (IsDlgButtonChecked(_hSelf, IDC_HIDDENFILES_CHECKBOX) == BST_CHECKED);
+    const UiState ui = readUiState(RunKind::FindInFiles);
+    const RunOptions options = makeRunOptions(ui);
+    const std::wstring& wDir = ui.directory;
+    std::wstring wFilter = ui.filter;
+    const bool recurse = ui.subfolders;
+    const bool hide = ui.hiddenFiles;
     if (wFilter.empty()) { wFilter = L"*.*"; SetDlgItemTextW(_hSelf, IDC_FILTER_EDIT, wFilter.c_str()); }
     addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_FILTER_EDIT), wFilter);
     addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_DIR_EDIT), wDir);
-    if (!_useListEnabled) {
-        std::wstring findW = getTextFromDialogItem(_hSelf, IDC_FIND_EDIT);
-        addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_FIND_EDIT), findW);
+    if (!options.useList) {
+        addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_FIND_EDIT), options.single.findText);
     }
     else {
         // Fail fast before scanning the directory: avoids a pointless
@@ -7046,11 +7035,11 @@ void MultiReplace::handleFindInFiles() {
         showStatusMessage(LM.get(L"status_error_invalid_directory"), MessageStatus::Error);
         return;
     }
-    if (!validateDelimiterData()) return;
+    if (options.columnMode && !parseColumnAndDelimiterData(options.columns)) return;
     guard.parseFilter(wFilter);
-    guard.setFileSizeLimitEnabled(_limitFileSizeEnabled);
-    guard.setMaxFileSizeMB(_maxFileSizeMB);
-    guard.setSkipBinaryEnabled(_skipBinaryFilesEnabled);
+    guard.setFileSizeLimitEnabled(ui.limitFileSize);
+    guard.setMaxFileSizeMB(ui.maxFileSizeMB);
+    guard.setSkipBinaryEnabled(ui.skipBinaryFiles);
 
     // Panel frozen from here on: the file discovery can run long and must stay cancelable
     BatchUIGuard uiGuard(this, _hSelf);
@@ -7067,7 +7056,7 @@ void MultiReplace::handleFindInFiles() {
     // are searched through their live document (N++ parity, incl. unsaved
     // changes). Doc pointers are AddRef'd so a tab close mid-scan is safe.
     std::unordered_map<std::wstring, OpenScanDoc> openDocs;
-    if (_searchOpenDocsEnabled)
+    if (ui.searchOpenDocs)
         openDocs = collectOpenScanDocs(files, OpenDocProbe::DocPtr);
     struct DocPtrReleaser {
         HiddenSciGuard& _g;
@@ -7085,11 +7074,11 @@ void MultiReplace::handleFindInFiles() {
     int totalHits = 0;
     size_t skippedDuplicates = 0;
     std::unordered_set<std::string> uniqueFiles;
-    if (_useListEnabled) resetCountColumns();
-    std::vector<int> listHitTotals(_useListEnabled ? _replaceListData.size() : 0, 0);
+    if (options.useList) resetCountColumns();
+    std::vector<int> listHitTotals(options.useList ? _replaceListData.size() : 0, 0);
 
     std::vector<size_t> workIndices;
-    if (_useListEnabled) {
+    if (options.useList) {
         UniqueEnabledItems uniqueItems = getIndicesOfUniqueEnabledItems(true);
         workIndices = std::move(uniqueItems.indices);
         skippedDuplicates = uniqueItems.skippedDuplicates;
@@ -7121,7 +7110,7 @@ void MultiReplace::handleFindInFiles() {
         return pattern.bytes;
     };
 
-    if (_useListEnabled) {
+    if (options.useList) {
         for (size_t idx : workIndices) {
             const ReplaceItemData& item = _replaceListData[idx];
             const int slot = (std::min)(static_cast<int>(idx), maxListSlots - 1);
@@ -7133,7 +7122,7 @@ void MultiReplace::handleFindInFiles() {
     }
     else {
         dock.defineSlotColor(0, isDark ? MARKER_COLOR_DARK : MARKER_COLOR_LIGHT);
-        const ReplaceItemData item = buildItemDataFromDialogFields();
+        const ReplaceItemData& item = options.single;
         singleLabel = sanitizeSearchPattern(item.findText);
         if (!item.findText.empty()) {
             patterns.push_back({ 0, 0, item.findText, singleLabel, item.extended,
@@ -7141,7 +7130,6 @@ void MultiReplace::handleFindInFiles() {
             patterns.back().findShared = std::make_shared<const std::wstring>(item.findText);
         }
     }
-    const bool columnMode = (IsDlgButtonChecked(_hSelf, IDC_COLUMN_MODE_RADIO) == BST_CHECKED);
 
     // Open documents are searched live; the files on disk can be loaded ahead on worker threads
     auto liveDoc = [&openDocs](const std::filesystem::path& fp) -> const OpenScanDoc* {
@@ -7150,7 +7138,7 @@ void MultiReplace::handleFindInFiles() {
         return (od != openDocs.end() && od->second.docPtr) ? &od->second : nullptr;
     };
     std::unique_ptr<FileLoadPool> pool;
-    if (const unsigned workers = FileLoadPool::workersFor(_loadThreads, wDir)) {
+    if (const unsigned workers = FileLoadPool::workersFor(ui.loadThreads, wDir)) {
         std::vector<std::filesystem::path> onDisk;
         for (const auto& fp : files)
             if (!liveDoc(fp)) onDisk.push_back(fp);
@@ -7165,11 +7153,11 @@ void MultiReplace::handleFindInFiles() {
         pool = startLoadPool(std::move(onDisk), guard.loadOptions(), std::move(prefilter), workers);
     }
 
-    std::wstring placeholder = _useListEnabled
+    std::wstring placeholder = options.useList
         ? LM.get(L"dock_list_header", { L"0", L"0" })
         : LM.get(L"dock_single_header", { singleLabel, L"0", L"0" });
 
-    dock.startSearchBlock(placeholder, _useListEnabled ? _groupResultsEnabled : false, false);
+    dock.startSearchBlock(placeholder, options.useList ? ui.groupResults : false, false);
 
     int idx = 0;
     const int total = static_cast<int>(files.size());
@@ -7236,7 +7224,7 @@ void MultiReplace::handleFindInFiles() {
             guard.noteSkip(HiddenSciGuard::SkipReason::TooLarge); continue;
         }
 
-        if (columnMode && !loadDelimitersForScan()) { aborted = true; break; }
+        if (options.columnMode && !loadDelimitersForScan(options.columns)) { aborted = true; break; }
 
         const std::wstring wPath = fp.wstring();
         const std::string  u8Path = Encoding::wstringToUTF8(wPath);
@@ -7266,13 +7254,13 @@ void MultiReplace::handleFindInFiles() {
             agg.crits.push_back({ pattern.label, pattern.findShared, pattern.searchFlags, pattern.colorIndex, std::move(raw) });
             hitsInFile += n;
             totalHits += n;
-            if (_useListEnabled && pattern.critIdx < listHitTotals.size()) listHitTotals[pattern.critIdx] += n;
+            if (options.useList && pattern.critIdx < listHitTotals.size()) listHitTotals[pattern.critIdx] += n;
             };
 
         for (FilePattern& pattern : patterns) {
             if (!pattern.possible) continue;
             SearchContext ctx{};
-            ctx.docLength = docLength; ctx.isColumnMode = columnMode; ctx.isSelectionMode = false;
+            ctx.docLength = docLength; ctx.isColumnMode = options.columnMode; ctx.isSelectionMode = options.inSelection;
             ctx.findText = patternBytes(pattern, codepage);
             ctx.searchFlags = pattern.searchFlags;
             send(SCI_SETSEARCHFLAGS, ctx.searchFlags, 0);
@@ -7307,7 +7295,7 @@ void MultiReplace::handleFindInFiles() {
 
     dock.closeSearchBlock(totalHits, static_cast<int>(uniqueFiles.size()), buildScanSuffix(guard, searchedFiles));
 
-    if (_useListEnabled) {
+    if (options.useList) {
         for (size_t i = 0; i < listHitTotals.size(); ++i) {
             if (!_replaceListData[i].isEnabled || _replaceListData[i].findText.empty()) continue;
             updateCountColumns(i, listHitTotals[i]);
@@ -7342,7 +7330,7 @@ void MultiReplace::handleFindNextButton() {
         }
     }
 
-    updateSelectionScope();
+    if (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED) updateSelectionScope();
 
     // Selection mode requires valid scope
     if (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED && _selectionScope.empty()) {
@@ -7460,7 +7448,7 @@ void MultiReplace::handleFindPrevButton() {
         }
     }
 
-    updateSelectionScope();
+    if (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED) updateSelectionScope();
 
     // Selection mode requires valid scope
     if (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED && _selectionScope.empty()) {
@@ -8134,10 +8122,6 @@ void MultiReplace::focusListRow(size_t rowIndex) {
 }
 
 void MultiReplace::updateSelectionScope() {
-    if (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) != BST_CHECKED) {
-        return;
-    }
-
     loadScopeFromFrame();
 
     Sci_Position selStart = static_cast<Sci_Position>(send(SCI_GETSELECTIONSTART, 0, 0));
@@ -8630,21 +8614,24 @@ int resolveBookmarkMarkerID()
 }
 
 void MultiReplace::handleMarkMatchesButton() {
-    if (!validateDelimiterData()) return;
+    const UiState ui = readUiState(RunKind::MarkAll);
+    const RunOptions options = makeRunOptions(ui);
+
+    if (options.columnMode && !parseColumnAndDelimiterData(options.columns)) return;
 
     // Safety: Selection mode with no selection and no stored scope -> do nothing.
     // hasAnyNonEmptySelection() is rectangular-safe.
-    if (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED) {
+    if (options.selectionRequested) {
         if (!hasAnyNonEmptySelection() && !hasSelectionScope()) {
             showStatusMessage(LM.get(L"status_no_selection"), MessageStatus::Error, true);
             return;
         }
     }
 
-    updateSelectionScope();
+    if (options.selectionRequested) updateSelectionScope();
 
     // Selection mode requires valid scope
-    if (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED && _selectionScope.empty()) {
+    if (options.selectionRequested && _selectionScope.empty()) {
         showStatusMessage(LM.get(L"status_select_area_first"), MessageStatus::Error, true);
         return;
     }
@@ -8658,17 +8645,15 @@ void MultiReplace::handleMarkMatchesButton() {
     size_t skippedDuplicates = 0;
     _markedStringsCount = 0;
 
-    const bool wrapAroundEnabled = (IsDlgButtonChecked(_hSelf, IDC_WRAP_AROUND_CHECKBOX) == BST_CHECKED);
-
     // Bookmark companion mode: when "+ Bookmarks" is ticked, resolve N++'s
     // bookmark marker id once and forward it to every markString call so
     // match lines are bookmarked too. Negative markerID = bookmarking off.
     int bookmarkMarkerID = -1;
-    if (IsDlgButtonChecked(_hSelf, IDC_BOOKMARK_MATCHES_CHECKBOX) == BST_CHECKED) {
+    if (ui.bookmarkMatches) {
         bookmarkMarkerID = resolveBookmarkMarkerID();
     }
 
-    if (_useListEnabled) {
+    if (options.useList) {
         if (_replaceListData.empty()) {
             showStatusMessage(LM.get(L"status_add_values_or_uncheck"), MessageStatus::Error);
             return;
@@ -8695,14 +8680,14 @@ void MultiReplace::handleMarkMatchesButton() {
             context.searchFlags = buildSearchFlags(item.wholeWord, item.matchCase, item.regex,
                 /*dotMatchesNL=*/false, /*isReplaceAll=*/false);
             context.docLength = send(SCI_GETLENGTH, 0, 0);
-            context.isColumnMode = (IsDlgButtonChecked(_hSelf, IDC_COLUMN_MODE_RADIO) == BST_CHECKED);
-            context.isSelectionMode = (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED);
-            context.useStoredSelections = context.isSelectionMode;
+            context.isColumnMode = options.columnMode;
+            context.isSelectionMode = options.inSelection;
+            context.useStoredSelections = options.storedSelection;
             context.retrieveFoundText = false;
             context.highlightMatch = false;
 
-            const Sci_Position startPos = computeAllStartPos(context, wrapAroundEnabled, _allFromCursorEnabled);
-            const int matchCount = markString(context, startPos, item.findText, bookmarkMarkerID);
+            const Sci_Position startPos = computeAllStartPos(context, options.wrapAround, options.fromCursor);
+            const int matchCount = markString(context, startPos, item.findText, bookmarkMarkerID, options);
             if (matchCount > 0) {
                 totalMatchCount += matchCount;
                 updateCountColumns(i, matchCount);
@@ -8713,23 +8698,20 @@ void MultiReplace::handleMarkMatchesButton() {
     }
     else {
         // Single mode
-        const std::wstring findText = getTextFromDialogItem(_hSelf, IDC_FIND_EDIT);
+        const std::wstring& findText = options.single.findText;
         SearchContext context;
-        context.findText = convertAndExtendW(findText, IsDlgButtonChecked(_hSelf, IDC_EXTENDED_RADIO) == BST_CHECKED);
-        context.searchFlags = buildSearchFlags(
-            IsDlgButtonChecked(_hSelf, IDC_WHOLE_WORD_CHECKBOX) == BST_CHECKED,
-            IsDlgButtonChecked(_hSelf, IDC_MATCH_CASE_CHECKBOX) == BST_CHECKED,
-            IsDlgButtonChecked(_hSelf, IDC_REGEX_RADIO) == BST_CHECKED,
+        context.findText = convertAndExtendW(findText, options.single.extended);
+        context.searchFlags = buildSearchFlags(options.single.wholeWord, options.single.matchCase, options.single.regex,
             /*dotMatchesNL=*/false, /*isReplaceAll=*/false);
         context.docLength = send(SCI_GETLENGTH, 0, 0);
-        context.isColumnMode = (IsDlgButtonChecked(_hSelf, IDC_COLUMN_MODE_RADIO) == BST_CHECKED);
-        context.isSelectionMode = (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED);
-        context.useStoredSelections = context.isSelectionMode;
+        context.isColumnMode = options.columnMode;
+        context.isSelectionMode = options.inSelection;
+        context.useStoredSelections = options.storedSelection;
 
-        const Sci_Position startPos = computeAllStartPos(context, wrapAroundEnabled, _allFromCursorEnabled);
+        const Sci_Position startPos = computeAllStartPos(context, options.wrapAround, options.fromCursor);
         const LRESULT savedEventMask = send(SCI_GETMODEVENTMASK, 0, 0);
         send(SCI_SETMODEVENTMASK, 0, 0);
-        totalMatchCount = markString(context, startPos, findText, bookmarkMarkerID);
+        totalMatchCount = markString(context, startPos, findText, bookmarkMarkerID, options);
         send(SCI_SETMODEVENTMASK, savedEventMask, 0);
         addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_FIND_EDIT), findText);
     }
@@ -8744,13 +8726,13 @@ void MultiReplace::handleMarkMatchesButton() {
 
 // Search-and-mark loop: a match carries its text's list color, else the single color; a non-negative bookmarkMarkerID
 // also bookmarks each match line (driven by the "+ Bookmarks" checkbox).
-int MultiReplace::markString(const SearchContext& context, Sci_Position initialStart, const std::wstring& findText, int bookmarkMarkerID)
+int MultiReplace::markString(const SearchContext& context, Sci_Position initialStart, const std::wstring& findText, int bookmarkMarkerID, const RunOptions& options)
 {
     if (context.findText.empty()) return 0;
     const int indicator = EditorIndicators::shared().peek(EditorIndicators::Kind::MarkMatches);
     if (indicator < 0) return 0;
 
-    const bool listColor = _useListEnabled && _useListColorsForMarking && !findText.empty();
+    const bool listColor = options.listColors && !findText.empty();
     if (listColor) _matchMarkTexts.insert(findText);
     const EditorPalette::Color color = matchMarkColor(listColor ? findText : std::wstring(), NppStyleKit::ThemeUtils::editorTheme(_hScintilla));
     const MarkMatches::Send doc = docSend();
@@ -8784,7 +8766,7 @@ int MultiReplace::markString(const SearchContext& context, Sci_Position initialS
         if (pos >= context.docLength) break;
     }
 
-    if (_useListEnabled && markCount > 0) ++_markedStringsCount;
+    if (options.useList && markCount > 0) ++_markedStringsCount;
     return markCount;
 }
 

@@ -1310,7 +1310,7 @@ private:
     void redrawTabColorSwatch();
     bool isFilesPanelNeeded() const;
     bool matchesDocFilter(const std::wstring& fileName, const std::wstring& filter) const;
-    DocScope::Plan planOpenDocsRun() const;
+    DocScope::Plan planOpenDocsRun(const UiState& ui) const;
     static bool tabColorsSupported();
     void setUIElementVisibility();
     void drawGripper();
@@ -1446,19 +1446,18 @@ private:
 
 #pragma region Replace
     UiState readUiState(RunKind kind) const;                      // the controls and settings a run depends on, once per click
-    // Docs/Files: one document of a run over several, which records history and reports itself. Such a run
-    // covers whole documents as in Notepad++ (no start at the cursor); Files also ignore the selection scope.
-    enum class RunScope { Editor, Docs, Files };
     // A match replaceOne() did not replace stays as it is; a failed formula or "Stop" in the debug window ends the run
     enum class ReplaceOutcome { Replaced, NotReplaced, FormulaFailed };
     void replaceAllInOpenedDocs();
-    bool handleReplaceAllButton(RunScope scope = RunScope::Editor, const std::filesystem::path* explicitPath = nullptr);
+    bool handleReplaceAllButton();
+    bool replaceInDocument(const RunOptions& options, const std::filesystem::path* explicitPath = nullptr);   // one document of a run
+    bool matchSelectionUsable(const MatchSelection& matches);     // "Replace at matches" without its hit numbers ends the run
     void handleReplaceButton();
     void startReplaceRun();                                       // run-scoped state, once per click
     void noteRunStop(const std::wstring& reason);                 // a stop no dialog reported, in the status line
     void showRunStatus(std::wstring message, MessageStatus status);   // with the engine's end-of-run summary
     ReplaceOutcome replaceOne(const ReplaceItemData& itemData, const SelectionInfo& selection, SearchResult& searchResult, Sci_Position& newPos, size_t itemIndex, const SearchContext& context, int cnt = 1, int lcnt = 1, Sci_Position verifyFrom = -1); // verifyFrom: start of the confirming search, default the match itself
-    bool replaceAll(const ReplaceItemData& itemData, int& findCount, int& replaceCount, Sci_Position startPos, const size_t itemIndex = SIZE_MAX, RunScope scope = RunScope::Editor);
+    bool replaceAll(const ReplaceItemData& itemData, int& findCount, int& replaceCount, Sci_Position startPos, const size_t itemIndex, const RunOptions& options);
     Sci_Position performReplace(const std::string& replaceTextUTF8, Sci_Position pos, Sci_Position length);
     Sci_Position performRegexReplace(const std::string& replaceTextUTF8, Sci_Position pos, Sci_Position length);
     void updateLineDelimiterAfterReplace(Sci_Position pos);
@@ -1609,8 +1608,7 @@ private:
 #pragma region Mark
     void handleMarkMatchesButton();
     int markString(const SearchContext& context, Sci_Position initialStart,
-        const std::wstring& findText = L"",
-        int bookmarkMarkerID = -1);
+        const std::wstring& findText, int bookmarkMarkerID, const RunOptions& options);
     int calcMaxListSlots() const;
     void applyMatchMarksStyle();
     void recolorMatchMarks(HWND view);
@@ -1682,9 +1680,9 @@ private:
 
 #pragma region Scope
     ColumnInput readColumnInput() const;
-    bool parseColumnAndDelimiterData();
+    bool parseColumnAndDelimiterData(const ColumnInput& input);
     bool validateDelimiterData();
-    bool loadDelimitersForScan();
+    bool loadDelimitersForScan(const ColumnInput& input);
     void discardDelimiterSnapshot();
     void findAllDelimitersInDocument();
     LineInfo readDelimitersInLine(LRESULT line);
@@ -1819,7 +1817,7 @@ private:
     void onTabRename(int tabIndex);
     void onTabDuplicate(int tabIndex);
     void onTabToggleOnePass(int tabIndex);
-    bool onePassReplaceAll(const SearchContext& startCtx, Sci_Position fixedStart, int& totalReplaceCount);
+    bool onePassReplaceAll(const SearchContext& startCtx, Sci_Position fixedStart, int& totalReplaceCount, const RunOptions& options);
     void onTabClose(int tabIndex);
     void onTabCloseOthers(int keepTabIndex);
     void onTabCloseAll();
