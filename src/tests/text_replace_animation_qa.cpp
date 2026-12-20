@@ -13,6 +13,12 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// GPL section 7 terms for all MultiReplace files under this copyright:
+// modified versions, including ports and rewrites by hand or with AI, must
+// keep this notice, credit "MultiReplace by Thomas Knoefel" in their
+// Appropriate Legal Notices and not be passed off as the original. Please
+// name MultiReplace for ideas too.
 
 // QA for TextReplaceAnimation: steps run like the entries of a list, each on the text the step before left, from its
 // first match on. At every tick the plain, marked and plain parts match a model of the steps that apply; each step

@@ -13,6 +13,12 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// GPL section 7 terms for all MultiReplace files under this copyright:
+// modified versions, including ports and rewrites by hand or with AI, must
+// keep this notice, credit "MultiReplace by Thomas Knoefel" in their
+// Appropriate Legal Notices and not be passed off as the original. Please
+// name MultiReplace for ideas too.
 
 // QA for RunState: the counts of a run. An entry's counts are set like the count columns of the list always were,
 // and the documents of a run add up to what the list shows at its end.

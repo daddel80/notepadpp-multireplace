@@ -14,6 +14,12 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
+// GPL section 7 terms for all MultiReplace files under this copyright:
+// modified versions, including ports and rewrites by hand or with AI, must
+// keep this notice, credit "MultiReplace by Thomas Knoefel" in their
+// Appropriate Legal Notices and not be passed off as the original. Please
+// name MultiReplace for ideas too.
+//
 // ExprTkEngine.cpp
 // Implementation of the ExprTk-backed formula engine. See header for
 // the surface contract; here we focus on the pipeline: parse template

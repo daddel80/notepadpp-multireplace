@@ -13,6 +13,12 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// GPL section 7 terms for all MultiReplace files under this copyright:
+// modified versions, including ports and rewrites by hand or with AI, must
+// keep this notice, credit "MultiReplace by Thomas Knoefel" in their
+// Appropriate Legal Notices and not be passed off as the original. Please
+// name MultiReplace for ideas too.
 
 // QA for LineOrder: the original order goes along with sorting and editing and gives the order to go back to.
 // Build: g++ -std=c++20 -O1 -g -fsanitize=address,undefined -I.. line_order_qa.cpp ../LineOrder.cpp -o line_order_qa

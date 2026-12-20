@@ -14,6 +14,12 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
+#
+# GPL section 7 terms for all MultiReplace files under this copyright:
+# modified versions, including ports and rewrites by hand or with AI, must
+# keep this notice, credit "MultiReplace by Thomas Knoefel" in their
+# Appropriate Legal Notices and not be passed off as the original. Please
+# name MultiReplace for ideas too.
 
 # Builds the Find in Files thread test (find_in_files_pool_bench.cpp) with MinGW-w64 against the pinned
 # Notepad++ sources (Scintilla document and Boost regex bridge) and the plugin's loading code.

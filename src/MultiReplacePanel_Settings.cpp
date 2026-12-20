@@ -13,6 +13,12 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// GPL section 7 terms for all MultiReplace files under this copyright:
+// modified versions, including ports and rewrites by hand or with AI, must
+// keep this notice, credit "MultiReplace by Thomas Knoefel" in their
+// Appropriate Legal Notices and not be passed off as the original. Please
+// name MultiReplace for ideas too.
 
 // Settings: the INI file and the panel's side of it (load, save, sync with
 // the controls, migration of old keys, reopen on startup). Split out of

@@ -13,6 +13,12 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// GPL section 7 terms for all MultiReplace files under this copyright:
+// modified versions, including ports and rewrites by hand or with AI, must
+// keep this notice, credit "MultiReplace by Thomas Knoefel" in their
+// Appropriate Legal Notices and not be passed off as the original. Please
+// name MultiReplace for ideas too.
 
 #define NOMINMAX
 
@@ -4721,6 +4727,8 @@ void MultiReplace::handleReplaceButton() {
     ActiveRun active(*this, run);
     run.document.reset(_useListEnabled ? _replaceListData.size() : 0);
     const ShowRunCounts show{ *this, run.document };
+    // The list is redrawn inside this click, it has to hold the counts by then
+    const auto refreshCounts = [&] { applyRunCounts(run.document); refreshUIListView(); };
 
     if (!validateDelimiterData()) {
         return;
@@ -4813,7 +4821,7 @@ void MultiReplace::handleReplaceButton() {
                 wasReplaced = (outcome == ReplaceOutcome::Replaced);
                 if (wasReplaced) {
                     context.docLength = send(SCI_GETLENGTH); // Update after replacement changed document size
-                    refreshUIListView(); // Refresh the ListView to show updated statistic
+                    refreshCounts();
                     break;
                 }
             }
@@ -4830,12 +4838,12 @@ void MultiReplace::handleReplaceButton() {
         // Build and show message based on results
         if (wasReplaced) {
             if (_stayAfterReplaceEnabled) {
-                refreshUIListView();
+                refreshCounts();
                 showStatusMessage(LM.get(L"status_replace_one"), MessageStatus::Success);
             }
             else if (searchResult.pos >= 0) {
                 run.document.count(matchIndex, 1);
-                refreshUIListView();
+                refreshCounts();
                 showStatusMessage(LM.get(L"status_replace_one_next_found"), MessageStatus::Info);
             }
             else {
@@ -4849,7 +4857,7 @@ void MultiReplace::handleReplaceButton() {
             }
             else {
                 run.document.count(matchIndex, 1);
-                refreshUIListView();
+                refreshCounts();
                 selectListItem(matchIndex);
                 showStatusMessage(LM.get(L"status_found_text_not_replaced"), MessageStatus::Info);
             }

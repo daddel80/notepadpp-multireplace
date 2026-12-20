@@ -1,3 +1,25 @@
+// This file is part of the MultiReplace plugin for Notepad++.
+// Copyright (C) 2026 Thomas Knoefel
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// GPL section 7 terms for all MultiReplace files under this copyright:
+// modified versions, including ports and rewrites by hand or with AI, must
+// keep this notice, credit "MultiReplace by Thomas Knoefel" in their
+// Appropriate Legal Notices and not be passed off as the original. Please
+// name MultiReplace for ideas too.
+
 // Start positions per run scope and editor selection, against Notepad++'s FindReplaceDlg
 // (cr = SCI_GETSELECTIONSTART/END): processAll begins at cr.cpMin, processFindNext at cr.cpMax.
 // Find Previous starts at cr.cpMin, the mirror of Find Next, not at Notepad++'s cr.cpMax - 1 (what it

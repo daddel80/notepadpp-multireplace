@@ -1,5 +1,5 @@
 // This file is part of the MultiReplace plugin for Notepad++.
-// Copyright (C) 2023–2025 Thomas Knoefel
+// Copyright (C) 2023–2027 Thomas Knoefel
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
@@ -13,6 +13,12 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// GPL section 7 terms for all MultiReplace files under this copyright:
+// modified versions, including ports and rewrites by hand or with AI, must
+// keep this notice, credit "MultiReplace by Thomas Knoefel" in their
+// Appropriate Legal Notices and not be passed off as the original. Please
+// name MultiReplace for ideas too.
 
 
 #include <windows.h>
@@ -39,7 +45,7 @@ BEGIN
 			VALUE	"FileDescription",	"Plugin for Multiple Replace\0"
 			VALUE	"FileVersion",	VER_STRING
 			VALUE	"InternalName",	"MultiReplace.dll\0"
-			VALUE	"LegalCopyright",	"Copyright 2023 by Thomas Knoefel\0"
+			VALUE	"LegalCopyright",	"Copyright 2023-2027 by Thomas Knoefel\0"
 			VALUE	"OriginalFilename",	"MultiReplace.dll\0"
 			VALUE	"ProductName",	"MultiReplace\0"
 			VALUE	"ProductVersion",	VER_STRING
