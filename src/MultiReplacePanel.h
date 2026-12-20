@@ -1547,6 +1547,8 @@ private:
 #pragma region Find All
     std::wstring sanitizeSearchPattern(const std::wstring& raw);
     void trimHitToFirstLine(const std::function<LRESULT(UINT, WPARAM, LPARAM)>& sciSend, ResultDock::RawHit& h, int searchFlags);
+    template <typename OnMatch> void findAll(const SearchContext& context, Sci_Position start, OnMatch&& onMatch);
+    std::vector<ResultDock::RawHit> collectHits(const SearchContext& context, Sci_Position start);
     void handleFindAllButton();
     void handleFindAllInDocsButton();
     void handleFindInFiles();

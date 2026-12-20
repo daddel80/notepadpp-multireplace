@@ -6609,6 +6609,33 @@ void MultiReplace::trimHitToFirstLine(
     h.length = std::max<Sci_Position>(0, lineEnd - h.pos);
 }
 
+// Every match from start on, in document order. onMatch gets the match and where the search goes on; false ends it.
+template <typename OnMatch>
+void MultiReplace::findAll(const SearchContext& context, Sci_Position start, OnMatch&& onMatch)
+{
+    Sci_Position pos = start;
+    for (SearchResult r = performSearchForward(context, pos); r.pos >= 0; r = performSearchForward(context, pos)) {
+        pos = advanceAfterMatch(r);
+        if (!onMatch(r, pos)) break;
+    }
+}
+
+// The matches of one search as the result window lists them
+std::vector<ResultDock::RawHit> MultiReplace::collectHits(const SearchContext& context, Sci_Position start)
+{
+    const std::function<LRESULT(UINT, WPARAM, LPARAM)> sciSend = [this](UINT m, WPARAM w, LPARAM l) -> LRESULT { return send(m, w, l); };
+
+    std::vector<ResultDock::RawHit> hits;
+    findAll(context, start, [&](const SearchResult& r, Sci_Position) {
+        ResultDock::RawHit h{ static_cast<Sci_Position>(r.pos), static_cast<Sci_Position>(r.length),
+            static_cast<int>(send(SCI_LINEFROMPOSITION, r.pos, 0)) };
+        trimHitToFirstLine(sciSend, h, context.searchFlags);
+        hits.push_back(h);
+        return true;
+    });
+    return hits;
+}
+
 void MultiReplace::handleFindAllButton()
 {
     const UiState ui = readUiState(RunKind::FindAll);
@@ -6704,18 +6731,7 @@ void MultiReplace::handleFindAllButton()
                 /*dotMatchesNL=*/false, /*isReplaceAll=*/false);
             sciSend(SCI_SETSEARCHFLAGS, context.searchFlags);
 
-            std::vector<ResultDock::RawHit> rawHits;
-            LRESULT pos = scanStart;
-            while (true) {
-                SearchResult r = performSearchForward(context, pos);
-                if (r.pos < 0) break;
-                pos = advanceAfterMatch(r);
-
-                ResultDock::RawHit h{ static_cast<Sci_Position>(r.pos), static_cast<Sci_Position>(r.length),
-                    static_cast<int>(sciSend(SCI_LINEFROMPOSITION, r.pos, 0)) };
-                this->trimHitToFirstLine(sciSend, h, context.searchFlags);
-                rawHits.push_back(h);
-            }
+            std::vector<ResultDock::RawHit> rawHits = collectHits(context, scanStart);
 
             const int hitCnt = static_cast<int>(rawHits.size());
             item.findCount = hitCnt;
@@ -6746,18 +6762,7 @@ void MultiReplace::handleFindAllButton()
             /*dotMatchesNL=*/false, /*isReplaceAll=*/false);
         sciSend(SCI_SETSEARCHFLAGS, context.searchFlags);
 
-        std::vector<ResultDock::RawHit> rawHits;
-        LRESULT pos = scanStart;
-        while (true) {
-            SearchResult r = performSearchForward(context, pos);
-            if (r.pos < 0) break;
-            pos = advanceAfterMatch(r);
-
-            ResultDock::RawHit h{ static_cast<Sci_Position>(r.pos), static_cast<Sci_Position>(r.length),
-                static_cast<int>(sciSend(SCI_LINEFROMPOSITION, r.pos, 0)) };
-            this->trimHitToFirstLine(sciSend, h, context.searchFlags);
-            rawHits.push_back(h);
-        }
+        std::vector<ResultDock::RawHit> rawHits = collectHits(context, scanStart);
 
         if (!rawHits.empty()) {
             auto& agg = fileMap[utf8FilePath];
@@ -6883,18 +6888,7 @@ void MultiReplace::handleFindAllInDocsButton()
         int hitsInFile = 0;
 
         auto collect = [&](size_t critIdx, const std::wstring& patt, SearchContext& ctx) {
-            std::vector<ResultDock::RawHit> raw;
-            LRESULT pos = scanStart;
-            while (true) {
-                SearchResult r = performSearchForward(ctx, pos);
-                if (r.pos < 0) break;
-                pos = advanceAfterMatch(r);
-
-                ResultDock::RawHit h{ static_cast<Sci_Position>(r.pos), static_cast<Sci_Position>(r.length),
-                    static_cast<int>(sciSend(SCI_LINEFROMPOSITION, r.pos, 0)) };
-                this->trimHitToFirstLine(sciSend, h, ctx.searchFlags);
-                raw.push_back(h);
-            }
+            std::vector<ResultDock::RawHit> raw = collectHits(ctx, scanStart);
             const int hitCnt = static_cast<int>(raw.size());
             if (options.useList && critIdx < listHitTotals.size())
                 listHitTotals[critIdx] += hitCnt;
@@ -7169,7 +7163,6 @@ void MultiReplace::handleFindInFiles() {
     std::string content;   // file after file loads into the same string
     FileLoadPool::File loaded;
     auto stopRequested = [this] { return _isShuttingDown || _isCancelRequested; };
-    const std::function<LRESULT(UINT, WPARAM, LPARAM)> sciFn = [this](UINT m, WPARAM w, LPARAM l)->LRESULT { return send(m, w, l); };
 
     for (const auto& fp : files) {
         pump.run();
@@ -7235,17 +7228,7 @@ void MultiReplace::handleFindInFiles() {
         int hitsInFile = 0;
 
         auto collect = [&](const FilePattern& pattern, SearchContext& ctx) {
-            std::vector<ResultDock::RawHit> raw;
-            LRESULT pos = 0;
-            while (true) {
-                SearchResult r = performSearchForward(ctx, pos);
-                if (r.pos < 0) break;
-                pos = advanceAfterMatch(r);
-                ResultDock::RawHit h{ static_cast<Sci_Position>(r.pos), static_cast<Sci_Position>(r.length),
-                    static_cast<int>(send(SCI_LINEFROMPOSITION, r.pos, 0)) };
-                this->trimHitToFirstLine(sciFn, h, ctx.searchFlags);
-                raw.push_back(h);
-            }
+            std::vector<ResultDock::RawHit> raw = collectHits(ctx, 0);
             const int n = static_cast<int>(raw.size());
             if (n == 0) return;
             auto& agg = fileMap[u8Path];
@@ -8739,13 +8722,9 @@ int MultiReplace::markString(const SearchContext& context, Sci_Position initialS
     MarkMatches::Painter paint(doc, indicator);
 
     int markCount = 0;
-    LRESULT pos = initialStart;
     send(SCI_SETSEARCHFLAGS, context.searchFlags);
 
-    for (SearchResult r = performSearchForward(context, pos);
-        r.pos >= 0;
-        r = performSearchForward(context, pos))
-    {
+    findAll(context, initialStart, [&](const SearchResult& r, Sci_Position next) {
         if (r.length > 0) {
             paint.fill(r.pos, r.length, color);
             // Companion bookmark on the match's line. SCI_MARKERADD is
@@ -8761,10 +8740,8 @@ int MultiReplace::markString(const SearchContext& context, Sci_Position initialS
             }
             ++markCount;
         }
-        pos = advanceAfterMatch(r);
-
-        if (pos >= context.docLength) break;
-    }
+        return next < context.docLength;
+    });
 
     if (options.useList && markCount > 0) ++_markedStringsCount;
     return markCount;
