@@ -9041,11 +9041,13 @@ void MultiReplace::addStringToComboBoxHistory(HWND hComboBox, const std::wstring
         return;
     }
 
-    // Check if the string is already in the combo box
-    int index = static_cast<int>(SendMessage(hComboBox, CB_FINDSTRINGEXACT, static_cast<WPARAM>(-1), reinterpret_cast<LPARAM>(str.c_str())));
+    // Check if the string is already in the combo box; the case counts, \d and \D are two searches
+    const int count = static_cast<int>(SendMessage(hComboBox, CB_GETCOUNT, 0, 0));
+    int index = 0;
+    while (index < count && comboItemText(hComboBox, index) != str) ++index;
 
     // If the string is not found, insert it at the beginning
-    if (index == CB_ERR)
+    if (index == count)
     {
         SendMessage(hComboBox, CB_INSERTSTRING, 0, reinterpret_cast<LPARAM>(str.c_str()));
 

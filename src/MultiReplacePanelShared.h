@@ -55,6 +55,18 @@ public:
     WaitCursor& operator=(const WaitCursor&) = delete;
 };
 
+// The text of one entry in the list of a combo box, empty if there is no such entry
+inline std::wstring comboItemText(HWND combo, int index)
+{
+    const LRESULT length = ::SendMessage(combo, CB_GETLBTEXTLEN, static_cast<WPARAM>(index), 0);
+    if (length == CB_ERR) return {};
+
+    std::wstring text(static_cast<size_t>(length) + 1, L'\0');
+    ::SendMessage(combo, CB_GETLBTEXT, static_cast<WPARAM>(index), reinterpret_cast<LPARAM>(text.data()));
+    text.resize(static_cast<size_t>(length));
+    return text;
+}
+
 // The concrete on-disk format a save should produce.
 // Format derived from a path's extension by resolveFormat().
 struct FileFormat {

@@ -1241,7 +1241,7 @@ private:
     };
 
     // GUI control-related constants
-    const int _maxHistoryItems = 10;  // Maximum number of history items to be saved for Find/Replace
+    const int _maxHistoryItems = 30;  // History entries saved per field, as many as the open drop-down list shows at once
 
     // Window related settings
     RECT _windowRect; // Structure to store window position and size

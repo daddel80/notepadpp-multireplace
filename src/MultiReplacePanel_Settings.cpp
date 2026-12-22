@@ -35,7 +35,6 @@
 #include <exception>
 #include <string>
 #include <unordered_map>
-#include <vector>
 
 namespace {
     // [ReplaceInFiles] LoadThreads: "auto" (anything but a number) is -1, else 0 to FileLoadPool::MAX_WORKERS
@@ -848,11 +847,12 @@ void MultiReplace::syncHistoryToCache(HWND hComboBox, const std::wstring& keyPre
     CFG.writeInt(L"History", keyPrefix + L"Count", itemsToSave);
 
     for (int i = 0; i < itemsToSave; ++i) {
-        LRESULT len = SendMessage(hComboBox, CB_GETLBTEXTLEN, i, 0);
-        std::vector<wchar_t> buffer(static_cast<size_t>(len + 1));
-        SendMessage(hComboBox, CB_GETLBTEXT, i, reinterpret_cast<LPARAM>(buffer.data()));
-        std::wstring text(buffer.data());
-        CFG.writeString(L"History", keyPrefix + std::to_wstring(i), text);
+        CFG.writeString(L"History", keyPrefix + std::to_wstring(i), comboItemText(hComboBox, i));
+    }
+
+    // An entry deleted from the history does not stay in the INI
+    for (int i = itemsToSave; i < _maxHistoryItems; ++i) {
+        CFG.eraseKey(L"History", keyPrefix + std::to_wstring(i));
     }
 }
 
