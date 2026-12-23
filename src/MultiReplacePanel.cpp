@@ -4837,12 +4837,18 @@ int MultiReplace::showDebugWindow(const std::string& message)
 {
     if (_run) applyRunCounts(_run->document);
 
-    // The run goes on only where it left the document
     const WaitPoint before = waitPoint();
     const int response = runDebugWindow(message);
-    if (response == 3 || response == -1 || waitPoint() == before) return response;
+    return (response == 3 || response == -1 || resumeRun(before)) ? response : 3;
+}
+
+// The run goes on only where it left the document. Notepad++ stays usable in the debug window, and behind an error
+// dialog it still opens a file from the Explorer.
+bool MultiReplace::resumeRun(const WaitPoint& before)
+{
+    if (waitPoint() == before) return true;
     noteRunStop(LM.get(L"status_debug_document_changed"));
-    return 3;
+    return false;
 }
 
 // A file waits in the hidden buffer, any other document in the view the panel is bound to: a switch of tabs ends the
@@ -4937,8 +4943,13 @@ MultiReplace::showRecoverableErrorDialog(
     const std::string& engineName,
     const std::string& details)
 {
+    using Choice = MultiReplaceEngine::IFormulaEngineHost::RecoverableErrorChoice;
+
     if (_run) applyRunCounts(_run->document);
-    return runRecoverableErrorDialog(engineName, details);
+
+    const WaitPoint before = waitPoint();
+    const Choice choice = runRecoverableErrorDialog(engineName, details);
+    return (choice == Choice::Stop || resumeRun(before)) ? choice : Choice::Stop;
 }
 
 MultiReplaceEngine::IFormulaEngineHost::RecoverableErrorChoice

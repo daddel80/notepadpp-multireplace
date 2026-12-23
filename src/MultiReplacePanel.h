@@ -1340,7 +1340,7 @@ private:
     MultiReplaceEngine::IFormulaEngine* getActiveEngine();
     void nameTarget(DocTarget& target, const std::filesystem::path* explicitPath = nullptr);   // the file, for FPATH and FNAME
 
-    // What a run waiting in the debug window relies on: MR's document, its length and the match text
+    // What a run waiting in the debug window or an error dialog relies on: MR's document, its length and the match text
     struct WaitPoint {
         sptr_t doc = 0;
         Sci_Position length = 0;
@@ -1348,6 +1348,7 @@ private:
         bool operator==(const WaitPoint&) const = default;
     };
     WaitPoint waitPoint();
+    bool resumeRun(const WaitPoint& before);   // false if the document changed, the status line says so
 
 #pragma endregion
 
