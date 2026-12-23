@@ -216,6 +216,7 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* notifyCode)
         MultiReplace::onFileSaved(notifyCode->nmhdr.idFrom);
         break;
 
+    case NPPN_FILEBEFOREOPEN:   // its id may be left from an untitled tab that gave way to another file without a message
     case NPPN_FILEBEFORECLOSE:
         MultiReplace::onFileBeforeClose(notifyCode->nmhdr.idFrom);
         break;

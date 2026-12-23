@@ -22,7 +22,10 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
+#include <utility>
 #include <vector>
 
 // Find/Replace in Open Documents: the tabs a run visits. While "All documents" is off, a tab
@@ -113,14 +116,29 @@ namespace DocScope {
     }
 
     struct Tab {
-        int view;              // MAIN_VIEW or SUB_VIEW
-        std::ptrdiff_t index;  // position in that view
+        int view;                      // MAIN_VIEW or SUB_VIEW
+        std::ptrdiff_t index;          // position in that view
+        std::uintptr_t document = 0;   // its buffer id, set by eachDocumentOnce
     };
 
     struct Plan {
         std::vector<Tab> tabs;   // the tabs in scope, in the order a run visits them
         size_t total = 0;        // all tabs of the visited views
         size_t excluded() const { return total - tabs.size(); }
+
+        // For a run that changes the documents: idOf(view, index) names them, one in both views stays in the first one only
+        template <class IdOf>
+        void eachDocumentOnce(IdOf idOf)
+        {
+            std::vector<Tab> once;
+            for (Tab tab : tabs) {
+                tab.document = idOf(tab.view, tab.index);
+                const auto same = [&tab](const Tab& other) { return other.document == tab.document; };
+                if (std::any_of(once.begin(), once.end(), same)) --total;
+                else once.push_back(tab);
+            }
+            tabs = std::move(once);
+        }
     };
 
     // views in visiting order; tabCount(view) and inScope(view, index) ask Notepad++

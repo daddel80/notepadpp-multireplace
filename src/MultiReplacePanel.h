@@ -475,24 +475,29 @@ public:
     // its documents, focused view and column visuals, and while the guard is
     // held onDocumentSwitched skips the state resets of a real user switch.
     class DocCycleGuard {
-        LRESULT _mainIdx;
-        LRESULT _subIdx;
+        LRESULT _mainDoc;   // buffer ids: a tab closed while the run waits moves the others
+        LRESULT _subDoc;
         int     _focusView;
         bool    _prev;
         bool    _done;
         inline static bool _active = false;
 
+        static LRESULT shownIn(int view) {
+            const LRESULT index = ::SendMessage(g_nppData._nppHandle, NPPM_GETCURRENTDOCINDEX, 0, view);
+            return (index >= 0) ? ::SendMessage(g_nppData._nppHandle, NPPM_GETBUFFERIDFROMPOS, index, view) : 0;
+        }
+        static void show(int view, LRESULT doc) {
+            const LRESULT tab = doc ? ::SendMessage(g_nppData._nppHandle, NPPM_GETPOSFROMBUFFERID, doc, view) : -1;
+            if (tab >= 0 && (tab >> 30) == view) ::SendMessage(g_nppData._nppHandle, NPPM_ACTIVATEDOC, view, tab & 0x3FFFFFFF);
+        }
         bool tabsMoved() const {
             int view = -1;
             ::SendMessage(g_nppData._nppHandle, NPPM_GETCURRENTSCINTILLA, 0, reinterpret_cast<LPARAM>(&view));
-            return view != _focusView
-                || ::SendMessage(g_nppData._nppHandle, NPPM_GETCURRENTDOCINDEX, 0, MAIN_VIEW) != _mainIdx
-                || ::SendMessage(g_nppData._nppHandle, NPPM_GETCURRENTDOCINDEX, 0, SUB_VIEW) != _subIdx;
+            return view != _focusView || shownIn(MAIN_VIEW) != _mainDoc || shownIn(SUB_VIEW) != _subDoc;
         }
     public:
         DocCycleGuard()
-            : _mainIdx(::SendMessage(g_nppData._nppHandle, NPPM_GETCURRENTDOCINDEX, 0, MAIN_VIEW)),
-            _subIdx(::SendMessage(g_nppData._nppHandle, NPPM_GETCURRENTDOCINDEX, 0, SUB_VIEW)),
+            : _mainDoc(shownIn(MAIN_VIEW)), _subDoc(shownIn(SUB_VIEW)),
             _focusView(-1), _prev(_active), _done(false)
         {
             ::SendMessage(g_nppData._nppHandle, NPPM_GETCURRENTSCINTILLA, 0, reinterpret_cast<LPARAM>(&_focusView));
@@ -507,15 +512,14 @@ public:
             _done = true;
             if (_isShuttingDown) { _active = _prev; return; }   // nothing left to return to
             const bool moved = tabsMoved();
-            if (moved && _mainIdx >= 0)
-                ::SendMessage(g_nppData._nppHandle, NPPM_ACTIVATEDOC, MAIN_VIEW, _mainIdx);
-            if (moved && _subIdx >= 0)
-                ::SendMessage(g_nppData._nppHandle, NPPM_ACTIVATEDOC, SUB_VIEW, _subIdx);
+            if (moved) {
+                show(MAIN_VIEW, _mainDoc);
+                show(SUB_VIEW, _subDoc);
+            }
             const int focusView = (_focusView == 0) ? MAIN_VIEW : SUB_VIEW;
-            const LRESULT focusIdx = (_focusView == 0) ? _mainIdx : _subIdx;
-            if (focusIdx >= 0) {
-                if (moved)
-                    ::SendMessage(g_nppData._nppHandle, NPPM_ACTIVATEDOC, focusView, focusIdx);
+            const LRESULT focusDoc = (_focusView == 0) ? _mainDoc : _subDoc;
+            if (focusDoc) {
+                if (moved) show(focusView, focusDoc);
                 if (_instance) {
                     _instance->bindToView(focusView);
                     if (moved) ::SetFocus(_instance->_hScintilla);

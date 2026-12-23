@@ -4219,6 +4219,10 @@ UiState MultiReplace::readUiState(RunKind kind) const
     return ui;
 }
 
+// Resolves a buffer to its current (view, index); defined with the tab
+// navigation helpers further down.
+static bool getViewIndexFromBufferID(BufferID bufID, int& viewOut, int& indexOut);
+
 void MultiReplace::replaceAllInOpenedDocs()
 {
     const UiState ui = readUiState(RunKind::ReplaceInDocs);
@@ -4247,7 +4251,9 @@ void MultiReplace::replaceAllInOpenedDocs()
     // CSV config (no-op if column mode is off)
     if (options.columnMode && !parseColumnAndDelimiterData(binding(), options.columns)) return;
 
-    const DocScope::Plan scope = planOpenDocsRun(ui);
+    DocScope::Plan scope = planOpenDocsRun(ui);
+    scope.eachDocumentOnce([](int view, std::ptrdiff_t index) {
+        return static_cast<BufferID>(::SendMessage(g_nppData._nppHandle, NPPM_GETBUFFERIDFROMPOS, index, view)); });
     if (scope.tabs.empty()) {
         MessageBox(_hSelf, LM.getW(L"msgbox_no_docs"), LM.getW(L"msgbox_title_confirm"), MB_OK);
         return;
@@ -4304,8 +4310,11 @@ void MultiReplace::replaceAllInOpenedDocs()
         return true;
         };
 
+    // Where each document shows now: a tab closed while the run waited has moved the others
     for (const DocScope::Tab& tab : scope.tabs) {
-        if (!processOneDoc(tab.view, tab.index)) break;   // aborted via Stop/Error
+        int view = 0, index = 0;
+        if (run.closed.count(tab.document) || !getViewIndexFromBufferID(tab.document, view, index)) continue;
+        if (!processOneDoc(view, index)) break;   // aborted via Stop/Error
     }
 
     _columns.discard();
@@ -5401,10 +5410,6 @@ std::wstring MultiReplace::buildSkipSentence(const HiddenSciGuard& guard) const
         sentence += LM.get(L"status_scan_unreadable_folders", { StringUtils::formatNumber(folders) });
     return sentence;
 }
-
-// Resolves a buffer to its current (view, index); defined with the tab
-// navigation helpers further down.
-static bool getViewIndexFromBufferID(BufferID bufID, int& viewOut, int& indexOut);
 
 // Open documents that intersect the scan set, keyed by lower-cased full path.
 // bufID is re-resolved to a tab position at use time (tabs move or close
@@ -9644,6 +9649,7 @@ void MultiReplace::onFileBeforeClose(UINT_PTR bufferID) {
     const LRESULT inSub = ::SendMessage(g_nppData._nppHandle, NPPM_GETPOSFROMBUFFERID, bufferID, SUB_VIEW);
     if (inMain != -1 && (inMain >> 30) != (inSub >> 30)) return;
     // Notepad++ may hand the id of a closed document to the next one it opens
+    if (self->_run) self->_run->closed.insert(bufferID);
     self->_csvDocs.forget(bufferID);
     self->_matchMarkDocs.erase(bufferID);
     if (self->_matchMarkDocs.empty()) self->_matchMarkTexts.clear();   // no marks left for a theme change to recolor

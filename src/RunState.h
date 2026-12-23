@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace MultiReplaceEngine { class IFormulaEngine; }
@@ -83,6 +84,7 @@ struct RunState {
     bool debugSkip = false;             // "Run to End" in the debug window, for the rest of the run
     bool cancelRequested = false;
     bool strictCodepage = false;        // open document in a run over files: a replacement its codepage cannot hold is noted
+    std::unordered_set<std::uintptr_t> closed;   // buffer ids given up while the run waited, those of files opened since included
     FormulaContext formula;
 
     std::function<MultiReplaceEngine::IFormulaEngine*()> engine;   // of the active list tab, made on its first use; null if it cannot start

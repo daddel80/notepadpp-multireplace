@@ -67,12 +67,17 @@
 //      Notepad++ names a buffer by its address and may give a closed document's id to the next
 //      one it opens, and Save As gives a document another file: the id counts only while its
 //      buffer still has the file's path, otherwise the file is replaced on disk.
+//  13. Replace in Open Documents takes every document once (DocScope::Plan::eachDocumentOnce), also one that
+//      shows in both views, and finds it by its buffer id when its turn comes: while the run waits in the
+//      debug window or an error dialog, the user can close, open and move tabs. One closed meanwhile is out,
+//      even if its id has gone to a document opened since.
 //
 // Mirrors the panel/guard logic verbatim where mirrorable; Scintilla calls
 // are replaced by a reference-counting mock that asserts protocol violations.
 //
 // Build: g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined
 //        -o open_docs_search_qa open_docs_search_qa.cpp
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -1349,6 +1354,109 @@ int main() {
         CHECK("S12 " + std::to_string(runs) + " located documents: a tab is used exactly when its buffer still names the file ("
               + std::to_string(live) + " live)", sound == runs && live > 0);
         CHECK("S12 ... before, " + std::to_string(foreignBefore) + " of them led to a document of another file", foreignBefore > 0);
+    }
+
+    std::printf("\n=== S13 Replace in Open Documents: every document once, wherever its tab is by then ===\n\n");
+    {
+        // The tabs of both views by buffer id; closing one moves the others and frees its id for the next document
+        struct NppViewsM {
+            std::vector<std::uintptr_t> tabs[2];
+            std::vector<std::uintptr_t> freeIDs;
+            std::uintptr_t nextID = 1;
+            std::unordered_set<std::uintptr_t> closed;   // RunState::closed, filled by onFileBeforeClose
+
+            std::uintptr_t open(int view) {
+                std::uintptr_t id = nextID;
+                if (freeIDs.empty()) ++nextID;
+                else { id = freeIDs.back(); freeIDs.pop_back(); }
+                tabs[view].push_back(id);
+                return id;
+            }
+            void close(int view, size_t index) {
+                const std::uintptr_t id = tabs[view][index];
+                tabs[view].erase(tabs[view].begin() + static_cast<std::ptrdiff_t>(index));
+                if (std::find(tabs[1 - view].begin(), tabs[1 - view].end(), id) != tabs[1 - view].end()) return;
+                closed.insert(id);
+                freeIDs.push_back(id);
+            }
+            void move(int view, size_t index) {
+                const std::uintptr_t id = tabs[view][index];
+                if (std::find(tabs[1 - view].begin(), tabs[1 - view].end(), id) == tabs[1 - view].end()) tabs[1 - view].push_back(id);
+                tabs[view].erase(tabs[view].begin() + static_cast<std::ptrdiff_t>(index));
+            }
+            // getViewIndexFromBufferID: the main view first
+            bool find(std::uintptr_t id, int& view, int& index) const {
+                for (view = MAIN_VIEW; view <= SUB_VIEW; ++view)
+                    for (index = 0; index < static_cast<int>(tabs[view].size()); ++index)
+                        if (tabs[view][static_cast<size_t>(index)] == id) return true;
+                return false;
+            }
+        };
+        auto planOf = [](const NppViewsM& npp) {
+            return DocScope::plan({ MAIN_VIEW, SUB_VIEW }, [&](int view) { return npp.tabs[view].size(); }, [](int, std::ptrdiff_t) { return true; });
+        };
+        auto eachOnce = [&](const NppViewsM& npp) {
+            DocScope::Plan scope = planOf(npp);
+            scope.eachDocumentOnce([&](int view, std::ptrdiff_t index) { return npp.tabs[view][static_cast<size_t>(index)]; });
+            return scope;
+        };
+
+        {
+            NppViewsM npp;
+            npp.open(MAIN_VIEW); npp.open(MAIN_VIEW); npp.open(SUB_VIEW);
+            npp.tabs[SUB_VIEW].push_back(npp.tabs[MAIN_VIEW][1]);   // cloned into the other view
+            const DocScope::Plan before = planOf(npp), now = eachOnce(npp);
+            CHECK("S13 a document in both views is one of three, in its first tab",
+                  before.tabs.size() == 4 && now.tabs.size() == 3 && now.total == 3 && now.excluded() == 0
+                  && now.tabs[1].view == MAIN_VIEW && now.tabs[1].index == 1 && now.tabs[2].view == SUB_VIEW && now.tabs[2].index == 0);
+        }
+
+        // Random runs. MIRROR: the loop of replaceAllInOpenedDocs, before by position, now by id
+        std::mt19937 rng(13);
+        auto below = [&rng](size_t n) { return static_cast<size_t>(rng() % n); };
+        int runs = 0, sound = 0, soundBefore = 0;
+        for (int t = 0; t < 20000; ++t) {
+            NppViewsM start;
+            for (size_t i = 1 + below(5); i > 0; --i) start.open(below(3) ? MAIN_VIEW : SUB_VIEW);
+            if (!start.tabs[MAIN_VIEW].empty() && below(3) == 0) start.tabs[SUB_VIEW].push_back(start.tabs[MAIN_VIEW][0]);
+            std::vector<std::vector<unsigned>> waits(12);   // what the user does at each wait of the run
+            for (auto& wait : waits) for (size_t i = below(3); i > 0; --i) wait.push_back(static_cast<unsigned>(rng()));
+
+            auto soundRun = [&](bool byId) {
+                NppViewsM npp = start;
+                const DocScope::Plan scope = byId ? eachOnce(npp) : planOf(npp);
+                std::unordered_map<std::uintptr_t, int> replaced;
+                std::unordered_set<std::uintptr_t> opened;
+                size_t wait = 0;
+                for (const DocScope::Tab& tab : scope.tabs) {
+                    int view = tab.view, index = static_cast<int>(tab.index);
+                    if (byId && (npp.closed.count(tab.document) || !npp.find(tab.document, view, index))) continue;
+                    if (index < static_cast<int>(npp.tabs[view].size())) {   // else Notepad++ stays where it is
+                        const std::uintptr_t id = npp.tabs[view][static_cast<size_t>(index)];
+                        if (opened.count(id) || ++replaced[id] > 1) return false;
+                    }
+                    for (const unsigned what : waits[wait++ % waits.size()]) {
+                        const int side = (what & 1) ? MAIN_VIEW : SUB_VIEW;
+                        const size_t count = npp.tabs[side].size(), at = count ? (what >> 4) % count : 0;
+                        if ((what & 6) == 0) { const std::uintptr_t id = npp.open(side); opened.insert(id); replaced.erase(id); }
+                        else if (count && (what & 6) == 2) npp.move(side, at);
+                        else if (count) npp.close(side, at);
+                    }
+                }
+                for (const auto& tabs : start.tabs)   // none that is still open is missed
+                    for (const std::uintptr_t id : tabs) {
+                        int view = 0, index = 0;
+                        if (!npp.closed.count(id) && npp.find(id, view, index) && !replaced.count(id)) return false;
+                    }
+                return true;
+            };
+            ++runs;
+            sound += soundRun(true) ? 1 : 0;
+            soundBefore += soundRun(false) ? 1 : 0;
+        }
+        CHECK("S13 " + std::to_string(runs) + " runs with tabs closed, opened and moved meanwhile: every document that is still open once, no other",
+              sound == runs);
+        CHECK("S13 ... by position, " + std::to_string(runs - soundBefore) + " of them missed one, took one twice or a new one", soundBefore < runs);
     }
 
     std::printf("\n%s (%d failure%s)\n",
