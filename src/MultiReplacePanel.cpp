@@ -4245,7 +4245,7 @@ void MultiReplace::replaceAllInOpenedDocs()
     }
 
     // CSV config (no-op if column mode is off)
-    if (options.columnMode && !parseColumnAndDelimiterData(options.columns)) return;
+    if (options.columnMode && !parseColumnAndDelimiterData(binding(), options.columns)) return;
 
     const DocScope::Plan scope = planOpenDocsRun(ui);
     if (scope.tabs.empty()) {
@@ -4287,15 +4287,16 @@ void MultiReplace::replaceAllInOpenedDocs()
         ++docsSearched;
 
         bindToView(view);  // rebind _hScintilla to the activated view
+        DocTarget target = editorTarget();
 
         // Every document brings its own delimiters and its own selection
-        if (options.columnMode && !loadDelimitersForScan(options.columns)) return false;
+        if (options.columnMode && !loadDelimitersForScan(target.sci, options.columns)) return false;
         _selectionScope.clear();
 
         // The document's run converts the column input once more
-        if (options.columnMode && !parseColumnAndDelimiterData(options.columns)) return false;
+        if (options.columnMode && !parseColumnAndDelimiterData(target.sci, options.columns)) return false;
         run.document.reset(countedEntries(options));
-        if (!replaceInDocument(options, run)) return false; // aborted via Stop/Error
+        if (!replaceInDocument(target, options, run)) return false; // aborted via Stop/Error
         run.total.add(run.document);
         resetCountColumns();
         return true;
@@ -4384,12 +4385,13 @@ bool MultiReplace::handleReplaceAllButton()
     ActiveRun active(*this, run);
     run.document.reset(countedEntries(options));
 
-    if (options.columnMode && !parseColumnAndDelimiterData(options.columns)) {
+    if (options.columnMode && !parseColumnAndDelimiterData(binding(), options.columns)) {
         return false;
     }
 
     startReplaceRun(run);
-    if (!replaceInDocument(options, run)) return false;
+    DocTarget target = editorTarget();
+    if (!replaceInDocument(target, options, run)) return false;
 
     // Status message: replacement count plus the engine's end-of-run summary
     showRunStatus(LM.get(options.onePass
@@ -4411,10 +4413,11 @@ void MultiReplace::reportMatchSelection(const MatchSelection& matches)
 }
 
 // One document of a run. A run over several documents starts once, before its first document; each document starts fresh
-bool MultiReplace::replaceInDocument(const RunOptions& options, RunState& run, const std::filesystem::path* explicitPath)
+bool MultiReplace::replaceInDocument(DocTarget& target, const RunOptions& options, RunState& run)
 {
     const ShowRunCounts show{ *this, run.document };
-    DocTarget target = editorTarget();
+    const SciBinding& doc = target.sci;
+    const HWND view = reinterpret_cast<HWND>(doc.window);
     SearchCore core(target);
 
     if (auto* engine = getActiveEngine()) {
@@ -4439,13 +4442,13 @@ bool MultiReplace::replaceInDocument(const RunOptions& options, RunState& run, c
     if (options.selectionRequested) updateSelectionScope();
 
     // Selection mode requires valid scope
-    if (options.selectionRequested && _selectionScope.empty()) {
+    if (options.selectionRequested && target.area.empty()) {
         showStatusMessage(LM.get(L"status_select_area_first"), MessageStatus::Error, true);
         return false;
     }
 
     // First check if the document is read-only
-    LRESULT isReadOnly = send(SCI_GETREADONLY, 0, 0);
+    LRESULT isReadOnly = doc.send(SCI_GETREADONLY, 0, 0);
     if (isReadOnly) {
         if (options.quietSkip) {
             return true;  // Multi-doc mode: skip read-only document silently
@@ -4457,13 +4460,13 @@ bool MultiReplace::replaceInDocument(const RunOptions& options, RunState& run, c
     // Engine is created lazily by getActiveEngine() on first execute().
 
     // Read Filename and Path for the formula engine
-    nameTarget(target, explicitPath);
+    if (target.filePath.empty()) nameTarget(target);
 
     int totalReplaceCount = 0;
     bool replaceSuccess = true;
 
     SearchContext startCtx{};
-    startCtx.docLength = send(SCI_GETLENGTH, 0, 0);
+    startCtx.docLength = doc.send(SCI_GETLENGTH, 0, 0);
     startCtx.isColumnMode = options.columnMode;
     startCtx.isSelectionMode = options.inSelection;
     startCtx.useStoredSelections = options.storedSelection;
@@ -4493,10 +4496,10 @@ bool MultiReplace::replaceInDocument(const RunOptions& options, RunState& run, c
         {
             // Suppress modification notifications during bulk replace to avoid
             // per-edit re-lexing and folding overhead.
-            const LRESULT savedEventMask = send(SCI_GETMODEVENTMASK, 0, 0);
-            send(SCI_SETMODEVENTMASK, 0, 0);
+            const LRESULT savedEventMask = doc.send(SCI_GETMODEVENTMASK, 0, 0);
+            doc.send(SCI_SETMODEVENTMASK, 0, 0);
 
-            ScopedUndoAction undo(*this);
+            const SciUndo::BindingUndoGuard undo(doc);
 
             if (options.onePass)
             {
@@ -4528,9 +4531,9 @@ bool MultiReplace::replaceInDocument(const RunOptions& options, RunState& run, c
                     }
                 }
 
-            send(SCI_SETMODEVENTMASK, savedEventMask, 0);
-            ensureModEventMask();   // the first marks of the run ask for deletions beforehand
-            _columns.markStale();
+            doc.send(SCI_SETMODEVENTMASK, savedEventMask, 0);
+            ensureModEventMask(view);   // the first marks of the run ask for deletions beforehand
+            target.columns.markStale();
         }
 
     }
@@ -4545,17 +4548,17 @@ bool MultiReplace::replaceInDocument(const RunOptions& options, RunState& run, c
         }
 
         {
-            const LRESULT savedEventMask = send(SCI_GETMODEVENTMASK, 0, 0);
-            send(SCI_SETMODEVENTMASK, 0, 0);
+            const LRESULT savedEventMask = doc.send(SCI_GETMODEVENTMASK, 0, 0);
+            doc.send(SCI_SETMODEVENTMASK, 0, 0);
 
-            ScopedUndoAction undo(*this);
+            const SciUndo::BindingUndoGuard undo(doc);
             int findCount = 0;
             replaceSuccess = core.replaceAll(itemData, findCount, totalReplaceCount, fixedStart, SIZE_MAX, options, run);
             if (!replaceSuccess) reportMatchSelection(options.matches);
 
-            send(SCI_SETMODEVENTMASK, savedEventMask, 0);
-            ensureModEventMask();
-            _columns.markStale();
+            doc.send(SCI_SETMODEVENTMASK, savedEventMask, 0);
+            ensureModEventMask(view);
+            target.columns.markStale();
         }
 
     }
@@ -4563,14 +4566,14 @@ bool MultiReplace::replaceInDocument(const RunOptions& options, RunState& run, c
     // If debug window is still open after all matches, wait for user to close it
     waitForDebugWindowClose();
 
-    if (!_selectionScope.empty() && totalReplaceCount > 0) {
-        if (_selectionScope.size() == 1) {
-            send(SCI_SETSEL, _selectionScope[0].start, _selectionScope[0].end);
+    if (!target.area.empty() && totalReplaceCount > 0) {
+        if (target.area.size() == 1) {
+            doc.send(SCI_SETSEL, target.area[0].start, target.area[0].end);
         }
         else {
-            send(SCI_SETSELECTION, _selectionScope[0].end, _selectionScope[0].start);
-            for (size_t i = 1; i < _selectionScope.size(); ++i) {
-                send(SCI_ADDSELECTION, _selectionScope[i].end, _selectionScope[i].start);
+            doc.send(SCI_SETSELECTION, target.area[0].end, target.area[0].start);
+            for (size_t i = 1; i < target.area.size(); ++i) {
+                doc.send(SCI_ADDSELECTION, target.area[i].end, target.area[i].start);
             }
         }
     }
@@ -4842,13 +4845,16 @@ int MultiReplace::showDebugWindow(const std::string& message)
     return 3;
 }
 
-// If a switch of tabs moved the panel to the other view, the run's own view has to show the document still
+// A file waits in the hidden buffer, any other document in the view the panel is bound to: a switch of tabs ends the
+// run. If it moved the panel to the other view, the run's own view has to show the document still.
 MultiReplace::WaitPoint MultiReplace::waitPoint()
 {
-    WaitPoint point;
-    point.doc = send(SCI_GETDOCPOINTER, 0, 0);
-    point.length = static_cast<Sci_Position>(send(SCI_GETLENGTH, 0, 0));
     const FormulaContext formula = runningFormula();
+    const DocTarget* const target = formula.target;
+    const SciBinding doc = (target && !target->editor) ? target->sci : binding();
+    WaitPoint point;
+    point.doc = doc.send(SCI_GETDOCPOINTER, 0, 0);
+    point.length = static_cast<Sci_Position>(doc.send(SCI_GETLENGTH, 0, 0));
     const Sci_Position end = formula.matchPos + formula.matchLength;
     if (formula.matchPos >= 0 && formula.matchLength > 0 && end <= point.length) {
         std::vector<char> buffer(static_cast<size_t>(formula.matchLength) + 1, '\0');
@@ -4856,11 +4862,10 @@ MultiReplace::WaitPoint MultiReplace::waitPoint()
         range.chrg.cpMin = formula.matchPos;
         range.chrg.cpMax = end;
         range.lpstrText = buffer.data();
-        send(SCI_GETTEXTRANGEFULL, 0, reinterpret_cast<sptr_t>(&range));
+        doc.send(SCI_GETTEXTRANGEFULL, 0, reinterpret_cast<sptr_t>(&range));
         point.match.assign(buffer.data(), static_cast<size_t>(formula.matchLength));
     }
-    const DocTarget* const target = formula.target;
-    if (target && target->sci.window != binding().window && target->sci.send(SCI_GETDOCPOINTER, 0, 0) != point.doc) point.doc = 0;
+    if (target && target->sci.window != doc.window && target->sci.send(SCI_GETDOCPOINTER, 0, 0) != point.doc) point.doc = 0;
     return point;
 }
 
@@ -5025,13 +5030,15 @@ bool MultiReplace::isDebugRunSilenced() const
 bool MultiReplace::readCurrentRowColumnByIndex(int colIndex1Based,
     std::string& out) const
 {
-    return _columns.readField(binding(), runningFormula().matchPos, colIndex1Based, out);
+    const FormulaContext formula = runningFormula();
+    return formula.target && formula.target->columns.readField(formula.target->sci, formula.matchPos, colIndex1Based, out);
 }
 
 bool MultiReplace::readCurrentRowColumnByName(const std::string& headerName,
     std::string& out) const
 {
-    return _columns.readField(binding(), runningFormula().matchPos, headerName, out);
+    const FormulaContext formula = runningFormula();
+    return formula.target && formula.target->columns.readField(formula.target->sci, formula.matchPos, headerName, out);
 }
 
 // ---------------------------------------------------------------------
@@ -5483,21 +5490,6 @@ static std::unordered_map<std::wstring, OpenScanDoc> collectOpenScanDocs(
     return result;
 }
 
-MultiReplace::SciBindingGuard::SciBindingGuard(MultiReplace* s, HiddenSciGuard& g)
-    : _self(s), _guard(g), _oldSci(s->_hScintilla), _oldFn(s->_pSciMsg), _oldData(s->_pSciWndData)
-{
-    _self->_hScintilla = _guard._hSci;
-    _self->_pSciMsg = _guard._fn;
-    _self->_pSciWndData = _guard._pData;
-}
-
-MultiReplace::SciBindingGuard::~SciBindingGuard()
-{
-    _self->_hScintilla = _oldSci;
-    _self->_pSciMsg = _oldFn;
-    _self->_pSciWndData = _oldData;
-}
-
 void MultiReplace::handleReplaceInFiles() {
     HiddenSciGuard guard;
     if (!guard.create()) {
@@ -5549,7 +5541,7 @@ void MultiReplace::handleReplaceInFiles() {
     }
 
     // CSV config (no-op if column mode is off)
-    if (options.columnMode && !parseColumnAndDelimiterData(options.columns)) return;
+    if (options.columnMode && !parseColumnAndDelimiterData(binding(), options.columns)) return;
 
     // parse filter after UI/defaults/checks
     guard.parseFilter(wFilter);
@@ -5609,21 +5601,6 @@ void MultiReplace::handleReplaceInFiles() {
     ScanStatusThrottle progress;
     ScanMessagePump pump;
 
-    // Per-file binding: the hidden buffer for files on disk (SciBindingGuard),
-    // an editor view for open documents. Both restore the previous binding.
-    struct ViewBindingGuard {
-        MultiReplace* _self;
-        HWND _oldSci; HWND _oldShared; SciFnDirect _oldFn; sptr_t _oldData;
-        ViewBindingGuard(MultiReplace* s, int view) : _self(s) {
-            _oldSci = s->_hScintilla; _oldShared = MultiReplace::_hSharedScintilla;
-            _oldFn = s->_pSciMsg; _oldData = s->_pSciWndData;
-            s->bindToView(view);
-        }
-        ~ViewBindingGuard() {
-            _self->_hScintilla = _oldSci; MultiReplace::_hSharedScintilla = _oldShared;
-            _self->_pSciMsg = _oldFn; _self->_pSciWndData = _oldData;
-        }
-    };
     // Replacement text is converted on insert; for a non-UTF-8 document
     // WideCharToMultiByte substitutes silently. Strict mode records such a
     // conversion so the document can be rolled back.
@@ -5696,7 +5673,7 @@ void MultiReplace::handleReplaceInFiles() {
     }
 
     // Each document's run converts the column input once more
-    auto columnsParsed = [&]() { return !options.columnMode || parseColumnAndDelimiterData(options.columns); };
+    auto columnsParsed = [&](const SciBinding& doc) { return !options.columnMode || parseColumnAndDelimiterData(doc, options.columns); };
 
 
     // Open document: replace in the editor, like Replace All on that document.
@@ -5705,23 +5682,25 @@ void MultiReplace::handleReplaceInFiles() {
     // is ever saved behind their back.
     auto replaceInOpenDoc = [&](int view, int index, const std::filesystem::path& fp) {
         ::SendMessage(g_nppData._nppHandle, NPPM_ACTIVATEDOC, view, index);
-        ViewBindingGuard bind(this, view);
+        bindToView(view);
+        DocTarget target = editorTarget();
+        nameTarget(target, &fp);
 
-        if (send(SCI_GETREADONLY, 0, 0)) { guard.noteSkip(HiddenSciGuard::SkipReason::ReadOnly); return; }
-        const bool wasDirty = (send(SCI_GETMODIFY, 0, 0) != 0);
+        if (target.sci.send(SCI_GETREADONLY, 0, 0)) { guard.noteSkip(HiddenSciGuard::SkipReason::ReadOnly); return; }
+        const bool wasDirty = (target.sci.send(SCI_GETMODIFY, 0, 0) != 0);
 
         StrictReplaceCodepage strict(run);
 
         // Every document brings its own delimiters and its own selection
-        if (options.columnMode && !loadDelimitersForScan(options.columns)) { aborted = true; return; }
+        if (options.columnMode && !loadDelimitersForScan(target.sci, options.columns)) { aborted = true; return; }
         _selectionScope.clear();
 
         run.document.reset(countedEntries(options));
-        const bool stopped = !(columnsParsed() && replaceInDocument(options, run, &fp));
+        const bool stopped = !(columnsParsed(target.sci) && replaceInDocument(target, options, run));
         if (stopped) { run.cancelRequested = true; aborted = true; }
 
         if (!stopped && run.document.replaced > 0 && run.document.lossy) {
-            send(SCI_UNDO, 0, 0);   // the run is one undo group (ScopedUndoAction)
+            target.sci.send(SCI_UNDO, 0, 0);   // the run is one undo group
             guard.noteSkip(HiddenSciGuard::SkipReason::Unencodable);
             return;
         }
@@ -5738,16 +5717,17 @@ void MultiReplace::handleReplaceInFiles() {
     // file loaded ahead: false if the file changed on disk since, then nothing is counted or written.
     auto replaceInFile = [&](const std::filesystem::path& fp, const std::string& u8in, const Encoding::EncodingInfo& enc,
         HiddenSciGuard::LoadKind loadKind, const FileLoad::Stamp* loadedAs) -> bool {
-        SciBindingGuard bind(this, guard);
+        DocTarget target = fileTarget(guard);
+        nameTarget(target, &fp);
 
         if (!guard.setText(u8in, FileLoad::codepageFor(loadKind, enc))) {
             guard.noteSkip(HiddenSciGuard::SkipReason::TooLarge); return true;
         }
 
-        if (options.columnMode && !loadDelimitersForScan(options.columns)) { aborted = true; return true; }
+        if (options.columnMode && !loadDelimitersForScan(target.sci, options.columns)) { aborted = true; return true; }
 
         run.document.reset(countedEntries(options));
-        if (!(columnsParsed() && replaceInDocument(options, run, &fp))) {
+        if (!(columnsParsed(target.sci) && replaceInDocument(target, options, run))) {
             run.cancelRequested = true; aborted = true;
             return true;   // a run that stopped in the file leaves it as it was
         }
@@ -5953,7 +5933,7 @@ void MultiReplace::handleFindAllButton()
     RunState run;
     run.document.reset(countedEntries(options));
 
-    if (options.columnMode && !parseColumnAndDelimiterData(options.columns)) return;
+    if (options.columnMode && !parseColumnAndDelimiterData(binding(), options.columns)) return;
 
     DocTarget target = editorTarget();
     SearchCore core(target);
@@ -6117,7 +6097,7 @@ void MultiReplace::handleFindAllInDocsButton()
     const RunOptions options = makeRunOptions(ui);
     RunState run;
 
-    if (options.columnMode && !parseColumnAndDelimiterData(options.columns)) return;
+    if (options.columnMode && !parseColumnAndDelimiterData(binding(), options.columns)) return;
 
     // Close open autocomplete/calltip windows to avoid artifacts during search
     ::SendMessage(_hScintilla, SCI_AUTOCCANCEL, 0, 0);
@@ -6191,7 +6171,7 @@ void MultiReplace::handleFindAllInDocsButton()
         bindToView(view);   // rebind _hScintilla to the activated view
         DocTarget target = editorTarget();
         SearchCore core(target);
-        if (options.columnMode && !loadDelimitersForScan(options.columns)) return false;   // own delimiters per document
+        if (options.columnMode && !loadDelimitersForScan(target.sci, options.columns)) return false;   // own delimiters per document
         auto sciSend = [this](UINT m, WPARAM w = 0, LPARAM l = 0)->LRESULT { return send(m, w, l); };  // Direct-Function
 
         wchar_t wBuf[MAX_PATH] = {};
@@ -6348,7 +6328,7 @@ void MultiReplace::handleFindInFiles() {
         showStatusMessage(LM.get(L"status_error_invalid_directory"), MessageStatus::Error);
         return;
     }
-    if (options.columnMode && !parseColumnAndDelimiterData(options.columns)) return;
+    if (options.columnMode && !parseColumnAndDelimiterData(binding(), options.columns)) return;
     guard.parseFilter(wFilter);
     guard.setFileSizeLimitEnabled(ui.limitFileSize);
     guard.setMaxFileSizeMB(ui.maxFileSizeMB);
@@ -6521,14 +6501,15 @@ void MultiReplace::handleFindInFiles() {
         }
         if (!anyPossible) continue;
 
-        SciBindingGuard bind(this, guard);
+        DocTarget target = fileTarget(guard);
+        SearchCore core(target);
         HiddenSciGuard::AttachedDoc attached;
         if (openDoc) {
             // Live document instead of disk content. It brings its own text
             // and codepage; no document-mutating call may run while attached.
             attached.attach(guard, openDoc->docPtr);
             const size_t maxBytes = guard.getEffectiveMaxFileSize();
-            if (maxBytes > 0 && static_cast<size_t>(send(SCI_GETLENGTH, 0, 0)) > maxBytes) {
+            if (maxBytes > 0 && static_cast<size_t>(target.sci.send(SCI_GETLENGTH, 0, 0)) > maxBytes) {
                 guard.noteSkip(HiddenSciGuard::SkipReason::TooLarge);
                 continue;
             }
@@ -6537,14 +6518,12 @@ void MultiReplace::handleFindInFiles() {
             guard.noteSkip(HiddenSciGuard::SkipReason::TooLarge); continue;
         }
 
-        if (options.columnMode && !loadDelimitersForScan(options.columns)) { aborted = true; break; }
+        if (options.columnMode && !loadDelimitersForScan(target.sci, options.columns)) { aborted = true; break; }
 
-        DocTarget target = editorTarget();
-        SearchCore core(target);
         const std::wstring wPath = fp.wstring();
         const std::string  u8Path = Encoding::wstringToUTF8(wPath);
-        const LRESULT docLength = send(SCI_GETLENGTH);
-        const UINT codepage = getCurrentDocCodePage();
+        const LRESULT docLength = target.sci.send(SCI_GETLENGTH);
+        const UINT codepage = static_cast<UINT>(target.sci.codepage());
 
         ResultDock::FileMap fileMap;
         int hitsInFile = 0;
@@ -6568,12 +6547,12 @@ void MultiReplace::handleFindInFiles() {
             ctx.docLength = docLength; ctx.isColumnMode = options.columnMode; ctx.isSelectionMode = options.inSelection;
             ctx.findText = patternBytes(pattern, codepage);
             ctx.searchFlags = pattern.searchFlags;
-            send(SCI_SETSEARCHFLAGS, ctx.searchFlags, 0);
+            target.sci.send(SCI_SETSEARCHFLAGS, ctx.searchFlags, 0);
             collect(pattern, ctx);
         }
 
         if (hitsInFile > 0) {
-            auto sciSend = [this](UINT m, WPARAM w = 0, LPARAM l = 0)->LRESULT { return send(m, w, l); };
+            auto sciSend = [&target](UINT m, WPARAM w = 0, LPARAM l = 0)->LRESULT { return target.sci.send(m, w, l); };
 
             // For Find in Files we skip eager tracking-indicator placement
             // (both for unopened and already-open files) to avoid tab
@@ -7526,7 +7505,7 @@ void MultiReplace::handleMarkMatchesButton() {
     RunState run;
     run.document.reset(countedEntries(options));
 
-    if (options.columnMode && !parseColumnAndDelimiterData(options.columns)) return;
+    if (options.columnMode && !parseColumnAndDelimiterData(binding(), options.columns)) return;
 
     DocTarget target = editorTarget();
     SearchCore core(target);
@@ -8560,6 +8539,11 @@ DocTarget MultiReplace::editorTarget() {
         _editor.afterReplace = [this](sptr_t newLength) { markReplacement(newLength); };
     }
     return { binding(), _selectionScope, _columns, &_editor };
+}
+
+// A file of a run in its hidden buffer: the panel stays with the editor, and no view shows what happens there
+DocTarget MultiReplace::fileTarget(const HiddenSciGuard& guard) {
+    return { { guard._fn, guard._pData, messageToWindow, reinterpret_cast<sptr_t>(guard._hSci), &_isShuttingDown }, _selectionScope, _columns };
 }
 
 // A view by messages only

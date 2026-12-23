@@ -49,7 +49,7 @@
 
 bool MultiReplace::confirmColumnDeletion() {
     // Attempt to parse columns and delimiters
-    if (!parseColumnAndDelimiterData(readColumnInput())) {
+    if (!parseColumnAndDelimiterData(binding(), readColumnInput())) {
         return false;  // Parsing failed, exit with false indicating no confirmation
     }
 
@@ -481,7 +481,7 @@ void MultiReplace::findAndMarkDuplicates(bool showDialog)
     clearDuplicateMarks();
 
     // Re-parse column and delimiter data to ensure fresh data
-    if (!parseColumnAndDelimiterData(readColumnInput())) {
+    if (!parseColumnAndDelimiterData(binding(), readColumnInput())) {
         showStatusMessage(LM.get(L"status_invalid_column_or_delimiter"), MessageStatus::Error);
         return;
     }
@@ -1441,10 +1441,10 @@ ColumnInput MultiReplace::readColumnInput() const {
 }
 
 // The settings of the column layout in the codepage of the document; says what is wrong with the fields
-bool MultiReplace::parseColumnAndDelimiterData(const ColumnInput& input) {
+bool MultiReplace::parseColumnAndDelimiterData(const SciBinding& doc, const ColumnInput& input) {
     using InputError = ColumnLayout::InputError;
     std::wstring message;
-    switch (_columns.setInput(binding(), input)) {
+    switch (_columns.setInput(doc, input)) {
     case InputError::None:           return true;
     case InputError::Missing:        message = LM.get(L"status_missing_column_or_delimiter_data"); break;
     case InputError::InvalidRange:   message = LM.get(L"status_invalid_range_in_column_data"); break;
@@ -1457,20 +1457,20 @@ bool MultiReplace::parseColumnAndDelimiterData(const ColumnInput& input) {
 
 bool MultiReplace::validateDelimiterData() {
     if (IsDlgButtonChecked(_hSelf, IDC_COLUMN_MODE_RADIO) == BST_CHECKED) {
-        return parseColumnAndDelimiterData(readColumnInput());
+        return parseColumnAndDelimiterData(binding(), readColumnInput());
     }
 
     return true;
 }
 
-// Column mode in a run: the delimiters of the bound document (hidden buffer, attached open
+// Column mode in a run: the delimiters of one of its documents (hidden buffer, attached open
 // document, or the editor document a run returns to), settings converted to its codepage. The editor's
 // column state (document switch, highlighting) is not touched; handleDelimiterPositions would rebind to the editor.
-bool MultiReplace::loadDelimitersForScan(const ColumnInput& input) {
-    if (!parseColumnAndDelimiterData(input)) {
+bool MultiReplace::loadDelimitersForScan(const SciBinding& doc, const ColumnInput& input) {
+    if (!parseColumnAndDelimiterData(doc, input)) {
         return false;
     }
-    _columns.readAll(binding());
+    _columns.readAll(doc);
     return true;
 }
 
@@ -1563,7 +1563,7 @@ void MultiReplace::restoreColumnVisuals() {
         _flowTabs.restoreStops(directSend(_hScintilla));
 
     // The run converted the delimiter last for its last document, maybe into another codepage
-    if (!loadDelimitersForScan(readColumnInput())) return;
+    if (!loadDelimitersForScan(binding(), readColumnInput())) return;
 
     if (_isColumnHighlighted) {
         initializeColumnStyles();
@@ -1731,7 +1731,7 @@ void MultiReplace::handleDelimiterPositions(DelimiterOperation operation) {
 
     if (operation == DelimiterOperation::LoadAll) {
         // Parse column and delimiter data; exit if parsing fails or if delimiter is empty
-        if (!parseColumnAndDelimiterData(readColumnInput()) || !_columns.settings().isValid()) {
+        if (!parseColumnAndDelimiterData(binding(), readColumnInput()) || !_columns.settings().isValid()) {
             return;
         }
         noteCSVText();

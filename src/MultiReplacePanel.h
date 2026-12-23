@@ -531,23 +531,6 @@ public:
         DocCycleGuard& operator=(const DocCycleGuard&) = delete;
     };
 
-    // RAII guard: binds the panel to the hidden scan buffer and restores the
-    // previous binding on exit. Defined in the .cpp, HiddenSciGuard is only
-    // forward declared here.
-    class SciBindingGuard {
-        MultiReplace* _self;
-        HiddenSciGuard& _guard;
-        HWND _oldSci;
-        SciFnDirect _oldFn;
-        sptr_t _oldData;
-    public:
-        SciBindingGuard(MultiReplace* s, HiddenSciGuard& g);
-        ~SciBindingGuard();
-
-        SciBindingGuard(const SciBindingGuard&) = delete;
-        SciBindingGuard& operator=(const SciBindingGuard&) = delete;
-    };
-
     // RAII bool guard: sets a flag on construction, restores it on scope exit
     // (also on early return or exception).
     class ScopedFlag {
@@ -1316,7 +1299,7 @@ private:
     void startRunTotals(RunResult& total, bool replaces) const;   // the sums of a run over several documents
     void applyRunCounts(const RunResult& counts);                 // the one place where counts reach the list
     bool handleReplaceAllButton();
-    bool replaceInDocument(const RunOptions& options, RunState& run, const std::filesystem::path* explicitPath = nullptr);   // one document of a run
+    bool replaceInDocument(DocTarget& target, const RunOptions& options, RunState& run);   // one document of a run
     void reportMatchSelection(const MatchSelection& matches);     // "Replace at matches" without its hit numbers ended the run
     void handleReplaceButton();
     void startReplaceRun(RunState& run);                          // once per click, before the first document
@@ -1523,9 +1506,9 @@ private:
 
 #pragma region Scope
     ColumnInput readColumnInput() const;
-    bool parseColumnAndDelimiterData(const ColumnInput& input);
+    bool parseColumnAndDelimiterData(const SciBinding& doc, const ColumnInput& input);
     bool validateDelimiterData();
-    bool loadDelimitersForScan(const ColumnInput& input);
+    bool loadDelimitersForScan(const SciBinding& doc, const ColumnInput& input);
     LRESULT adjustForegroundForDarkMode(LRESULT textColor, LRESULT backgroundColor);
     void initializeColumnStyles();
     void applyColumnStyleColors(HWND hSci);
@@ -1573,6 +1556,7 @@ private:
     sptr_t send(unsigned int iMessage, uptr_t wParam = 0, sptr_t lParam = 0, bool useDirect = true) const;
     SciBinding binding() const;
     DocTarget editorTarget();
+    DocTarget fileTarget(const HiddenSciGuard& guard);
     static SciBinding windowBinding(HWND hSci);
     bool normalizeAndValidateNumber(std::string& str);
     int getFontHeight(HWND hwnd, HFONT hFont);
