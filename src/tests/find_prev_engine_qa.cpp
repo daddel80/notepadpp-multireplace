@@ -20,11 +20,11 @@
 // Appropriate Legal Notices and not be passed off as the original. Please
 // name MultiReplace for ideas too.
 
-// Engine-level QA for Find Previous on the real Scintilla Document and the N++ Boost regex bridge.
+// Engine-level QA for Find Previous on the real Scintilla Document and the N++ Boost regex bridge: SearchCore and
+// ColumnLayout as the plugin runs them, over a Document that answers their messages.
 // VERBATIM: the start of handleFindPrevButton (the start of the current selection, the cursor
 // without one, an empty hit there being the current position; the end of a new selection in the
-// Selection scope), performSingleSearch, performRegexBackwardFallback, performSearchSelection and for
-// the column scope findDelimitersInLine, getColumnInfo and the backward walk of performSearchColumn.
+// Selection scope).
 // The reference is what a forward walk over the text, each range of a scope or each selected cell finds.
 //   A  from every cursor position: the last hit that ends at or before the cursor, else (wrap) the last hit
 //   B  pressing Find Previous again and again visits every hit from right to left, none twice
@@ -33,7 +33,8 @@
 //   D  CSV column scope (quotes, empty cells, CRLF, a two-character delimiter, UTF-8, literals spanning a
 //      delimiter): pressing through from the end and from every cursor position the last hit before it
 // Build: object files as for onepass_engine_qa (Notepad++ sources: scintilla + boostregex, Boost.Regex), then
-//   g++ -std=c++17 -O2 -DNDEBUG -I$S/include -I$S/src find_prev_engine_qa.cpp *.o -lboost_regex -o find_prev_engine_qa
+//   g++ -std=c++20 -O2 -DNDEBUG -I$S/include -I$S/src find_prev_engine_qa.cpp ../SearchCore.cpp ../ColumnLayout.cpp
+//       ../OnePassHits.cpp encoding_utf8.cpp *.o -lboost_regex -o find_prev_engine_qa
 #include <cstddef>
 #include <cstdlib>
 #include <cstdint>
@@ -76,6 +77,8 @@
 #include "CaseFolder.h"
 #include "Document.h"
 #include "UniConversion.h"
+#include "../RunOptions.h"
+#include "../SearchCore.h"
 using namespace Scintilla; using namespace Scintilla::Internal;
 static constexpr int kCpUtf8 = 65001;
 
@@ -92,24 +95,59 @@ int Platform::DefaultFontSize() { return 10; }
 unsigned int Platform::DoubleClickTime() { return 500; }
 }
 
-static constexpr int F_POSIX = 0x00400000, F_SKIPCRLF = 0x08000000, F_ALL = 0x40000000;
-static constexpr int F_ALLOWATSTART = (int)0x80000000;
 static FindOption fo(int v) { return static_cast<FindOption>(v); }
-static int findFlags(bool regex) {   // buildSearchFlags(wholeWord=false, matchCase=true, regex, isReplaceAll=false)
-    return (int)FindOption::MatchCase | (regex ? (int)FindOption::RegExp | F_POSIX | F_SKIPCRLF | F_ALL : 0);
-}
+static int findFlags(bool regex) { return buildSearchFlags(/*wholeWord=*/false, /*matchCase=*/true, regex, /*dotMatchesNL=*/false, /*isReplaceAll=*/false); }
 
+// A document the units reach by messages, handed to the Document as Editor::WndProc does
 struct Doc {
     Document* d;
+    Sci::Position targetStart = 0, targetEnd = 0;
+    int searchFlags = 0;
+    const bool closing = false;
+    std::vector<SelectionRange> area;
+    ColumnLayout columns;
+    DocTarget target{ { answer, reinterpret_cast<sptr_t>(this), answer, reinterpret_cast<sptr_t>(this), &closing }, area, columns };
+    SearchCore core{ target };
+
     explicit Doc(const std::string& s) {
         d = new Document(DocumentOption::Default); d->AddRef(); d->SetDBCSCodePage(kCpUtf8); d->SetUndoCollection(false);
         d->SetCaseFolder(std::make_unique<CaseFolderUnicode>());
         d->InsertString(0, s.c_str(), s.size());
     }
     ~Doc() { d->Release(); }
+    Doc(const Doc&) = delete;
+    Doc& operator=(const Doc&) = delete;
     Sci::Position len() const { return d->Length(); }
     Sci::Position positionAfter(Sci::Position p) const { return d->MovePositionOutsideChar(p + 1, 1, true); }   // SCI_POSITIONAFTER
     bool isCursorPosition(Sci::Position p) const { return d->MovePositionOutsideChar(p, 1, true) == p; }      // not inside CRLF or a character
+
+    static sptr_t answer(sptr_t self, unsigned int message, uptr_t wParam, sptr_t lParam) {
+        Doc& doc = *reinterpret_cast<Doc*>(self);
+        const Document& d = *doc.d;
+        const Sci::Position at = static_cast<Sci::Position>(wParam);
+        switch (message) {
+        case SCI_GETLENGTH: return d.Length();
+        case SCI_GETCODEPAGE: return kCpUtf8;
+        case SCI_POSITIONAFTER: return doc.positionAfter(at);
+        case SCI_GETLINECOUNT: return d.LinesTotal();
+        case SCI_LINEFROMPOSITION: return d.SciLineFromPosition(at);
+        case SCI_POSITIONFROMLINE: return d.LineStart(at);
+        case SCI_LINELENGTH: return d.LineStart(at + 1) - d.LineStart(at);
+        case SCI_GETLINE:
+            d.GetCharRange(reinterpret_cast<char*>(lParam), d.LineStart(at), d.LineStart(at + 1) - d.LineStart(at));
+            return d.LineStart(at + 1) - d.LineStart(at);
+        case SCI_SETSEARCHFLAGS: doc.searchFlags = static_cast<int>(wParam); return 0;
+        case SCI_SETTARGETRANGE: doc.targetStart = at; doc.targetEnd = lParam; return 0;
+        case SCI_GETTARGETEND: return doc.targetEnd;
+        case SCI_SEARCHINTARGET: {
+            Sci::Position l = at;
+            const Sci::Position p = doc.d->FindText(doc.targetStart, doc.targetEnd, reinterpret_cast<const char*>(lParam), fo(doc.searchFlags), &l);
+            if (p >= 0) { doc.targetStart = p; doc.targetEnd = p + l; }
+            return p;
+        }
+        default: std::fprintf(stderr, "message %u has no answer here\n", message); std::abort();
+        }
+    }
 };
 
 struct Hit {
@@ -117,52 +155,21 @@ struct Hit {
     bool operator==(const Hit& o) const { return pos == o.pos && len == o.len; }
 };
 
-static Hit regexBackward(Doc& doc, Sci::Position start, Sci::Position end, const std::string& pat, int flags, Sci::Position skipEmptyAt,
-                         Sci::Position regionEnd);
-
-// performSingleSearch: backward regex goes through the fallback, otherwise SCI_SETTARGETRANGE + SCI_SEARCHINTARGET,
-// refusing what the panel refuses and an empty hit at skipEmptyAt
-static Hit single(Doc& doc, Sci::Position from, Sci::Position to, const std::string& pat, int flags, Sci::Position skipEmptyAt = -1,
-                  Sci::Position regionEnd = -1, bool isBackward = false) {
-    if ((from > to || (isBackward && from == to)) && (flags & (int)FindOption::RegExp))
-        return regexBackward(doc, from, to, pat, flags, skipEmptyAt, regionEnd);
-    Sci::Position l = (Sci::Position)pat.size();
-    const Sci::Position p = doc.d->FindText(from, to, pat.c_str(), fo(flags), &l);
-    if (p < 0 || l < 0 || p + l > doc.len()) return {};
-    if (from <= to && p + l > to) return {};
-    if (l == 0 && p == skipEmptyAt) return {};
-    return { p, l };
+// Find Previous from start as the button runs it: its options are in the context, the area and the columns in the target
+static Hit searchBackward(Doc& doc, Sci::Position start, const std::string& pat, int flags, Sci::Position skipEmptyAt, bool inArea, bool inColumns) {
+    SearchContext context;
+    context.findText = pat;
+    context.searchFlags = flags;
+    context.docLength = doc.len();
+    context.isColumnMode = inColumns;
+    context.isSelectionMode = context.useStoredSelections = inArea;
+    context.skipEmptyAt = skipEmptyAt;
+    doc.target.sci.send(SCI_SETSEARCHFLAGS, static_cast<uptr_t>(flags));
+    const SearchResult r = doc.core.performSearchBackward(context, start);
+    return { r.pos, r.length };
 }
-static Sci::Position advanceAfterMatch(Doc& doc, const Hit& r) {
-    if (r.len > 0) return r.pos + r.len;
-    const Sci::Position after = doc.positionAfter(r.pos);
-    const Sci::Position next = (after > r.pos) ? after : (r.pos + 1);
-    return (next > doc.len()) ? doc.len() : next;
-}
-// performRegexBackwardFallback
-static Hit regexBackward(Doc& doc, Sci::Position start, Sci::Position end, const std::string& pat, int flags, Sci::Position skipEmptyAt,
-                         Sci::Position regionEnd) {
-    const Sci::Position scanEnd = start;
-    const Sci::Position checkEnd = (regionEnd >= 0) ? regionEnd : doc.len();
-    Sci::Position pos = end;
-    Hit last;
-    const int walkFlags = flags | F_ALLOWATSTART;
-    while (pos <= scanEnd) {
-        const Hit r = single(doc, pos, scanEnd, pat, walkFlags, skipEmptyAt);
-        if (r.pos < 0) break;
-        const Hit unclipped = single(doc, r.pos, checkEnd, pat, walkFlags, skipEmptyAt);
-        if (!(unclipped == r)) break;
-        if (unclipped.pos + unclipped.len > scanEnd) break;
-        last = r;
-        Sci::Position next = advanceAfterMatch(doc, r);
-        if (next <= pos) next = pos + 1;
-        pos = next;
-    }
-    return last;
-}
-// performSearchBackward, All Text
 static Hit backward(Doc& doc, Sci::Position start, const std::string& pat, int flags, Sci::Position skipEmptyAt) {
-    return single(doc, start, 0, pat, flags, skipEmptyAt, doc.len(), true);
+    return searchBackward(doc, start, pat, flags, skipEmptyAt, false, false);
 }
 // handleFindPrevButton, single mode, All Text, wrap around on
 static Hit findPrevious(Doc& doc, Sci::Position selStart, const std::string& pat, int flags) {
@@ -171,30 +178,37 @@ static Hit findPrevious(Doc& doc, Sci::Position selStart, const std::string& pat
 }
 
 using ScopeRange = std::pair<Sci::Position, Sci::Position>;
-// performSearchSelection, backward: the ranges from the last one, each hit checked against its own range end
 static Hit scopeBackward(Doc& doc, const std::vector<ScopeRange>& scope, Sci::Position start, const std::string& pat, int flags,
                          Sci::Position skipEmptyAt) {
-    for (auto it = scope.rbegin(); it != scope.rend(); ++it) {
-        if (start < it->first) continue;
-        const Sci::Position from = std::min(start, it->second);
-        if (from == it->first) continue;
-        const Hit h = single(doc, from, it->first, pat, flags, skipEmptyAt, it->second, true);
-        if (h.pos >= 0) return h;
-        start = it->first;
-    }
-    return {};
+    doc.area.clear();
+    for (const ScopeRange& r : scope) doc.area.push_back({ r.first, r.second });
+    return searchBackward(doc, start, pat, flags, skipEmptyAt, true, false);
+}
+static Hit columnBackward(Doc& doc, Sci::Position start, const std::string& pat, int flags, Sci::Position skipEmptyAt) {
+    return searchBackward(doc, start, pat, flags, skipEmptyAt, false, true);
+}
+
+// The reference searches forward only and on its own
+static Hit forward(Doc& doc, Sci::Position from, Sci::Position to, const std::string& pat, int flags) {
+    Sci::Position l = static_cast<Sci::Position>(pat.size());
+    const Sci::Position p = doc.d->FindText(from, to, pat.c_str(), fo(flags | static_cast<int>(SCFIND_REGEXP_EMPTYMATCH_ALLOWATSTART)), &l);
+    if (p < 0 || l < 0 || p + l > doc.len() || p + l > to) return {};
+    return { p, l };
+}
+static Sci::Position behind(Doc& doc, const Hit& r) {
+    if (r.len > 0) return r.pos + r.len;
+    return std::min(std::max(doc.positionAfter(r.pos), r.pos + 1), doc.len());
 }
 // Reference for the Selection scope: what the forward walk finds in each range, a hit on a shared edge once
 static std::vector<Hit> walkScope(Doc& doc, const std::vector<ScopeRange>& scope, const std::string& pat, int flags) {
     std::vector<Hit> v;
     for (const ScopeRange& r : scope)
         for (Sci::Position pos = r.first; pos <= r.second;) {
-            const Hit h = single(doc, pos, r.second, pat, flags | F_ALLOWATSTART);
+            const Hit h = forward(doc, pos, r.second, pat, flags);
             if (h.pos < 0) break;
             if (v.empty() || !(v.back() == h)) v.push_back(h);
             if (h.len == 0 && h.pos >= r.second) break;
-            const Sci::Position next = advanceAfterMatch(doc, h);
-            pos = (next > pos) ? next : pos + 1;
+            pos = std::max(behind(doc, h), pos + 1);
         }
     return v;
 }
@@ -220,96 +234,30 @@ static std::vector<std::vector<ScopeRange>> scopesFor(Doc& doc) {
 static std::vector<Hit> walk(Doc& doc, const std::string& pat, int flags) {
     std::vector<Hit> v;
     for (Sci::Position pos = 0; pos <= doc.len();) {
-        const Hit r = single(doc, pos, doc.len(), pat, flags | F_ALLOWATSTART);
+        const Hit r = forward(doc, pos, doc.len(), pat, flags);
         if (r.pos < 0) break;
         v.push_back(r);
         if (r.len == 0 && r.pos >= doc.len()) break;
-        const Sci::Position next = advanceAfterMatch(doc, r);
-        pos = (next > pos) ? next : pos + 1;
+        pos = std::max(behind(doc, r), pos + 1);
     }
     return v;
 }
 
-// Column scope: the delimiter positions per line (findDelimitersInLine; SCI_LINELENGTH counts the line end)
-struct LineDelims { std::vector<Sci::Position> positions; Sci::Position lineLength = 0; };
-struct Columns { std::set<int> columns; std::string delimiter, quote; };
-static std::vector<LineDelims> findDelimiters(Doc& doc, const Columns& cd) {
-    std::vector<LineDelims> out;
-    for (Sci::Line line = 0; line < doc.d->LinesTotal(); ++line) {
-        LineDelims lineInfo;
-        const Sci::Position lineStart = doc.d->LineStart(line);
-        lineInfo.lineLength = doc.d->LineStart(line + 1) - lineStart;
-        std::string buf(static_cast<size_t>(lineInfo.lineLength), '\0');
-        doc.d->GetCharRange(buf.data(), lineStart, lineInfo.lineLength);
-        const std::string_view lineContent(buf);
-        const size_t delimLen = cd.delimiter.size();
-        const std::string_view delimiter(cd.delimiter);
-        const bool hasQuoteChar = !cd.quote.empty();
-        const char currentQuoteChar = hasQuoteChar ? cd.quote[0] : '\0';
-        const char delimChar = delimiter[0];
-        size_t pos = 0;
-        bool inQuotes = false;
-        while (pos < lineContent.size()) {
-            if (hasQuoteChar && lineContent[pos] == currentQuoteChar) { inQuotes = !inQuotes; ++pos; continue; }
-            if (!inQuotes) {
-                if (delimLen == 1) {
-                    if (lineContent[pos] == delimChar) { lineInfo.positions.push_back(static_cast<Sci::Position>(pos)); ++pos; continue; }
-                }
-                else {
-                    const size_t foundPos = lineContent.find(delimiter, pos);
-                    if (foundPos == std::string_view::npos) break;
-                    if (hasQuoteChar) {
-                        const size_t nextQuote = lineContent.find(currentQuoteChar, pos);
-                        if (nextQuote != std::string_view::npos && nextQuote < foundPos) { pos = nextQuote; continue; }
-                    }
-                    lineInfo.positions.push_back(static_cast<Sci::Position>(foundPos));
-                    pos = foundPos + delimLen;
-                    continue;
-                }
-            }
-            ++pos;
-        }
-        out.push_back(lineInfo);
-    }
-    return out;
-}
-// The bounds of a cell as performSearchColumn takes them: the last column runs to the start of the next line
-static ScopeRange cellBounds(Doc& doc, const Columns& cd, const std::vector<LineDelims>& delims, Sci::Line line, size_t column) {
-    const LineDelims& lineInfo = delims[line];
-    const size_t totalColumns = lineInfo.positions.size() + 1;
-    const Sci::Position lineStartPos = doc.d->LineStart(line), lineEndPos = lineStartPos + lineInfo.lineLength;
-    const Sci::Position startColumn = (column == 1) ? lineStartPos
-        : lineStartPos + lineInfo.positions[column - 2] + static_cast<Sci::Position>(cd.delimiter.size());
-    const Sci::Position endColumn = (column == totalColumns) ? lineEndPos : lineStartPos + lineInfo.positions[column - 1];
-    return { startColumn, endColumn };
-}
-// getColumnInfo and performSearchColumn, backward
-static Hit columnBackward(Doc& doc, const Columns& cd, const std::vector<LineDelims>& delims, Sci::Position start,
-                          const std::string& pat, int flags, Sci::Position skipEmptyAt) {
-    const Sci::Line startLine = doc.d->SciLineFromPosition(start);
-    size_t startColumnIndex = 1;
-    if (startLine < doc.d->LinesTotal() && startLine < static_cast<Sci::Line>(delims.size())) {
-        const auto& linePositions = delims[startLine].positions;
-        const Sci::Position lineStartPos = doc.d->LineStart(startLine);
-        size_t i = 0;
-        for (; i < linePositions.size(); ++i)
-            if (start <= lineStartPos + linePositions[i]) { startColumnIndex = i + 1; break; }
-        if (i == linePositions.size()) startColumnIndex = linePositions.size() + 1;
-    }
-    for (Sci::Line line = startLine; line >= 0; --line) {
-        if (line >= static_cast<Sci::Line>(delims.size())) break;
-        const size_t totalColumns = delims[line].positions.size() + 1;
-        for (size_t column = (line == startLine) ? startColumnIndex : totalColumns; column >= 1; --column) {
-            if (!cd.columns.count(static_cast<int>(column))) continue;
-            const ScopeRange cell = cellBounds(doc, cd, delims, line, column);
-            Sci::Position endColumn = cell.second;
-            if (start < cell.first) continue;
-            if (start >= cell.first && start <= endColumn) endColumn = start;
-            const Hit h = single(doc, endColumn, cell.first, pat, flags, skipEmptyAt, cell.second, true);
-            if (h.pos >= 0) return h;
+// The cells of the picked columns as ColumnLayout read them (column_layout_qa); the last one of a line runs to the next line
+static std::vector<ScopeRange> pickedCells(const Doc& doc) {
+    std::vector<ScopeRange> cells;
+    const ColumnDelimiterData& settings = doc.columns.settings();
+    for (size_t line = 0; line < doc.columns.lines().size(); ++line) {
+        const LineInfo& lineInfo = doc.columns.lines()[line];
+        const Sci::Position lineStart = doc.d->LineStart(static_cast<Sci::Line>(line));
+        for (size_t column = 1; column <= lineInfo.positions.size() + 1; ++column) {
+            if (!settings.columns.count(static_cast<int>(column))) continue;
+            const Sci::Position start = (column == 1) ? 0 : lineInfo.positions[column - 2].offsetInLine + static_cast<Sci::Position>(settings.delimiterLength);
+            const Sci::Position end = (column == lineInfo.positions.size() + 1) ? lineInfo.lineLength : lineInfo.positions[column - 1].offsetInLine;
+            cells.push_back({ lineStart + start, lineStart + end });
         }
     }
-    return {};
+    return cells;
 }
 
 static std::string show(const std::string& s) { std::string o; for (char c : s) o += (c == '\n') ? std::string("|") : (c == '\r') ? std::string("~") : std::string(1, c); return o; }
@@ -376,44 +324,41 @@ int main() {
         }
     }
 
-    struct Csv { std::string text; std::string delimiter, quote; };   // D: column scope
-    const std::vector<Csv> csvs = { { "a,foo,bar\nfoo,x,foofoo\n,,foo\nlast,foo", ",", "" },
-        { "\"a,b\",foo,\"x\"\"y\"\nfoo,\"foo,bar\",z\n", ",", "\"" }, { "a;foo\r\nfoo;b;\r\n;foo bar;x\r\n", ";", "" },
-        { "a::foo::b\nfoo::::c\nx::y::foo\n", "::", "" }, { "\xC3\xA4,f\xC3\xB6\xC3\xB6,x\nf\xC3\xB6\xC3\xB6,\xC3\xA4\n", ",", "" },
-        { "xxab,cd\nab,c\nfoob,car\n", ",", "" } };
-    const std::vector<std::set<int>> columnSets = { { 1 }, { 2 }, { 3 }, { 1, 3 }, { 2, 3 }, { 1, 2, 3 }, { 4 } };
+    struct Csv { std::string text; std::wstring delimiter, quote; };   // D: column scope
+    const std::vector<Csv> csvs = { { "a,foo,bar\nfoo,x,foofoo\n,,foo\nlast,foo", L",", L"" },
+        { "\"a,b\",foo,\"x\"\"y\"\nfoo,\"foo,bar\",z\n", L",", L"\"" }, { "a;foo\r\nfoo;b;\r\n;foo bar;x\r\n", L";", L"" },
+        { "a::foo::b\nfoo::::c\nx::y::foo\n", L"::", L"" }, { "\xC3\xA4,f\xC3\xB6\xC3\xB6,x\nf\xC3\xB6\xC3\xB6,\xC3\xA4\n", L",", L"" },
+        { "xxab,cd\nab,c\nfoob,car\n", L",", L"" } };
+    const std::vector<std::wstring> columnSets = { L"1", L"2", L"3", L"1,3", L"2,3", L"1,2,3", L"4" };
     const std::vector<std::pair<std::string, bool>> csvPats = { { "foo", false }, { "o", false }, { "ab,c", false },
         { "fo+", true }, { "\\w+", true }, { ".+", true }, { "[^,;]+", true }, { "$", true }, { "^", true }, { "\\b", true },
         { "o*", true }, { "f\xC3\xB6+", true }, { "b,c", true } };
     int failsD = 0, columnRuns = 0, columnClicks = 0;
-    for (const Csv& csv : csvs) for (const std::set<int>& cols : columnSets) for (const auto& [pat, regex] : csvPats) {
+    for (const Csv& csv : csvs) for (const std::wstring& cols : columnSets) for (const auto& [pat, regex] : csvPats) {
         const int flags = findFlags(regex);
         Doc doc(csv.text);
-        const Columns cd{ cols, csv.delimiter, csv.quote };
-        const std::vector<LineDelims> delims = findDelimiters(doc, cd);
-        std::vector<ScopeRange> cells;
-        for (Sci::Line line = 0; line < static_cast<Sci::Line>(delims.size()); ++line)
-            for (size_t column = 1; column <= delims[line].positions.size() + 1; ++column)
-                if (cols.count(static_cast<int>(column))) cells.push_back(cellBounds(doc, cd, delims, line, column));
+        const bool taken = doc.columns.setInput(doc.target.sci, { cols, csv.delimiter, csv.quote }) == ColumnLayout::InputError::None;
+        doc.columns.readAll(doc.target.sci);
+        const std::vector<ScopeRange> cells = pickedCells(doc);
         const std::vector<Hit> inCells = walkScope(doc, cells, pat, flags);
         std::vector<Hit> wantD;   // from the end of the text, where an empty hit is the cursor itself
         for (auto it = inCells.rbegin(); it != inCells.rend(); ++it) if (!(it->len == 0 && it->pos == doc.len())) wantD.push_back(*it);
         std::vector<Hit> gotD;
         for (Sci::Position selStart = doc.len(); gotD.size() <= inCells.size();) {
-            const Hit h = columnBackward(doc, cd, delims, selStart, pat, flags, selStart);
+            const Hit h = columnBackward(doc, selStart, pat, flags, selStart);
             if (h.pos < 0) break;
             gotD.push_back(h);
             selStart = h.pos;
         }
         ++columnRuns;
-        if (gotD != wantD && ++failsD <= 8)
-            std::printf("D FAIL '%s' in '%s', columns %zu: %zu presses, %zu hits expected\n", show(pat).c_str(), show(csv.text).c_str(),
-                cols.size(), gotD.size(), wantD.size());
+        if ((!taken || gotD != wantD) && ++failsD <= 8)
+            std::printf("D FAIL '%s' in '%s', columns %ls: %zu presses, %zu hits expected\n", show(pat).c_str(), show(csv.text).c_str(),
+                cols.c_str(), gotD.size(), wantD.size());
         for (Sci::Position c = 0; c <= doc.len(); ++c) {
             if (!doc.isCursorPosition(c)) continue;
             Hit wantClick;
             for (const Hit& h : inCells) if (h.pos + h.len <= c && !(h.len == 0 && h.pos == c)) wantClick = h;
-            const Hit gotClick = columnBackward(doc, cd, delims, c, pat, flags, c);
+            const Hit gotClick = columnBackward(doc, c, pat, flags, c);
             ++columnClicks;
             if (!(gotClick == wantClick) && ++failsD <= 8)
                 std::printf("D FAIL '%s' in '%s', cursor %lld: got %lld+%lld, want %lld+%lld\n", show(pat).c_str(), show(csv.text).c_str(),

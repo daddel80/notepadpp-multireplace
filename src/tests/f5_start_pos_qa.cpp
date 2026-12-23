@@ -20,31 +20,73 @@
 // Appropriate Legal Notices and not be passed off as the original. Please
 // name MultiReplace for ideas too.
 
-// Start positions per run scope and editor selection, against Notepad++'s FindReplaceDlg
+// Start positions per kind of run and editor selection, against Notepad++'s FindReplaceDlg
 // (cr = SCI_GETSELECTIONSTART/END): processAll begins at cr.cpMin, processFindNext at cr.cpMax.
 // Find Previous starts at cr.cpMin, the mirror of Find Next, not at Notepad++'s cr.cpMax - 1 (what it
-// then finds: find_prev_engine_qa). VERBATIM decision cores of computeAllStartPos (non-selection branch),
-// the RunScope gating in handleReplaceAllButton (one start per run, passed to every list entry),
-// handleFindNext/PrevButton and the selection handleReplaceButton works from.
-// Build: g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined -o f5_start_pos_qa f5_start_pos_qa.cpp
+// then finds: find_prev_engine_qa). The runs start where makeRunOptions and SearchCore::computeAllStartPos say, asked
+// over an editor that only knows its selections. VERBATIM: the starts of handleFindNext/PrevButton and
+// handleFindAllInDocsButton and the selection handleReplaceButton works from.
+// Build: g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined f5_start_pos_qa.cpp ../SearchCore.cpp ../ColumnLayout.cpp
+//        ../OnePassHits.cpp encoding_utf8.cpp -o f5_start_pos_qa   (on Windows ../Encoding.cpp in place of encoding_utf8.cpp)
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <utility>
 #include <vector>
-using Pos = long long;
-enum class RunScope { Editor, Docs, Files };
+#include "../RunOptions.h"
+#include "../SearchCore.h"
+using Pos = Sci_Position;
+using Range = std::pair<Pos, Pos>;
 
 struct Sel { Pos anchor, caret; };                                         // anchor == caret: no selection
-Pos selectionStart(const Sel& s) { return std::min(s.anchor, s.caret); }  // SCI_GETSELECTIONSTART
-Pos selectionEnd(const Sel& s) { return std::max(s.anchor, s.caret); }    // SCI_GETSELECTIONEND
+Pos selectionStart(const Sel& s) { return std::min(s.anchor, s.caret); }
+Pos selectionEnd(const Sel& s) { return std::max(s.anchor, s.caret); }
+struct Multi { std::vector<Range> ranges; bool block; };                     // creation order: the last is the main one
 
-Pos computeAllStartPos_core(bool wrapEnabled, bool fromCursorEnabled, Pos selStart) {
-    return wrapEnabled ? 0 : (fromCursorEnabled ? selStart : 0);
+// The selections of an editor, as Editor::WndProc reports them
+struct Editor {
+    Multi selection;
+    static sptr_t answer(sptr_t self, unsigned int message, uptr_t wParam, sptr_t) {
+        const Multi& m = reinterpret_cast<const Editor*>(self)->selection;
+        Range whole = m.ranges.back();
+        if (m.block) for (const Range& x : m.ranges) whole = { std::min(whole.first, x.first), std::max(whole.second, x.second) };
+        switch (message) {
+        case SCI_GETSELECTIONS: return static_cast<sptr_t>(m.ranges.size());
+        case SCI_GETSELECTIONNSTART: return m.ranges[wParam].first;
+        case SCI_GETSELECTIONNEND: return m.ranges[wParam].second;
+        case SCI_GETSELECTIONSTART: return whole.first;
+        case SCI_GETSELECTIONEND: return whole.second;
+        case SCI_GETCURRENTPOS: return m.ranges.back().second;
+        default: printf("message %u has no answer here\n", message); std::exit(1);
+        }
+    }
+};
+// What a question to the core gives over an editor with this selection
+template <typename Question> auto ask(const Multi& selection, Question question) {
+    Editor editor{ selection };
+    const bool closing = false;
+    std::vector<SelectionRange> area;
+    ColumnLayout columns;
+    DocTarget target{ { Editor::answer, reinterpret_cast<sptr_t>(&editor), Editor::answer, reinterpret_cast<sptr_t>(&editor), &closing }, area, columns };
+    return question(SearchCore(target));
 }
-bool fromCursorFor(RunScope scope, bool optionOn) { return scope == RunScope::Editor && optionOn; }
-bool selectionFor(RunScope scope, bool selectionRadio) { return scope != RunScope::Files && selectionRadio; }
-Pos effectiveStart(RunScope scope, bool optionOn, bool wrap, const Sel& s) {
-    return computeAllStartPos_core(wrap, fromCursorFor(scope, optionOn), selectionStart(s));
+Multi one(const Sel& s) { return { { { selectionStart(s), selectionEnd(s) } }, false }; }
+Range rangeOf(const SelectionInfo& s) { return { s.startPos, s.endPos }; }
+
+RunOptions optionsFor(RunKind kind, bool fromCursor, bool wrap, bool selectionRadio) {
+    UiState ui;
+    ui.kind = kind;
+    ui.allFromCursor = fromCursor;
+    ui.wrapAround = wrap;
+    ui.selectionScope = selectionRadio;
+    return makeRunOptions(ui);
+}
+bool selectionFor(RunKind kind, bool selectionRadio) { return optionsFor(kind, false, false, selectionRadio).inSelection; }
+Pos effectiveStart(RunKind kind, bool optionOn, bool wrap, const Sel& s) {
+    const RunOptions options = optionsFor(kind, optionOn, wrap, false);
+    SearchContext context;
+    context.isSelectionMode = options.inSelection;
+    return ask(one(s), [&](const SearchCore& core) { return core.computeAllStartPos(context, options.wrapAround, options.fromCursor); });
 }
 Pos findNextStart(const Sel& s) { return selectionEnd(s); }
 Pos findPrevStart(const Sel& s) { return selectionStart(s); }
@@ -54,21 +96,9 @@ Pos nppAllStart(bool wrap, const Sel& s) { return wrap ? 0 : selectionStart(s); 
 Pos nppFindNextStart(const Sel& s) { return selectionEnd(s); }
 Pos nppFindPrevStart(const Sel& s) { return selectionEnd(s) - 1; }   // differs on purpose
 
-using Range = std::pair<Pos, Pos>;
-struct Multi { std::vector<Range> ranges; bool block; };                     // creation order: the last is the main one
-Range currentSelection(const Multi& m) {                                      // SCI_GETSELECTIONSTART/END
-    if (!m.block) return m.ranges.back();
-    Range r = m.ranges.front();
-    for (const Range& x : m.ranges) r = { std::min(r.first, x.first), std::max(r.second, x.second) };
-    return r;
-}
-std::vector<Range> selectedRanges(const Multi& m) {                           // short block rows and added carets are empty
-    std::vector<Range> v;
-    for (const Range& r : m.ranges) if (r.second > r.first) v.push_back(r);
-    return v;
-}
-Range firstRange(const Multi& m) { const auto v = selectedRanges(m); return *std::min_element(v.begin(), v.end()); }   // getSelectionInfo(false)
-Range lastRange(const Multi& m) { const auto v = selectedRanges(m); return *std::max_element(v.begin(), v.end()); }    // getSelectionInfo(true)
+Range currentSelection(const Multi& m) { return ask(m, [](const SearchCore& core) { return rangeOf(core.getCurrentSelectionInfo()); }); }
+Range firstRange(const Multi& m) { return ask(m, [](const SearchCore& core) { return rangeOf(core.getSelectionInfo(false)); }); }
+Range lastRange(const Multi& m) { return ask(m, [](const SearchCore& core) { return rangeOf(core.getSelectionInfo(true)); }); }
 Range replaceSelection(bool selectionScope, const Multi& m) { return selectionScope ? firstRange(m) : currentSelection(m); }
 Pos findNextScopeStart(bool followUp, Range sel) { return followUp ? sel.second : sel.first; }   // Selection scope
 Pos findPrevScopeStart(bool followUp, Range sel) { return followUp ? sel.first : sel.second; }
@@ -77,21 +107,21 @@ int fails = 0;
 #define CHECK(d,c) do{bool ok=(c);printf("%-4s %s\n",ok?"PASS":"FAIL",d);if(!ok)++fails;}while(0)
 int main() {
     const Sel NONE{ 18, 18 }, LTR{ 10, 14 }, RTL{ 14, 10 };   // left to right: caret at the end
-    CHECK("editor, option ON,  wrap off, no selection -> caret",  effectiveStart(RunScope::Editor, true,  false, NONE) == 18);
-    CHECK("editor, option ON,  wrap off, LTR -> selection start (was the caret)", effectiveStart(RunScope::Editor, true, false, LTR) == 10);
-    CHECK("editor, option ON,  wrap off, RTL -> selection start", effectiveStart(RunScope::Editor, true,  false, RTL) == 10);
-    CHECK("editor, option ON,  wrap on  -> 0",                    effectiveStart(RunScope::Editor, true,  true,  LTR) == 0);
-    CHECK("editor, option OFF, wrap off -> 0",                    effectiveStart(RunScope::Editor, false, false, LTR) == 0);
-    CHECK("docs,   option ON,  wrap off -> 0",                    effectiveStart(RunScope::Docs,   true,  false, LTR) == 0);
-    CHECK("docs,   option ON,  wrap on  -> 0",                    effectiveStart(RunScope::Docs,   true,  true,  LTR) == 0);
-    CHECK("docs,   option OFF, wrap off -> 0",                    effectiveStart(RunScope::Docs,   false, false, LTR) == 0);
-    CHECK("files,  option ON,  wrap off -> 0 (F5)",               effectiveStart(RunScope::Files,  true,  false, NONE) == 0);
-    CHECK("files,  option ON,  wrap on  -> 0",                    effectiveStart(RunScope::Files,  true,  true,  NONE) == 0);
-    CHECK("files,  option OFF, wrap off -> 0",                    effectiveStart(RunScope::Files,  false, false, NONE) == 0);
-    CHECK("docs: Replace All starts where Find All in Docs does", effectiveStart(RunScope::Docs, true, false, LTR) == findAllInDocsStart(false, 10));
-    CHECK("editor keeps the selection scope",                     selectionFor(RunScope::Editor, true));
-    CHECK("docs keep each document's selection scope",            selectionFor(RunScope::Docs,   true));
-    CHECK("files never use a selection scope",                    !selectionFor(RunScope::Files, true));
+    CHECK("editor, option ON,  wrap off, no selection -> caret",  effectiveStart(RunKind::ReplaceAll,     true,  false, NONE) == 18);
+    CHECK("editor, option ON,  wrap off, LTR -> selection start (was the caret)", effectiveStart(RunKind::ReplaceAll, true, false, LTR) == 10);
+    CHECK("editor, option ON,  wrap off, RTL -> selection start", effectiveStart(RunKind::ReplaceAll,     true,  false, RTL) == 10);
+    CHECK("editor, option ON,  wrap on  -> 0",                    effectiveStart(RunKind::ReplaceAll,     true,  true,  LTR) == 0);
+    CHECK("editor, option OFF, wrap off -> 0",                    effectiveStart(RunKind::ReplaceAll,     false, false, LTR) == 0);
+    CHECK("docs,   option ON,  wrap off -> 0",                    effectiveStart(RunKind::ReplaceInDocs,  true,  false, LTR) == 0);
+    CHECK("docs,   option ON,  wrap on  -> 0",                    effectiveStart(RunKind::ReplaceInDocs,  true,  true,  LTR) == 0);
+    CHECK("docs,   option OFF, wrap off -> 0",                    effectiveStart(RunKind::ReplaceInDocs,  false, false, LTR) == 0);
+    CHECK("files,  option ON,  wrap off -> 0 (F5)",               effectiveStart(RunKind::ReplaceInFiles, true,  false, NONE) == 0);
+    CHECK("files,  option ON,  wrap on  -> 0",                    effectiveStart(RunKind::ReplaceInFiles, true,  true,  NONE) == 0);
+    CHECK("files,  option OFF, wrap off -> 0",                    effectiveStart(RunKind::ReplaceInFiles, false, false, NONE) == 0);
+    CHECK("docs: Replace All starts where Find All in Docs does", effectiveStart(RunKind::ReplaceInDocs, true, false, LTR) == findAllInDocsStart(false, 10));
+    CHECK("editor keeps the selection scope",                     selectionFor(RunKind::ReplaceAll,     true));
+    CHECK("docs keep each document's selection scope",            selectionFor(RunKind::ReplaceInDocs,  true));
+    CHECK("files never use a selection scope",                    !selectionFor(RunKind::ReplaceInFiles, true));
     CHECK("find next, RTL -> behind the selection (was its start)", findNextStart(RTL) == 14);
     CHECK("find prev, no selection -> the cursor (N++: one before)", findPrevStart(NONE) == 18 && nppFindPrevStart(NONE) == 17);
     CHECK("find prev, LTR -> before the selection (N++: in it)",  findPrevStart(LTR) == 10 && nppFindPrevStart(LTR) == 13);
@@ -120,13 +150,13 @@ int main() {
         for (Pos c = 0; c <= 12; ++c) {
             const Sel s{ a, c };
             for (bool wrap : { false, true })
-                mismatches += effectiveStart(RunScope::Editor, true, wrap, s) != nppAllStart(wrap, s);
+                mismatches += effectiveStart(RunKind::ReplaceAll, true, wrap, s) != nppAllStart(wrap, s);
             mismatches += findNextStart(s) != nppFindNextStart(s);
             mismatches += findPrevStart(s) != selectionStart(s) || findPrevStart(s) > findNextStart(s);
         }
     CHECK("all anchor/caret pairs: run starts and Find Next as in N++, Find Previous before the selection", mismatches == 0);
-    // belt and suspenders: with SCI_GOTOPOS 0 after load, even an ungated read is safe
-    CHECK("defined caret 0 after load: ungated worst case still 0", computeAllStartPos_core(false, true, 0) == 0);
+    // belt and suspenders: with an empty selection at 0 after load, even an ungated read is safe
+    CHECK("defined caret 0 after load: ungated worst case still 0", effectiveStart(RunKind::ReplaceAll, true, false, Sel{ 0, 0 }) == 0);
     printf("\n%s (%d)\n", fails==0?"ALL CHECKS PASSED":"CHECKS FAILED", fails);
     return fails==0?0:1;
 }

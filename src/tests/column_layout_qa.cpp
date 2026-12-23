@@ -24,6 +24,7 @@
 // change log. After random edits the lines brought up to date by the log are those of a text read anew.
 // The document is a plain text that answers the messages of Scintilla ColumnLayout sends.
 // Build: g++ -std=c++20 -Wall -Wextra -I.. column_layout_qa.cpp ../ColumnLayout.cpp ../Encoding.cpp -o column_layout_qa
+//        (away from Windows encoding_utf8.cpp in place of ../Encoding.cpp)
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>

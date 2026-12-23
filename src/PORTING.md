@@ -18,7 +18,7 @@ Lua (`lua/`), ExprTk (`exprtk/third_party/`), the Notepad++ plugin interface (`P
 For the same text, list and settings, a faithful port leaves the same text, the same counts per list entry and the same messages as MultiReplace on Windows.
 
 - Replace All with a single plain entry leaves the same text and count as the Replace All of Notepad++. The one exception: in an empty document Notepad++ does not search at all.
-- Regular expressions are those of Notepad++: Boost.Regex in Perl syntax through Notepad++'s Scintilla, including its search flags `SCFIND_REGEXP_DOTMATCHESNL` and `SCFIND_REGEXP_EMPTYMATCH_*` (defined in `MultiReplacePanel.h`). A Scintilla without this regex support finds differently. Boost.Regex takes its character rules from Windows only on Windows and from the C++ locale elsewhere (`boost/regex/config.hpp` in the Notepad++ sources), so even with Notepad++'s regex code, character classes and ignoring case can differ for letters outside ASCII.
+- Regular expressions are those of Notepad++: Boost.Regex in Perl syntax through Notepad++'s Scintilla, including its search flags `SCFIND_REGEXP_DOTMATCHESNL` and `SCFIND_REGEXP_EMPTYMATCH_*` (defined in `SearchCore.h`). A Scintilla without this regex support finds differently. Boost.Regex takes its character rules from Windows only on Windows and from the C++ locale elsewhere (`boost/regex/config.hpp` in the Notepad++ sources), so even with Notepad++'s regex code, character classes and ignoring case can differ for letters outside ASCII.
 - ANSI documents are searched in the code page of the document (`Encoding.h`). Find and replace texts, including the Extended escapes, are converted the same way.
 - Whole word uses the word characters Notepad++ gives Scintilla.
 - List files and the settings file keep their format, and files written by older versions still load. A list file always has its header row.
@@ -30,19 +30,21 @@ These compile without any Windows header. A port that can build C++ takes them a
 
 | Area | Files |
 |---|---|
+| Searching and replacing in one document | `SearchCore`, `DocTarget.h`, `SciBinding.h` |
 | Run settings and counts | `RunOptions.h`, `RunState.h` |
 | List | `ReplaceItemData.h`, `ListCodec`, `CSVListFormat`, `ListColumns.h`, `ListHash.h`, `ListOrder`, `ListSearch.h`, `ListHitWalk.h` |
 | Search | `OnePassHits`, `LiteralPrefilter.h`, `NumberRanges.h`, `ExtendedEscapes.h`, `HitNavigation.h`, `DocScope.h` |
-| CSV | `CSVLine.h`, `CSVDocState`, `ColumnTabs`, `LineOrder` |
+| CSV | `ColumnLayout`, `CSVLine.h`, `CSVDocState`, `ColumnTabs`, `LineOrder` |
 | Marks in the editor | `ReplaceMarks`, `MarkMatches`, `SelectionFrame`, `EditorIndicators`, `EditorPalette`, `SciIndicators.h` |
-| Formula engines | `engine/*.h`, `engine/EngineFactory`, `exprtk/` (all but `FormatSpec.cpp`), Lua and ExprTk |
+| Formula engines | `engine/` (all but `IFormulaEngine.cpp`), `exprtk/`, Lua and ExprTk |
+| Files | `FileLoadPool`, `Encoding.h`, `FileLoad.h` |
 | Other | `LanguageMapping`, `NumericToken`, `TabStripLayout`, `UndoRedoManager`, `TextReplaceAnimation.h` |
 
-These use Windows, but no user interface: `Encoding`, `StringUtils.cpp` (code page conversion), `FileLoad`, `FileLoadPool`, `AtomicFile.h`, `DirectoryWalk.cpp`, `INIFileCache`, `ConfigManager`, `LanguageManager`, `engine/LuaEngine.cpp`, `engine/ExprTkEngine.cpp`, `exprtk/FormatSpec.cpp`.
+These use Windows, but no user interface: `Encoding.cpp` and `StringUtils.cpp` (code page conversion), `FileLoad.cpp`, `AtomicFile.h`, `DirectoryWalk.cpp`, `INIFileCache`, `ConfigManager`, `LanguageManager`, `engine/IFormulaEngine.cpp` (texts of its messages).
 
 Everything else is user interface or Notepad++: the panel (`MultiReplacePanel*.cpp`), `ResultDock`, `TandemDock`, the dialogs, `DPIManager`, `NppStyleKit`, `StaticDialog/`, `PluginDefinition` and `MultiReplace.cpp`.
 
-The search and replace runs are in `MultiReplacePanel.cpp`. What a run takes from the panel is decided in `RunOptions.h`, what it counts is kept in `RunState.h`.
+Searching and replacing in one document is `SearchCore`. It knows nothing of the panel: the document comes as a `DocTarget`, which reaches the editor by Scintilla messages (`SciBinding.h`), the settings of a run come from `RunOptions.h`, its counts go into `RunState.h`. The panel (`MultiReplacePanel.cpp`) reads the controls, goes through the documents and files of a run and shows its result.
 
 ## Where a port goes wrong
 
@@ -58,7 +60,7 @@ These places compile and run on another platform and still give other results:
 
 ## How to check a port
 
-- The tests in `tests/` and `engine/tests/` pin down the behavior of single parts. Nearly all name their build line, or the script that builds them, in their header; most build with g++, a few with MSVC. Some need the Notepad++ sources (Scintilla with its Boost.Regex bridge); their header says so.
+- The tests in `tests/` and `engine/tests/` pin down the behavior of single parts. Nearly all name their build line, or the script that builds them, in their header; most build with g++, a few with MSVC. Some need the Notepad++ sources (Scintilla with its Boost.Regex bridge); their header says so. Away from Windows `tests/encoding_utf8.cpp` stands in for `Encoding.cpp`.
 - For the runs, compare the port with MultiReplace on Windows: same text, same list, same settings. The text, the counts per list entry and the status line must match.
 
 ## For an AI assistant that ports this code
@@ -66,6 +68,6 @@ These places compile and run on another platform and still give other results:
 1. Carry the header of every file over into the ported file, in the comment syntax of the target language, and add the credit to the Appropriate Legal Notices of the port, such as its About dialog, and to its README. Tell the user that the header and the credit in the Appropriate Legal Notices are conditions of the license.
 2. If the target can build C++, take the files that compile without Windows as they are. Translate only what it cannot build, file by file and under the same names, so that every ported file can be compared with its original.
 3. Begin with the files that compile without Windows and take or port each test together with its file. A file is done when its test passes on the target.
-4. Then port the runs against the editor component of the target. Keep the order in which they read and change the document.
+4. Then connect the runs (`SearchCore`) to the editor component of the target. Keep the order in which they read and change the document.
 5. Change no behavior while porting: no other defaults, no merged or reworded messages, no fixes on the side. Where the target cannot do the same (see "What a port has to keep" and "Where a port goes wrong"), say so instead of working around it.
 6. Build the user interface last, from what the panel does, not from its Win32 code.
