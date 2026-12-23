@@ -101,20 +101,8 @@ public:
         resetSkipCounters();
 
         View& view = sharedView();
-        if (view.busy)
+        if (view.busy || !openView())
             return false;
-        if (!view.hSci || !::IsWindow(view.hSci)) {
-            view = View{};
-            const HWND h = reinterpret_cast<HWND>(::SendMessage(g_nppData._nppHandle, NPPM_CREATESCINTILLAHANDLE, 0, 0));
-            if (!h)
-                return false;
-            const auto f = reinterpret_cast<SciFnDirect>(::SendMessage(h, SCI_GETDIRECTFUNCTION, 0, 0));
-            const sptr_t d = ::SendMessage(h, SCI_GETDIRECTPOINTER, 0, 0);
-            if (!f || !d)
-                return false;
-            f(d, SCI_SETMODEVENTMASK, SC_MOD_NONE, 0);   // N++ would pass every file load on to all plugins
-            view = View{ h, f, d, false };
-        }
 
         view.busy = true;
         _hSci = view.hSci;
@@ -135,6 +123,22 @@ public:
         _hSci = nullptr;
         _fn = nullptr;
         _pData = 0;
+    }
+
+    // Sends a message to a document no view has to show: the hidden view takes it in for that moment,
+    // also during a run, which finds its own document there afterwards
+    static sptr_t sendToDocument(sptr_t document, unsigned int iMessage)
+    {
+        if (!openView())
+            return 0;
+        const View view = sharedView();
+        const sptr_t own = view.fn(view.pData, SCI_GETDOCPOINTER, 0, 0);
+        view.fn(view.pData, SCI_ADDREFDOCUMENT, 0, own);        // keep it alive
+        view.fn(view.pData, SCI_SETDOCPOINTER, 0, document);
+        const sptr_t result = view.fn(view.pData, iMessage, 0, 0);
+        view.fn(view.pData, SCI_SETDOCPOINTER, 0, own);
+        view.fn(view.pData, SCI_RELEASEDOCUMENT, 0, own);       // drop keep-alive ref
+        return result;
     }
 
     // ========================================================================
@@ -428,6 +432,25 @@ private:
     {
         static View view;
         return view;
+    }
+
+    // The hidden view is there: Notepad++ makes it on the first use. False if it could not
+    static bool openView()
+    {
+        View& view = sharedView();
+        if (view.hSci && ::IsWindow(view.hSci))
+            return true;
+        view = View{};
+        const HWND h = reinterpret_cast<HWND>(::SendMessage(g_nppData._nppHandle, NPPM_CREATESCINTILLAHANDLE, 0, 0));
+        if (!h)
+            return false;
+        const auto f = reinterpret_cast<SciFnDirect>(::SendMessage(h, SCI_GETDIRECTFUNCTION, 0, 0));
+        const sptr_t d = ::SendMessage(h, SCI_GETDIRECTPOINTER, 0, 0);
+        if (!f || !d)
+            return false;
+        f(d, SCI_SETMODEVENTMASK, SC_MOD_NONE, 0);   // N++ would pass every file load on to all plugins
+        view = View{ h, f, d, false };
+        return true;
     }
 
     // Own document: a scan never styles, so no style byte per character, and 64-bit

@@ -55,25 +55,44 @@ namespace SciUndo {
         inline thread_local int g_nestingDepth = 0;
     }
 
-    /// One undo step for everything done while it is alive; shares its nesting with SciUndoGuard and the panel's guard
+    /// Sends a message without parameters to a document, whether a view shows it or not
+    using SendToDocument = sptr_t (*)(sptr_t document, unsigned int iMessage);
+
+    /// One undo step for everything done while it is alive; shares its nesting with SciUndoGuard and the panel's guard.
+    /// With sendTo it ends in the document it began in, even if the user has left or closed that one meanwhile.
     class BindingUndoGuard {
         const SciBinding& _doc;
+        const SendToDocument _sendTo;
         bool _ownsAction = false;   // true if this instance sent SCI_BEGINUNDOACTION
+        sptr_t _document = 0;       // holds a reference, so it outlives its tab
+        sptr_t _depth = 0;          // 0 before Notepad++ 8.7
     public:
-        explicit BindingUndoGuard(const SciBinding& doc) : _doc(doc)
+        explicit BindingUndoGuard(const SciBinding& doc, SendToDocument sendTo = nullptr) : _doc(doc), _sendTo(sendTo)
         {
             if (detail::g_nestingDepth == 0 && _doc.send(SCI_GETUNDOCOLLECTION)) {
                 _doc.send(SCI_BEGINUNDOACTION);
                 _ownsAction = true;
+                if (_sendTo) {
+                    _document = _doc.send(SCI_GETDOCPOINTER);
+                    _doc.send(SCI_ADDREFDOCUMENT, 0, _document);
+                    _depth = _doc.send(SCI_GETUNDOSEQUENCE);
+                }
             }
             ++detail::g_nestingDepth;
         }
         ~BindingUndoGuard()
         {
             if (detail::g_nestingDepth > 0) --detail::g_nestingDepth;
-            if (_ownsAction) _doc.send(SCI_ENDUNDOACTION);
+            if (!_ownsAction) return;
+            if (!_sendTo) { _doc.send(SCI_ENDUNDOACTION); return; }
+
+            const bool shown = _doc.send(SCI_GETDOCPOINTER) == _document;
+            const auto send = [&](unsigned int iMessage) { return shown ? _doc.send(iMessage) : _sendTo(_document, iMessage); };
+            // Loading the file again drops the step: nothing is left to end then
+            if (send(SCI_GETUNDOSEQUENCE) >= _depth) send(SCI_ENDUNDOACTION);
+            _doc.send(SCI_RELEASEDOCUMENT, 0, _document);
         }
-        explicit BindingUndoGuard(const SciBinding&&) = delete;   // the binding has to outlive the guard
+        explicit BindingUndoGuard(const SciBinding&&, SendToDocument = nullptr) = delete;   // the binding has to outlive the guard
         BindingUndoGuard(const BindingUndoGuard&) = delete;
         BindingUndoGuard& operator=(const BindingUndoGuard&) = delete;
     };

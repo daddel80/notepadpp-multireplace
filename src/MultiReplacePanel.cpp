@@ -4499,7 +4499,7 @@ bool MultiReplace::replaceInDocument(DocTarget& target, const RunOptions& option
             const LRESULT savedEventMask = doc.send(SCI_GETMODEVENTMASK, 0, 0);
             doc.send(SCI_SETMODEVENTMASK, 0, 0);
 
-            const SciUndo::BindingUndoGuard undo(doc);
+            const SciUndo::BindingUndoGuard undo(doc, HiddenSciGuard::sendToDocument);
 
             if (options.onePass)
             {
@@ -4551,7 +4551,7 @@ bool MultiReplace::replaceInDocument(DocTarget& target, const RunOptions& option
             const LRESULT savedEventMask = doc.send(SCI_GETMODEVENTMASK, 0, 0);
             doc.send(SCI_SETMODEVENTMASK, 0, 0);
 
-            const SciUndo::BindingUndoGuard undo(doc);
+            const SciUndo::BindingUndoGuard undo(doc, HiddenSciGuard::sendToDocument);
             int findCount = 0;
             replaceSuccess = core.replaceAll(itemData, findCount, totalReplaceCount, fixedStart, SIZE_MAX, options, run);
             if (!replaceSuccess) reportMatchSelection(options.matches);
