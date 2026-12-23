@@ -427,15 +427,19 @@ bool MultiReplace::withFlowTabsLifted(const std::function<bool()>& body)
     const HWND hSci = _hScintilla;
     const ColumnTabs::Send view = directSend(hSci);
     const std::intptr_t document = view(SCI_GETDOCPOINTER, 0, 0);
-    // A run over several documents may end in another one: that one is not aligned
-    const auto sameDocument = [&] {
+    view(SCI_ADDREFDOCUMENT, 0, document);   // closed meanwhile, its address must not go to the next one opened
+    // A run may end in another document: that one is not aligned
+    const auto endsInDocument = [&] {
+        if (_isShuttingDown) return false;   // Notepad++ closed while the run waited, the view is gone
         pointerToScintilla();
-        return _hScintilla == hSci && view(SCI_GETDOCPOINTER, 0, 0) == document;
+        const bool shown = _hScintilla == hSci && view(SCI_GETDOCPOINTER, 0, 0) == document;
+        view(SCI_RELEASEDOCUMENT, 0, document);
+        return shown;
     };
 
     if (!_flowTabs.padded(view)) {
         const bool ok = body ? body() : true;
-        if (sameDocument()) _flowTabs.refreshStops(view);
+        if (endsInDocument()) _flowTabs.refreshStops(view);
         return ok;
     }
 
@@ -449,7 +453,7 @@ bool MultiReplace::withFlowTabsLifted(const std::function<bool()>& body)
     afterFlowTabsChange(ranges, false, true);
 
     const bool ok = body ? body() : true;
-    if (!sameDocument()) return ok;
+    if (!endsInDocument()) return ok;
 
     ranges.clear();
     {
