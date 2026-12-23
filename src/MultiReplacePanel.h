@@ -30,6 +30,7 @@
 #include "DropTarget.h"
 #include "EditorIndicators.h"
 #include "Encoding.h"
+#include "ColumnLayout.h"
 #include "ColumnTabs.h"
 #include "CSVDocState.h"
 #include "LanguageManager.h"
@@ -152,24 +153,6 @@ struct SelectionRange {
     LRESULT end = 0;
 };
 
-struct ColumnDelimiterData {
-    static constexpr int MAX_COLUMN = 16384; // highest column a column list may name, as in spreadsheets
-    std::vector<int> inputColumns; // original order of the columns
-    std::set<int> columns;
-    std::string extendedDelimiter;
-    std::string quoteChar;
-    SIZE_T delimiterLength = 0;
-    bool delimiterChanged = false;
-    bool quoteCharChanged = false;
-    bool columnChanged = false;
-
-    bool isValid() const {
-        bool isQuoteCharValid = quoteChar.empty() ||
-            (quoteChar.length() == 1 && (quoteChar[0] == '"' || quoteChar[0] == '\''));
-        return !columns.empty() && !extendedDelimiter.empty() && isQuoteCharValid;
-    }
-};
-
 struct ColumnValue {
     bool        isNumeric = false;
     double      numericValue = 0.0;
@@ -179,21 +162,6 @@ struct ColumnValue {
 
 struct CombinedColumns {
     std::vector<ColumnValue> columns;
-};
-
-struct DelimiterPosition {
-    LRESULT offsetInLine = 0;  // where the delimiter is within this line
-};
-
-struct LineInfo {
-    std::vector<DelimiterPosition> positions;
-    LRESULT lineLength = 0; // how many chars total in this line
-};
-
-struct ColumnInfo {
-    LRESULT totalLines;
-    LRESULT startLine;
-    SIZE_T startColumnIndex;
 };
 
 struct MenuState {
@@ -804,9 +772,6 @@ public:
     static BYTE readTransparency(const wchar_t* key, BYTE fallback);
 
     inline static bool _isWindowOpen = false;
-    inline static bool _textModified = true;
-    inline static bool _delimiterPositionsStale = false;
-    inline static bool _isLoggingEnabled = true;
     inline static bool _isCaretPositionEnabled = false;
     inline static bool _formulaErrorDialogEnabled = true;
 
@@ -860,16 +825,7 @@ public:
     static void migrateOptionsLayout();
 #pragma endregion
 
-    enum class ChangeType { Insert, Delete, Modify };
     enum class ReplaceMode { Normal, Extended, Regex };
-
-    struct LogEntry {
-        ChangeType changeType = ChangeType::Modify;
-        Sci_Position lineNumber = 0;
-        Sci_Position blockSize = 1;
-    };
-
-    inline static std::vector<LogEntry> _logChanges{};
 
     // Drag-and-Drop functionality
     DropTarget* _dropTarget = nullptr;  // Pointer to DropTarget instance
@@ -982,20 +938,8 @@ private:
     bool _allSelected = true;
     std::map<ColumnID, SortDirection> _columnSortOrder;
     std::vector<size_t> _unsortedOrder;   // entry ids in the order before the list was sorted; going back to unsorted restores it
-    ColumnDelimiterData _columnDelimiterData;
     std::vector<ReplaceItemData> _replaceListData;
-    std::vector<LineInfo> _lineDelimiterPositions;
-    std::vector<char> _lineBuffer; // reusable Buffer for findDelimitersInLine()
-    // Per-match cache for numcol/txtcol. Lazily filled per match, refilled
-    // on line change. Cleared on document switch and full delimiter rebuild;
-    // the per-line path drops just _csvRowCacheLine to re-extract that line.
-    mutable LRESULT _csvRowCacheLine = -1;
-    mutable std::vector<std::string> _csvRowCacheColumns;
-    mutable std::vector<char> _csvLineBuffer; // reusable line-bytes buffer for extractColumnsForLine()
-    // Header-name to 1-based column index, built lazily from line 0.
-    // Same lifetime as _lineDelimiterPositions.
-    mutable std::unordered_map<std::string, int> _csvHeaderMap;
-    mutable bool _csvHeaderMapBuilt = false;
+    ColumnLayout _columns; // CSV mode: the columns of the document the panel is bound to
     // Unsaved edit text per combo, remembered (not inserted into the list) so
     // arrow-up past the top entry restores it. Never persisted.
     std::unordered_map<HWND, std::wstring> _rememberedComboText;
@@ -1468,7 +1412,6 @@ private:
     bool replaceAll(const ReplaceItemData& itemData, int& findCount, int& replaceCount, Sci_Position startPos, const size_t itemIndex, const RunOptions& options, RunState& run);
     Sci_Position performReplace(const std::string& replaceTextUTF8, Sci_Position pos, Sci_Position length);
     Sci_Position performRegexReplace(const std::string& replaceTextUTF8, Sci_Position pos, Sci_Position length);
-    void updateLineDelimiterAfterReplace(Sci_Position pos);
     bool preProcessListForReplace(bool highlight);
     SelectionInfo getSelectionInfo(bool isBackward);
     SelectionInfo getCurrentSelectionInfo();
@@ -1696,15 +1639,6 @@ private:
     bool parseColumnAndDelimiterData(const ColumnInput& input);
     bool validateDelimiterData();
     bool loadDelimitersForScan(const ColumnInput& input);
-    void discardDelimiterSnapshot();
-    void findAllDelimitersInDocument();
-    LineInfo readDelimitersInLine(LRESULT line);
-    void findDelimitersInLine(LRESULT line);
-    ColumnInfo getColumnInfo(LRESULT startPosition);
-    bool extractColumnsForLine(LRESULT line,
-        std::vector<std::string>& out) const;
-    void invalidateCSVRowCache() const;
-    bool ensureCSVHeaderMap() const;
     LRESULT adjustForegroundForDarkMode(LRESULT textColor, LRESULT backgroundColor);
     void initializeColumnStyles();
     void applyColumnStyleColors(HWND hSci);
@@ -1717,7 +1651,6 @@ private:
     void handleClearColumnMarks();
     void clearColumnStyles();
     std::wstring addLineAndColumnMessage(LRESULT pos);
-    void updateDelimitersInDocument(SIZE_T lineNumber, SIZE_T blockCount, ChangeType changeType);
     void processLogForDelimiters();
     void handleDelimiterPositions(DelimiterOperation operation);
     void handleClearDelimiterState();
@@ -1726,7 +1659,6 @@ private:
     void resumeCSVView(UINT_PTR buffer);
     void noteCSVText();
     void dropCSVView();
-    bool columnDataFitsText() const;
     void noteHighlight();
     CSVDocState::Snapshot csvSnapshot() const;
 
@@ -1755,9 +1687,10 @@ private:
     LRESULT getEOLLengthForLine(LRESULT line);
     std::string getEOLStyle();
     sptr_t send(unsigned int iMessage, uptr_t wParam = 0, sptr_t lParam = 0, bool useDirect = true) const;
+    SciBinding binding() const;
+    static SciBinding windowBinding(HWND hSci);
     bool normalizeAndValidateNumber(std::string& str);
     int getFontHeight(HWND hwnd, HFONT hFont);
-    std::vector<NumberRanges::Range> parseNumberRanges(const std::wstring& input, int maxValue, const std::wstring& errorMessage);
     UINT getCurrentDocCodePage();
     Sci_Position advanceAfterMatch(const SearchResult& r);
     Sci_Position ensureForwardProgress(Sci_Position nextPos, const SearchResult& r);

@@ -30,6 +30,7 @@
     <ClInclude Include="..\src\AboutDialog.h" />
     <ClInclude Include="..\src\AtomicFile.h" />
     <ClInclude Include="..\src\BatchUIGuard.h" />
+    <ClInclude Include="..\src\ColumnLayout.h" />
     <ClInclude Include="..\src\ColumnTabs.h" />
     <ClInclude Include="..\src\CSVDocState.h" />
     <ClInclude Include="..\src\LineOrder.h" />
@@ -121,6 +122,7 @@
     <ClInclude Include="..\src\ResultDock.h" />
     <ClInclude Include="..\src\RunOptions.h" />
     <ClInclude Include="..\src\RunState.h" />
+    <ClInclude Include="..\src\SciBinding.h" />
     <ClInclude Include="..\src\SciUndoGuard.h" />
     <ClInclude Include="..\src\SelectionFrame.h" />
     <ClInclude Include="..\src\StaticDialog\Docking.h" />
@@ -134,6 +136,7 @@
     <ClInclude Include="..\src\Version.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\src\ColumnLayout.cpp" />
     <ClCompile Include="..\src\ColumnTabs.cpp" />
     <ClCompile Include="..\src\CSVDocState.cpp" />
     <ClCompile Include="..\src\LineOrder.cpp" />

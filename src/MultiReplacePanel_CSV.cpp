@@ -40,10 +40,7 @@
 #include <cstring>
 #include <functional>
 #include <numeric>
-#include <set>
-#include <sstream>
 #include <string>
-#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -56,8 +53,8 @@ bool MultiReplace::confirmColumnDeletion() {
         return false;  // Parsing failed, exit with false indicating no confirmation
     }
 
-    // Now _columnDelimiterData should be populated with the parsed column data
-    size_t columnCount = _columnDelimiterData.columns.size();
+    // Now _columns.settings() should be populated with the parsed column data
+    size_t columnCount = _columns.settings().columns.size();
     std::wstring confirmMessage = LM.get(L"msgbox_confirm_delete_columns", { std::to_wstring(columnCount) });
 
     // Display a message box with Yes/No options and a question mark icon
@@ -87,11 +84,11 @@ void MultiReplace::handleDeleteColumns()
 
         ScopedUndoAction undo(*this);
 
-        const SIZE_T lineCount = _lineDelimiterPositions.size();
+        const SIZE_T lineCount = _columns.lines().size();
 
         // Iterate over lines from last to first.
         for (SIZE_T i = lineCount; i-- > 0; ) {
-            const LineInfo& lineInfo = _lineDelimiterPositions[i];
+            const LineInfo& lineInfo = _columns.lines()[i];
             const LRESULT lineStartPos = send(SCI_POSITIONFROMLINE, i, 0);
 
             // A line before the last one keeps its line break
@@ -100,9 +97,9 @@ void MultiReplace::handleDeleteColumns()
                 : lineInfo.lineLength;
 
             const CSVLine::ColumnDeletion deletion = CSVLine::columnDeletion(
-                _columnDelimiterData.columns, lineInfo.positions.size(),
+                _columns.settings().columns, lineInfo.positions.size(),
                 [&](size_t k) { return static_cast<size_t>(lineInfo.positions[k].offsetInLine); },
-                _columnDelimiterData.delimiterLength, static_cast<size_t>(contentEnd));
+                _columns.settings().delimiterLength, static_cast<size_t>(contentEnd));
             deletedFieldsCount += deletion.fields;
 
             // Right-to-left deletion keeps absolute positions stable.
@@ -166,13 +163,13 @@ void MultiReplace::handleCopyColumnsToClipboard()
 
     std::string combinedText;
     int copiedFieldsCount = 0;
-    const size_t lineCount = _lineDelimiterPositions.size();
+    const size_t lineCount = _columns.lines().size();
     // Typed columns past the widest line would be skipped in every line
-    const std::vector<int> columns = CSVLine::columnsWithin(_columnDelimiterData.inputColumns, maxFieldCount(0, lineCount));
+    const std::vector<int> columns = CSVLine::columnsWithin(_columns.settings().inputColumns, maxFieldCount(0, lineCount));
 
     // Walk each known CSV line
     for (size_t i = 0; i < lineCount; ++i) {
-        const auto& lineInfo = _lineDelimiterPositions[i];
+        const auto& lineInfo = _columns.lines()[i];
 
         // Absolute start/end positions of this physical line in Scintilla
         const LRESULT lineStartPos = send(SCI_POSITIONFROMLINE, i, 0);
@@ -205,7 +202,7 @@ void MultiReplace::handleCopyColumnsToClipboard()
                 if (delimBeforeIndex < lineInfo.positions.size()) {
                     startPos = lineStartPos
                         + lineInfo.positions[delimBeforeIndex].offsetInLine
-                        + static_cast<LRESULT>(_columnDelimiterData.delimiterLength);
+                        + static_cast<LRESULT>(_columns.settings().delimiterLength);
                 }
                 else {
                     // Safety: malformed position info, skip this column
@@ -226,7 +223,7 @@ void MultiReplace::handleCopyColumnsToClipboard()
 
             // Build output: insert delimiter before every field after the first
             if (!firstOutField) {
-                lineText += _columnDelimiterData.extendedDelimiter;
+                lineText += _columns.settings().extendedDelimiter;
             }
             lineText += fieldText;
             firstOutField = false;
@@ -253,8 +250,8 @@ void MultiReplace::handleCopyColumnsToClipboard()
 ColumnTabs::Settings MultiReplace::flowTabsSettings() const
 {
     ColumnTabs::Settings settings;
-    settings.delimiter = _columnDelimiterData.extendedDelimiter;
-    settings.quote = _columnDelimiterData.quoteChar.empty() ? '\0' : _columnDelimiterData.quoteChar[0];
+    settings.delimiter = _columns.settings().extendedDelimiter;
+    settings.quote = _columns.settings().quoteChar.empty() ? '\0' : _columns.settings().quoteChar[0];
     settings.alignNumbers = _flowTabsNumericAlignEnabled;
     return settings;
 }
@@ -281,7 +278,7 @@ void MultiReplace::handleColumnGridTabsButton()
         {
             WaitCursor wait;
             ScopedRedrawLock redrawLock(_hScintilla);
-            ScopedFlag noLog(_isLoggingEnabled, false);
+            ColumnLayout::Unlogged noLog(_columns);
             _flowTabs.switchOff(view, &ranges);
         }
         afterFlowTabsChange(ranges, false, true);
@@ -308,7 +305,7 @@ void MultiReplace::handleColumnGridTabsButton()
     {
         WaitCursor wait;
         ScopedRedrawLock redrawLock(_hScintilla);
-        ScopedFlag noLog(_isLoggingEnabled, false);
+        ColumnLayout::Unlogged noLog(_columns);
         result = _flowTabs.switchOn(view, flowTabsSettings(), &ranges);
     }
 
@@ -354,8 +351,8 @@ void MultiReplace::afterFlowTabsChange(const std::vector<ColumnTabs::Range>& ran
             dock.adjustHitPositionsForFlowTab(path, pairs, added);
         }
     }
-    if (rescan && _columnDelimiterData.isValid()) {
-        findAllDelimitersInDocument();
+    if (rescan && _columns.settings().isValid()) {
+        _columns.readAll(binding());
         if (_isColumnHighlighted)
             handleHighlightColumnsInDocument();
     }
@@ -402,7 +399,7 @@ void MultiReplace::flushFlowTabsReplays()
         {
             WaitCursor wait;
             ScopedRedrawLock redrawLock(view);
-            ScopedFlag noLog(_isLoggingEnabled, false);
+            ColumnLayout::Unlogged noLog(_columns);
             result = _flowTabs.replay(directSend(view), replay.token, replay.undo, &ranges);
         }
         if (result == ColumnTabs::Replayed::NotOurs) continue;
@@ -446,7 +443,7 @@ bool MultiReplace::withFlowTabsLifted(const std::function<bool()>& body)
     {
         WaitCursor wait;
         ScopedRedrawLock redrawLock(hSci);
-        ScopedFlag noLog(_isLoggingEnabled, false);
+        ColumnLayout::Unlogged noLog(_columns);
         _flowTabs.switchOff(view, &ranges);
     }
     afterFlowTabsChange(ranges, false, true);
@@ -458,7 +455,7 @@ bool MultiReplace::withFlowTabsLifted(const std::function<bool()>& body)
     {
         WaitCursor wait;
         ScopedRedrawLock redrawLock(hSci);
-        ScopedFlag noLog(_isLoggingEnabled, false);
+        ColumnLayout::Unlogged noLog(_columns);
         _flowTabs.realign(view, flowTabsSettings(), &ranges);
     }
     afterFlowTabsChange(ranges, true, true);
@@ -493,13 +490,13 @@ void MultiReplace::findAndMarkDuplicates(bool showDialog)
     _duplicateMatchCase = (IsDlgButtonChecked(_hSelf, IDC_MATCH_CASE_CHECKBOX) == BST_CHECKED);
 
     // Store scan criteria for validation rescan before delete
-    _duplicateScanColumns = _columnDelimiterData.columns;
-    _duplicateScanDelimiter = _columnDelimiterData.extendedDelimiter;
+    _duplicateScanColumns = _columns.settings().columns;
+    _duplicateScanDelimiter = _columns.settings().extendedDelimiter;
 
     // Bookmarks follow the setting at scan time
     const bool bookmarks = getSettings().duplicateBookmarksEnabled;
 
-    // Perform the scan (this calls findAllDelimitersInDocument internally)
+    // Perform the scan (this reads the lines anew)
     if (!scanForDuplicates()) {
         // No duplicates found or no data - message already shown by scanForDuplicates
         return;
@@ -517,7 +514,7 @@ void MultiReplace::findAndMarkDuplicates(bool showDialog)
 bool MultiReplace::scanForDuplicates()
 {
     // Ensure delimiter positions are current
-    findAllDelimitersInDocument();
+    _columns.readAll(binding());
 
     // The empty last line a final line break leaves is no row
     const size_t lineCount = csvRowsEnd();
@@ -596,32 +593,27 @@ bool MultiReplace::validateAndRescanIfNeeded()
     // Save original duplicate indices for comparison
     std::vector<size_t> originalIndices = _markedDuplicateLines;
 
-    // Save current _columnDelimiterData (user may have changed UI settings)
-    auto savedColumns = _columnDelimiterData.columns;
-    auto savedDelimiter = _columnDelimiterData.extendedDelimiter;
-    auto savedInputColumns = _columnDelimiterData.inputColumns;
-    auto savedDelimiterLength = _columnDelimiterData.delimiterLength;
+    // Save the current settings (user may have changed UI settings)
+    const ColumnDelimiterData savedSettings = _columns.settings();
 
     // Use stored scan criteria (from original scan)
     // Note: _duplicateMatchCase already contains the original Match Case setting
-    _columnDelimiterData.columns = _duplicateScanColumns;
-    _columnDelimiterData.extendedDelimiter = _duplicateScanDelimiter;
-    _columnDelimiterData.delimiterLength = _duplicateScanDelimiter.length();
-    _columnDelimiterData.inputColumns.clear();
-    _columnDelimiterData.inputColumns.assign(_duplicateScanColumns.begin(), _duplicateScanColumns.end());
+    ColumnDelimiterData scanSettings = savedSettings;
+    scanSettings.columns = _duplicateScanColumns;
+    scanSettings.extendedDelimiter = _duplicateScanDelimiter;
+    scanSettings.delimiterLength = _duplicateScanDelimiter.length();
+    scanSettings.inputColumns.assign(_duplicateScanColumns.begin(), _duplicateScanColumns.end());
+    _columns.setSettings(std::move(scanSettings));
 
     // Rescan delimiter positions with stored delimiter
-    findAllDelimitersInDocument();
+    _columns.readAll(binding());
 
     // Rescan duplicates with stored criteria
     _markedDuplicateLines.clear();
     bool foundDuplicates = scanForDuplicates();
 
-    // Restore original _columnDelimiterData
-    _columnDelimiterData.columns = savedColumns;
-    _columnDelimiterData.extendedDelimiter = savedDelimiter;
-    _columnDelimiterData.inputColumns = savedInputColumns;
-    _columnDelimiterData.delimiterLength = savedDelimiterLength;
+    // Restore the original settings
+    _columns.setSettings(savedSettings);
 
     // Check if rescan found same duplicates
     if (!foundDuplicates || _markedDuplicateLines != originalIndices) {
@@ -847,7 +839,7 @@ void MultiReplace::clearFlowTabsIfAny()
     {
         WaitCursor wait;
         ScopedRedrawLock redrawLock(_hScintilla);
-        ScopedFlag noLog(_isLoggingEnabled, false);
+        ColumnLayout::Unlogged noLog(_columns);
         _flowTabs.switchOff(view, &ranges);
     }
     afterFlowTabsChange(ranges, false, false);
@@ -856,19 +848,19 @@ void MultiReplace::clearFlowTabsIfAny()
 
 bool MultiReplace::runCSVWithFlowTabs(CSVOp op, const std::function<bool()>& body)
 {
-    if (_lineDelimiterPositions.empty())
-        findAllDelimitersInDocument();
+    if (_columns.lines().empty())
+        _columns.readAll(binding());
 
     // Text-changing operations work on the text without padding
     const bool modifiesText =
         (op == CSVOp::Sort) || (op == CSVOp::DeleteColumns);
     const bool ok = modifiesText ? withFlowTabsLifted(body) : (body ? body() : true);
 
-    findAllDelimitersInDocument();
+    _columns.readAll(binding());
 
     // Re-apply column highlighting after bulk CSV operation (sort, delete, etc.)
     // Indicators are destroyed by text modifications; delimiter positions were
-    // already rescanned by findAllDelimitersInDocument() above.
+    // already rescanned above.
     if (_isColumnHighlighted) {
         reapplyColumnHighlighting();
     }
@@ -1038,12 +1030,13 @@ std::vector<CombinedColumns> MultiReplace::extractColumnData(SIZE_T startLine, S
     }
 
     // Typed columns past the widest line are empty in every row: left out, they change no comparison
-    const std::vector<int> columns = CSVLine::columnsWithin(_columnDelimiterData.inputColumns, maxFieldCount(startLine, endLine));
+    const std::vector<int> columns = CSVLine::columnsWithin(_columns.settings().inputColumns, maxFieldCount(startLine, endLine));
     const size_t numColumns = columns.size();
+    std::vector<char> lineBuffer;
 
     for (SIZE_T i = startLine; i < endLine; ++i) {
         const size_t lineIdx = i - startLine;
-        const auto& lineInfo = _lineDelimiterPositions[i];
+        const auto& lineInfo = _columns.lines()[i];
 
         // Use cached line start position
         const LRESULT lineStartPos = lineStarts[lineIdx];
@@ -1051,13 +1044,13 @@ std::vector<CombinedColumns> MultiReplace::extractColumnData(SIZE_T startLine, S
 
         // Read the entire line content in one call
         const size_t currentLineLength = static_cast<size_t>(lineInfo.lineLength);
-        _lineBuffer.resize(currentLineLength + 1, '\0');
+        lineBuffer.resize(currentLineLength + 1, '\0');
 
         {
             Sci_TextRangeFull tr;
             tr.chrg.cpMin = lineStartPos;
             tr.chrg.cpMax = lineEndPos;
-            tr.lpstrText = _lineBuffer.data();
+            tr.lpstrText = lineBuffer.data();
             send(SCI_GETTEXTRANGEFULL, 0, reinterpret_cast<sptr_t>(&tr));
         }
 
@@ -1074,7 +1067,7 @@ std::vector<CombinedColumns> MultiReplace::extractColumnData(SIZE_T startLine, S
             }
             else if (columnNumber - 2 < lineInfo.positions.size()) {
                 startPos = lineStartPos + lineInfo.positions[columnNumber - 2].offsetInLine
-                    + _columnDelimiterData.delimiterLength;
+                    + _columns.settings().delimiterLength;
             }
             else {
                 continue; // Skip invalid columns
@@ -1096,7 +1089,7 @@ std::vector<CombinedColumns> MultiReplace::extractColumnData(SIZE_T startLine, S
             // Extract column text
             if (localStart < localEnd && localEnd <= currentLineLength) {
                 const size_t colSize = localEnd - localStart;
-                std::string columnText(_lineBuffer.data() + localStart, colSize);
+                std::string columnText(lineBuffer.data() + localStart, colSize);
 
                 // Remove trailing newlines
                 while (!columnText.empty() && (columnText.back() == '\n' || columnText.back() == '\r')) {
@@ -1120,8 +1113,8 @@ std::vector<CombinedColumns> MultiReplace::extractColumnData(SIZE_T startLine, S
 size_t MultiReplace::maxFieldCount(SIZE_T startLine, SIZE_T endLine) const
 {
     size_t most = 0;
-    for (SIZE_T i = startLine; i < endLine && i < _lineDelimiterPositions.size(); ++i) {
-        most = (std::max)(most, _lineDelimiterPositions[i].positions.size() + 1);
+    for (SIZE_T i = startLine; i < endLine && i < _columns.lines().size(); ++i) {
+        most = (std::max)(most, _columns.lines()[i].positions.size() + 1);
     }
     return most;
 }
@@ -1129,14 +1122,14 @@ size_t MultiReplace::maxFieldCount(SIZE_T startLine, SIZE_T endLine) const
 // The rows end before the empty last line a final line break leaves
 size_t MultiReplace::csvRowsEnd() const
 {
-    const size_t lineCount = _lineDelimiterPositions.size();
-    return (lineCount > _csvHeaderLinesCount + 1 && _lineDelimiterPositions.back().lineLength == 0) ? lineCount - 1 : lineCount;
+    const size_t lineCount = _columns.lines().size();
+    return (lineCount > _csvHeaderLinesCount + 1 && _columns.lines().back().lineLength == 0) ? lineCount - 1 : lineCount;
 }
 
 void MultiReplace::sortRowsByColumn(SortDirection sortDirection)
 {
     // Validate CSV delimiter config
-    if (!_columnDelimiterData.isValid()) {
+    if (!_columns.settings().isValid()) {
         showStatusMessage(LM.get(L"status_invalid_column_or_delimiter"), MessageStatus::Error);
         return;
     }
@@ -1145,7 +1138,7 @@ void MultiReplace::sortRowsByColumn(SortDirection sortDirection)
     runCSVWithFlowTabs(CSVOp::Sort, [&]() -> bool {
         ScopedUndoAction undo(*this);
 
-        const size_t lineCount = _lineDelimiterPositions.size();
+        const size_t lineCount = _columns.lines().size();
         if (lineCount <= _csvHeaderLinesCount) {
             return true; // Nothing to sort
         }
@@ -1214,7 +1207,7 @@ void MultiReplace::reorderLinesInScintilla(const std::vector<size_t>& sortedInde
     const size_t lineCount = sortedIndex.size();
 
     // Written anew as a whole: the column data is read again afterwards and the caller sets the original order
-    ScopedFlag noLog(_isLoggingEnabled, false);
+    ColumnLayout::Unlogged noLog(_columns);
     ScopedFlag noTracking(_isSortedColumn, false);
 
     // ============================================================
@@ -1331,7 +1324,7 @@ void MultiReplace::handleSortStateAndSort(SortDirection direction) {
     }
     else {
         _currentSortState = (direction == SortDirection::Ascending) ? SortDirection::Ascending : SortDirection::Descending;
-        if (_columnDelimiterData.isValid()) {
+        if (_columns.settings().isValid()) {
             sortRowsByColumn(direction);
         }
     }
@@ -1447,76 +1440,19 @@ ColumnInput MultiReplace::readColumnInput() const {
     return input;
 }
 
+// The settings of the column layout in the codepage of the document; says what is wrong with the fields
 bool MultiReplace::parseColumnAndDelimiterData(const ColumnInput& input) {
-    std::wstring columnDataString = input.columns;
-    std::wstring delimiterData = input.delimiter;
-    const std::wstring& quoteCharString = input.quoteChar;
-
-    // Remove invalid delimiter characters (\n, \r)
-    std::vector<std::wstring> stringsToRemove = { L"\\n", L"\\r" };
-    for (const auto& strToRemove : stringsToRemove) {
-        std::wstring::size_type pos = 0;
-        while ((pos = delimiterData.find(strToRemove, pos)) != std::wstring::npos) {
-            delimiterData.erase(pos, strToRemove.length());
-        }
+    using InputError = ColumnLayout::InputError;
+    std::wstring message;
+    switch (_columns.setInput(binding(), input)) {
+    case InputError::None:           return true;
+    case InputError::Missing:        message = LM.get(L"status_missing_column_or_delimiter_data"); break;
+    case InputError::InvalidRange:   message = LM.get(L"status_invalid_range_in_column_data"); break;
+    case InputError::EmptyDelimiter: message = LM.get(L"status_extended_delimiter_empty"); break;
+    case InputError::InvalidQuote:   message = LM.get(L"status_invalid_quote_character"); break;
     }
-
-    // Convert delimiter and quote character to standard strings
-    std::string extendedDelimiter = convertAndExtendW(delimiterData, true);
-    std::string quoteCharConverted = convertAndExtendW(quoteCharString, false);
-
-    // Check for changes BEFORE modifying existing values
-    // Cannot be used in LUA as it is Scintilla encoded and not UTF8
-    bool delimiterChanged = (_columnDelimiterData.extendedDelimiter != extendedDelimiter);
-    bool quoteCharChanged = (_columnDelimiterData.quoteChar != quoteCharConverted);
-
-    // Trim leading and trailing commas from column data
-    columnDataString.erase(0, columnDataString.find_first_not_of(L','));
-    columnDataString.erase(columnDataString.find_last_not_of(L',') + 1);
-
-    // Ensure that columnDataString and delimiter are not empty
-    if (columnDataString.empty() || delimiterData.empty()) {
-        showStatusMessage(LM.get(L"status_missing_column_or_delimiter_data"), MessageStatus::Error);
-        return false;
-    }
-
-    // Use parseNumberRanges() to process column data
-    const std::vector<NumberRanges::Range> columnRanges = parseNumberRanges(columnDataString,
-        ColumnDelimiterData::MAX_COLUMN, LM.get(L"status_invalid_range_in_column_data"));
-    if (columnRanges.empty()) return false; // Abort if parsing failed
-    std::vector<int> parsedColumns = NumberRanges::expand(columnRanges);
-
-    // Convert parsedColumns to set for uniqueness
-    std::set<int> uniqueColumns(parsedColumns.begin(), parsedColumns.end());
-
-    // Validate delimiter
-    if (extendedDelimiter.empty()) {
-        showStatusMessage(LM.get(L"status_extended_delimiter_empty"), MessageStatus::Error);
-        return false;
-    }
-
-    // Validate quote character
-    if (!quoteCharString.empty() && (quoteCharString.length() != 1 ||
-        !(quoteCharString[0] == L'"' || quoteCharString[0] == L'\''))) {
-        showStatusMessage(LM.get(L"status_invalid_quote_character"), MessageStatus::Error);
-        return false;
-    }
-
-    // Check if columns have changed BEFORE updating stored data
-    bool columnChanged = (_columnDelimiterData.columns != uniqueColumns);
-
-    // Update _columnDelimiterData values
-    _columnDelimiterData.delimiterChanged = delimiterChanged;
-    _columnDelimiterData.quoteCharChanged = quoteCharChanged;
-    _columnDelimiterData.columnChanged = columnChanged;
-
-    _columnDelimiterData.inputColumns = std::move(parsedColumns);
-    _columnDelimiterData.columns = std::move(uniqueColumns);
-    _columnDelimiterData.extendedDelimiter = std::move(extendedDelimiter);
-    _columnDelimiterData.delimiterLength = _columnDelimiterData.extendedDelimiter.length();
-    _columnDelimiterData.quoteChar = std::move(quoteCharConverted);
-
-    return true;
+    showStatusMessage(message, MessageStatus::Error);
+    return false;
 }
 
 bool MultiReplace::validateDelimiterData() {
@@ -1534,207 +1470,8 @@ bool MultiReplace::loadDelimitersForScan(const ColumnInput& input) {
     if (!parseColumnAndDelimiterData(input)) {
         return false;
     }
-    findAllDelimitersInDocument();
+    _columns.readAll(binding());
     return true;
-}
-
-// After a run over other documents the cached delimiters and the change log
-// describe a foreign document. The editor's column state stays untouched.
-void MultiReplace::discardDelimiterSnapshot() {
-    _lineDelimiterPositions.clear();
-    invalidateCSVRowCache();
-    _logChanges.clear();
-    _isLoggingEnabled = false;
-    _textModified = false;
-    _delimiterPositionsStale = true;
-}
-
-void MultiReplace::findAllDelimitersInDocument() {
-
-    _lineDelimiterPositions.clear();
-    invalidateCSVRowCache();
-
-    _textModified = false;
-    _delimiterPositionsStale = false;
-    _logChanges.clear();
-    _isLoggingEnabled = true;
-
-    LRESULT totalLines = send(SCI_GETLINECOUNT, 0, 0);
-
-    _lineDelimiterPositions.reserve(totalLines);
-
-    // Find and store delimiter positions for each line
-    for (LRESULT line = 0; line < totalLines; ++line) {
-        findDelimitersInLine(line);
-    }
-
-    _lineBuffer.shrink_to_fit();
-    _logChanges.clear();
-
-}
-
-// The delimiters of one line, read from its own text
-LineInfo MultiReplace::readDelimitersInLine(LRESULT line) {
-    // Initialize line information
-    LineInfo lineInfo;
-
-    // Pre-reserve from the first line's column count (fewer reallocations for uniform CSVs)
-    if (!_lineDelimiterPositions.empty() && !_lineDelimiterPositions[0].positions.empty()) {
-        lineInfo.positions.reserve(_lineDelimiterPositions[0].positions.size());
-    }
-
-    // Get line length
-    LRESULT lineLength = send(SCI_LINELENGTH, line, 0);
-    lineInfo.lineLength = lineLength;
-
-    // Ensure buffer is large enough
-    if (_lineBuffer.size() < static_cast<size_t>(lineLength + 1))
-        _lineBuffer.resize(lineLength + 1);
-
-    // Read line into buffer and create a string view
-    send(SCI_GETLINE, line, reinterpret_cast<sptr_t>(_lineBuffer.data()));
-    std::string_view lineContent(_lineBuffer.data(), static_cast<size_t>(lineLength));
-
-    // Delimiters outside quotes, the rule Flow Tabs follow as well
-    const char quote = _columnDelimiterData.quoteChar.empty() ? '\0' : _columnDelimiterData.quoteChar[0];
-    CSVLine::forEachDelimiter(lineContent, _columnDelimiterData.extendedDelimiter, quote, [&](size_t pos) {
-        lineInfo.positions.push_back({ static_cast<LRESULT>(pos) });
-    });
-    return lineInfo;
-}
-
-void MultiReplace::findDelimitersInLine(LRESULT line) {
-    LineInfo lineInfo = readDelimitersInLine(line);
-
-    // Store line info in vector
-    if (line < static_cast<LRESULT>(_lineDelimiterPositions.size()))
-        _lineDelimiterPositions[line] = std::move(lineInfo);
-    else {
-        _lineDelimiterPositions.resize(line + 1);
-        _lineDelimiterPositions[line] = std::move(lineInfo);
-    }
-}
-
-ColumnInfo MultiReplace::getColumnInfo(LRESULT startPosition) {
-    if (_columnDelimiterData.columns.empty() ||
-        _columnDelimiterData.extendedDelimiter.empty() ||
-        _lineDelimiterPositions.empty())
-    {
-        return { 0, 0, 0 };
-    }
-
-    // Determine how many lines are in Scintilla
-    LRESULT totalLines = send(SCI_GETLINECOUNT, 0, 0);
-
-    // Determine which line in Scintilla corresponds to startPosition
-    LRESULT startLine = send(SCI_LINEFROMPOSITION, startPosition, 0);
-    SIZE_T  startColumnIndex = 1;
-
-    // Check if the line index is valid in _lineDelimiterPositions
-    LRESULT listSize = static_cast<LRESULT>(_lineDelimiterPositions.size());
-    if (startLine < totalLines && startLine < listSize) {
-        const auto& lineInfo = _lineDelimiterPositions[startLine];
-        const auto& linePositions = lineInfo.positions;
-
-        // Calculate absolute start of this line
-        LRESULT lineStartPos = send(SCI_POSITIONFROMLINE, startLine, 0);
-
-        SIZE_T i = 0;
-        for (; i < linePositions.size(); ++i) {
-            // Absolute position of the i-th delimiter
-            LRESULT delimAbsPos = lineStartPos + linePositions[i].offsetInLine;
-
-            // If the caret is before or exactly on this delimiter, we've found our column
-            if (startPosition <= delimAbsPos) {
-                startColumnIndex = i + 1; // 1-based column
-                break;
-            }
-        }
-
-        // If we did not break, the caret is beyond the last delimiter => last column
-        if (i == linePositions.size()) {
-            startColumnIndex = linePositions.size() + 1;
-        }
-    }
-
-    return { totalLines, startLine, startColumnIndex };
-}
-
-// Raw byte ranges between delimiters for a line (no quote handling),
-// from _lineDelimiterPositions. Shared by readCurrentRowColumnBy*.
-bool MultiReplace::extractColumnsForLine(LRESULT line,
-    std::vector<std::string>& out) const
-{
-    out.clear();
-
-    if (line < 0 || line >= static_cast<LRESULT>(_lineDelimiterPositions.size()))
-        return false;
-
-    const auto& lineInfo = _lineDelimiterPositions[line];
-    const LRESULT lineStartPos = send(SCI_POSITIONFROMLINE, line, 0);
-    const LRESULT lineEndPos = lineStartPos + lineInfo.lineLength;
-    const size_t lineLen = static_cast<size_t>(lineInfo.lineLength);
-    const size_t delimLen = _columnDelimiterData.delimiterLength;
-
-    // Reuse a single line-bytes buffer across calls. Capacity grows
-    // monotonically with the largest line seen; subsequent calls on
-    // shorter lines reuse the existing allocation.
-    if (_csvLineBuffer.size() < lineLen + 1)
-        _csvLineBuffer.resize(lineLen + 1);
-    char* const buf = _csvLineBuffer.data();
-    {
-        Sci_TextRangeFull tr;
-        tr.chrg.cpMin = lineStartPos;
-        tr.chrg.cpMax = lineEndPos;
-        tr.lpstrText = buf;
-        send(SCI_GETTEXTRANGEFULL, 0, reinterpret_cast<sptr_t>(&tr));
-    }
-
-    const size_t numCols = lineInfo.positions.size() + 1;
-    out.reserve(numCols);
-
-    size_t fieldStart = 0;
-    for (size_t i = 0; i < lineInfo.positions.size(); ++i) {
-        const size_t fieldEnd = static_cast<size_t>(lineInfo.positions[i].offsetInLine);
-        out.emplace_back(buf + fieldStart, fieldEnd - fieldStart);
-        fieldStart = fieldEnd + delimLen;
-    }
-    // Last field: from past the last delimiter to end of line, with any
-    // trailing CR/LF stripped (matches extractColumnData semantics).
-    size_t fieldEnd = lineLen;
-    while (fieldEnd > fieldStart
-        && (buf[fieldEnd - 1] == '\n' || buf[fieldEnd - 1] == '\r'))
-    {
-        --fieldEnd;
-    }
-    out.emplace_back(buf + fieldStart,
-        fieldEnd > fieldStart ? fieldEnd - fieldStart : 0);
-
-    return true;
-}
-
-void MultiReplace::invalidateCSVRowCache() const
-{
-    _csvRowCacheLine = -1;
-    _csvRowCacheColumns.clear();
-    _csvHeaderMap.clear();
-    _csvHeaderMapBuilt = false;
-}
-
-bool MultiReplace::ensureCSVHeaderMap() const
-{
-    if (_csvHeaderMapBuilt) return !_csvHeaderMap.empty();
-
-    std::vector<std::string> headerCells;
-    const bool ok = extractColumnsForLine(0, headerCells);
-    _csvHeaderMapBuilt = true;  // cache outcome either way
-    if (!ok) return false;
-
-    for (size_t i = 0; i < headerCells.size(); ++i) {
-        // First-wins on duplicate header names (Pandas-style).
-        _csvHeaderMap.emplace(headerCells[i], static_cast<int>(i + 1));
-    }
-    return !_csvHeaderMap.empty();
 }
 
 LRESULT MultiReplace::adjustForegroundForDarkMode(LRESULT textColor, LRESULT backgroundColor) {
@@ -1795,13 +1532,13 @@ void MultiReplace::handleHighlightColumnsInDocument() {
     const ViewState vs = saveViewState();
 
     initializeColumnStyles();
-    LRESULT totalLines = static_cast<LRESULT>(_lineDelimiterPositions.size());
+    LRESULT totalLines = static_cast<LRESULT>(_columns.lines().size());
 
     for (LRESULT line = 0; line < totalLines; ++line) {
         highlightColumnsInLine(line);
     }
 
-    if (!_lineDelimiterPositions.empty()) {
+    if (!_columns.lines().empty()) {
         LRESULT startPosition = send(SCI_GETCURRENTPOS, 0, 0);
         showStatusMessage(LM.get(L"status_actual_position", { addLineAndColumnMessage(startPosition) }), MessageStatus::Success);
     }
@@ -1840,7 +1577,7 @@ void MultiReplace::reapplyColumnHighlighting() {
     // without viewport save/restore, style re-init, or status message.
     // Use after bulk operations that invalidate indicators when
     // _isColumnHighlighted is already true and styles are already set up.
-    LRESULT totalLines = static_cast<LRESULT>(_lineDelimiterPositions.size());
+    LRESULT totalLines = static_cast<LRESULT>(_columns.lines().size());
     for (LRESULT line = 0; line < totalLines; ++line) {
         highlightColumnsInLine(line);
     }
@@ -1860,10 +1597,10 @@ void MultiReplace::fixHighlightAtDocumentEnd() {
 
 // From the column data, or from the line's own text while the column data is not read
 void MultiReplace::highlightColumnsInLine(LRESULT line) {
-    if (line >= 0 && static_cast<size_t>(line) < _lineDelimiterPositions.size())
-        styleColumnsInLine(line, _lineDelimiterPositions[line]);
+    if (line >= 0 && static_cast<size_t>(line) < _columns.lines().size())
+        styleColumnsInLine(line, _columns.lines()[line]);
     else
-        styleColumnsInLine(line, readDelimitersInLine(line));
+        styleColumnsInLine(line, _columns.readLine(binding(), line));
 }
 
 void MultiReplace::styleColumnsInLine(LRESULT line, const LineInfo& lineInfo) {
@@ -1875,7 +1612,7 @@ void MultiReplace::styleColumnsInLine(LRESULT line, const LineInfo& lineInfo) {
     // Cache frequently accessed values to avoid repeated member access
     const size_t lineLen = static_cast<size_t>(lineInfo.lineLength);
     const size_t styleCount = _hColumnStyles.size();
-    const SIZE_T delimLen = _columnDelimiterData.delimiterLength;
+    const SIZE_T delimLen = _columns.settings().delimiterLength;
     const size_t delimCount = lineInfo.positions.size();
 
     // Reuse style buffer - only grow if needed, then zero only the used portion
@@ -1885,7 +1622,7 @@ void MultiReplace::styleColumnsInLine(LRESULT line, const LineInfo& lineInfo) {
     std::fill_n(_styleBuffer.data(), lineLen, char(0));
 
     // No delimiters + column 1 defined: style the whole line as column 1
-    if (delimCount == 0 && _columnDelimiterData.columns.count(1) > 0)
+    if (delimCount == 0 && _columns.settings().columns.count(1) > 0)
     {
         char style = static_cast<char>(_hColumnStyles[0] & 0xFF);
         std::fill_n(_styleBuffer.data(), lineLen, style);
@@ -1893,7 +1630,7 @@ void MultiReplace::styleColumnsInLine(LRESULT line, const LineInfo& lineInfo) {
     else {
         // For each defined column, calculate the start and end offsets within the line; the columns
         // come in ascending order, so the first one past the line's last field ends the loop
-        for (SIZE_T column : _columnDelimiterData.columns) {
+        for (SIZE_T column : _columns.settings().columns) {
             if (column > delimCount + 1) break;
 
             size_t start = 0;
@@ -1967,10 +1704,10 @@ void MultiReplace::clearColumnStyles() {
 }
 
 std::wstring MultiReplace::addLineAndColumnMessage(LRESULT pos) {
-    if (!_columnDelimiterData.isValid()) {
+    if (!_columns.settings().isValid()) {
         return L"";
     }
-    ColumnInfo startInfo = getColumnInfo(pos);
+    ColumnInfo startInfo = _columns.columnAt(binding(), pos);
     std::wstring lineAndColumnMessage = LM.get(L"status_line_and_column_position",
         { std::to_wstring(startInfo.startLine + 1),
           std::to_wstring(startInfo.startColumnIndex) });
@@ -1979,194 +1716,11 @@ std::wstring MultiReplace::addLineAndColumnMessage(LRESULT pos) {
 }
 
 void MultiReplace::processLogForDelimiters() {
-    // Check if _logChanges is accessible
-    if (!_textModified || _logChanges.empty()) {
-        return;
-    }
-
-    // Back in a document whose column data is not read again yet, lines are colored from their own text
-    const bool columnData = !_lineDelimiterPositions.empty();
-    const LRESULT docLineCount = send(SCI_GETLINECOUNT, 0, 0);
-    auto colorLine = [&](Sci_Position line) {
-        if (_isColumnHighlighted && line >= 0 && line < docLineCount
-            && (!columnData || static_cast<size_t>(line) < _lineDelimiterPositions.size())) {
-            highlightColumnsInLine(line);
-        }
-    };
-
-    std::vector<LogEntry> modifyLogEntries;
-    modifyLogEntries.reserve(_logChanges.size());
-
-    // Loop through the log entries in chronological order
-    for (auto& logEntry : _logChanges) {
-        switch (logEntry.changeType) {
-        case ChangeType::Insert:
-        {
-            Sci_Position insertPos = logEntry.lineNumber;
-            Sci_Position blockCount = logEntry.blockSize;
-
-            // Shift existing modifies if needed
-            for (auto& m : modifyLogEntries) {
-                if (m.lineNumber >= insertPos) {
-                    m.lineNumber += blockCount;
-                }
-            }
-
-            if (columnData) {
-                // Insert new lines
-                updateDelimitersInDocument(
-                    static_cast<SIZE_T>(insertPos),
-                    static_cast<SIZE_T>(blockCount),
-                    ChangeType::Insert
-                );
-
-                // Immediately parse them so they're recognized
-                updateDelimitersInDocument(
-                    static_cast<SIZE_T>(insertPos),
-                    static_cast<SIZE_T>(blockCount),
-                    ChangeType::Modify
-                );
-            }
-
-            // Optionally highlight all new lines
-            for (Sci_Position offset = 0; offset < blockCount; ++offset) {
-                colorLine(insertPos + offset);
-            }
-            break;
-        }
-
-        case ChangeType::Delete:
-        {
-            Sci_Position deletePos = logEntry.lineNumber;
-            Sci_Position blockCount = logEntry.blockSize;
-
-            // remove modifies in [deletePos..deletePos+blockCount)
-            for (auto& m : modifyLogEntries) {
-                if (m.lineNumber >= deletePos && m.lineNumber < (deletePos + blockCount)) {
-                    m.lineNumber = -1; // Mark for removal
-                }
-                else if (m.lineNumber >= (deletePos + blockCount)) {
-                    m.lineNumber -= blockCount;
-                }
-            }
-
-            if (columnData) {
-                updateDelimitersInDocument(
-                    static_cast<SIZE_T>(deletePos),
-                    static_cast<SIZE_T>(blockCount),
-                    ChangeType::Delete
-                );
-            }
-
-            // Re-parse ONLY the merged line at deletePos
-            if (columnData && deletePos < (Sci_Position)_lineDelimiterPositions.size()) {
-                findDelimitersInLine(deletePos);
-            }
-            colorLine(deletePos);
-            break;
-        }
-
-        case ChangeType::Modify:
-        {
-            modifyLogEntries.push_back(logEntry);
-            break;
-        }
-
-        default:
-            break;
-        }
-    }
-
-    // Apply the saved "Modify" entries
-    for (const auto& m : modifyLogEntries)
-    {
-        if (m.lineNumber == -1) {
-            continue; // skip removed lines
-        }
-
-        if (columnData && static_cast<size_t>(m.lineNumber) < _lineDelimiterPositions.size()) {
-            updateDelimitersInDocument(
-                static_cast<size_t>(m.lineNumber),
-                1,
-                ChangeType::Modify
-            );
-        }
-        colorLine(m.lineNumber);
-    }
+    std::function<void(sptr_t line)> colorLine;
+    if (_isColumnHighlighted) colorLine = [this](sptr_t line) { highlightColumnsInLine(line); };
 
     // Workaround: Highlight last lines to fix N++ bug causing loss of styling
-    fixHighlightAtDocumentEnd();
-
-    // Clear Log queue
-    _logChanges.clear();
-    _textModified = false;
-}
-
-void MultiReplace::updateDelimitersInDocument(SIZE_T lineNumber, SIZE_T blockCount, ChangeType changeType) {
-    // Return early if the line number is invalid
-    if (lineNumber > _lineDelimiterPositions.size()) {
-        return;
-    }
-
-    switch (changeType) {
-    case ChangeType::Insert:
-    {
-        // Insert multiple empty lines instead of just one
-        std::vector<LineInfo> newLines;
-        newLines.reserve(blockCount);
-
-        for (SIZE_T i = 0; i < blockCount; ++i) {
-            LineInfo newLine;
-            newLine.lineLength = 0; // New line has no content initially
-            newLine.positions.clear();
-            newLines.push_back(newLine);
-        }
-
-        // Add them all at the specified position
-        _lineDelimiterPositions.insert(
-            _lineDelimiterPositions.begin() + lineNumber,
-            newLines.begin(),
-            newLines.end()
-        );
-
-    }
-    break;
-
-    case ChangeType::Delete:
-    {
-        // Remove the specified number of lines if they exist
-        SIZE_T endPos = lineNumber + blockCount;
-        if (endPos > _lineDelimiterPositions.size()) {
-            endPos = _lineDelimiterPositions.size();
-        }
-
-        if (lineNumber < _lineDelimiterPositions.size()) {
-            _lineDelimiterPositions.erase(
-                _lineDelimiterPositions.begin() + lineNumber,
-                _lineDelimiterPositions.begin() + endPos
-            );
-
-        }
-    }
-    break;
-
-    case ChangeType::Modify:
-    {
-        // Reanalyze multiple lines if they exist
-        SIZE_T endPos = lineNumber + blockCount;
-        if (endPos > _lineDelimiterPositions.size()) {
-            endPos = _lineDelimiterPositions.size();
-        }
-
-        for (SIZE_T i = lineNumber; i < endPos; ++i) {
-            findDelimitersInLine(i);
-        }
-    }
-    break;
-
-    default:
-        break;
-    }
+    if (_columns.applyChanges(binding(), colorLine)) fixHighlightAtDocumentEnd();
 }
 
 void MultiReplace::handleDelimiterPositions(DelimiterOperation operation) {
@@ -2177,19 +1731,19 @@ void MultiReplace::handleDelimiterPositions(DelimiterOperation operation) {
 
     if (operation == DelimiterOperation::LoadAll) {
         // Parse column and delimiter data; exit if parsing fails or if delimiter is empty
-        if (!parseColumnAndDelimiterData(readColumnInput()) || !_columnDelimiterData.isValid()) {
+        if (!parseColumnAndDelimiterData(readColumnInput()) || !_columns.settings().isValid()) {
             return;
         }
         noteCSVText();
 
         // The highlight is colored again only if its settings changed or the text changed past the change log
-        const bool structureChanged = _columnDelimiterData.delimiterChanged || _columnDelimiterData.quoteCharChanged;
-        const bool textChanged = _delimiterPositionsStale || !columnDataFitsText();
+        const bool structureChanged = _columns.settings().delimiterChanged || _columns.settings().quoteCharChanged;
+        const bool textChanged = _columns.stale() || !_columns.fitsText(binding());
 
-        if (structureChanged || textChanged || _lineDelimiterPositions.empty()) {
-            findAllDelimitersInDocument();
+        if (structureChanged || textChanged || _columns.lines().empty()) {
+            _columns.readAll(binding());
         }
-        if (_isColumnHighlighted && (structureChanged || textChanged || _columnDelimiterData.columnChanged)) {
+        if (_isColumnHighlighted && (structureChanged || textChanged || _columns.settings().columnChanged)) {
             handleHighlightColumnsInDocument();
         }
     }
@@ -2208,12 +1762,7 @@ void MultiReplace::handleClearDelimiterState() {
 void MultiReplace::resetDelimiterState() {
     pointerToScintilla();
     if (!_hScintilla) return;
-    _lineDelimiterPositions.clear();
-    invalidateCSVRowCache();
-    _isLoggingEnabled = false;
-    _textModified = false;
-    _delimiterPositionsStale = false;
-    _logChanges.clear();
+    _columns.reset();
     if (_isColumnHighlighted) {
         handleClearColumnMarks();
     }
@@ -2232,12 +1781,7 @@ void MultiReplace::parkCSVView() {
     _isSortedColumn = false;
     _isColumnHighlighted = false;
     _isCaretPositionEnabled = false;
-    _lineDelimiterPositions.clear();
-    invalidateCSVRowCache();
-    _logChanges.clear();
-    _isLoggingEnabled = false;
-    _textModified = false;
-    _delimiterPositionsStale = false;
+    _columns.reset();
 }
 
 // The CSV view a document kept: style colors set again, sort state back; colors of a text changed elsewhere go
@@ -2253,14 +1797,13 @@ void MultiReplace::resumeCSVView(UINT_PTR buffer) {
     }
     if (view.highlighted) {
         // Edits color lines with the settings the document was colored with; a CSV action compares against them
-        _columnDelimiterData.inputColumns.assign(view.coloring.columns.begin(), view.coloring.columns.end());
-        _columnDelimiterData.columns = view.coloring.columns;
-        _columnDelimiterData.extendedDelimiter = view.coloring.delimiter;
-        _columnDelimiterData.delimiterLength = view.coloring.delimiter.length();
-        _columnDelimiterData.quoteChar = view.coloring.quote;
-        _columnDelimiterData.delimiterChanged = false;
-        _columnDelimiterData.quoteCharChanged = false;
-        _columnDelimiterData.columnChanged = false;
+        ColumnDelimiterData settings;
+        settings.inputColumns.assign(view.coloring.columns.begin(), view.coloring.columns.end());
+        settings.columns = view.coloring.columns;
+        settings.extendedDelimiter = view.coloring.delimiter;
+        settings.delimiterLength = view.coloring.delimiter.length();
+        settings.quoteChar = view.coloring.quote;
+        _columns.setSettings(std::move(settings));
         _isColumnHighlighted = true;
         applyColumnStyleColors(_hScintilla);
         // Padding taken out on leaving changed the text as well: same workaround as after typing
@@ -2272,7 +1815,7 @@ void MultiReplace::resumeCSVView(UINT_PTR buffer) {
     updateSortButtonSymbols();
 
     // Edits keep the colors up to date until the column data is read again
-    _isLoggingEnabled = _isColumnHighlighted && IsDlgButtonChecked(_hSelf, IDC_COLUMN_MODE_RADIO) == BST_CHECKED;
+    _columns.setLogging(_isColumnHighlighted && IsDlgButtonChecked(_hSelf, IDC_COLUMN_MODE_RADIO) == BST_CHECKED);
 }
 
 // The active document's text as last seen, while it shows a CSV view
@@ -2292,22 +1835,13 @@ void MultiReplace::noteCSVText() {
 void MultiReplace::dropCSVView() {
     handleClearColumnMarks();
     endSortState();
-    _delimiterPositionsStale = true;
-}
-
-// The column data, if read, still describes the text: as many lines, as long in total
-bool MultiReplace::columnDataFitsText() const {
-    if (_lineDelimiterPositions.empty()) return true;
-    if (static_cast<LRESULT>(_lineDelimiterPositions.size()) != send(SCI_GETLINECOUNT, 0, 0)) return false;
-    LRESULT length = 0;
-    for (const LineInfo& line : _lineDelimiterPositions) length += line.lineLength;
-    return length == send(SCI_GETLENGTH, 0, 0);
+    _columns.markStale();
 }
 
 // The active document is colored with the current column data
 void MultiReplace::noteHighlight() {
     _csvDocs.highlight(static_cast<UINT_PTR>(::SendMessage(g_nppData._nppHandle, NPPM_GETCURRENTBUFFERID, 0, 0)),
-        { _columnDelimiterData.columns, _columnDelimiterData.extendedDelimiter, _columnDelimiterData.quoteChar }, csvSnapshot());
+        { _columns.settings().columns, _columns.settings().extendedDelimiter, _columns.settings().quoteChar }, csvSnapshot());
 }
 
 CSVDocState::Snapshot MultiReplace::csvSnapshot() const {
@@ -2316,37 +1850,7 @@ CSVDocState::Snapshot MultiReplace::csvSnapshot() const {
 
 // For testing purposes - uncomment to debug log changes
 void MultiReplace::displayLogChangesInMessageBox() {
-    // Helper function to convert std::string to std::wstring
-    auto utf8ToWString = [](const std::string& input) -> std::wstring {
-        if (input.empty()) return std::wstring();
-        int size = MultiByteToWideChar(CP_UTF8, 0, input.c_str(), -1, 0, 0);
-        std::wstring result(size, 0);
-        MultiByteToWideChar(CP_UTF8, 0, input.c_str(), -1, &result[0], size);
-        return result;
-        };
-
-    std::ostringstream oss;
-    oss << "logChanges.size() = " << _logChanges.size() << "\n\n";
-
-    int idx = 0;
-    for (const auto& entry : _logChanges) {
-        oss << "[" << idx++ << "] ";
-        switch (entry.changeType) {
-        case ChangeType::Insert:
-            oss << "INSERT line=" << entry.lineNumber << " blockSize=" << entry.blockSize;
-            break;
-        case ChangeType::Modify:
-            oss << "MODIFY line=" << entry.lineNumber;
-            break;
-        case ChangeType::Delete:
-            oss << "DELETE line=" << entry.lineNumber << " blockSize=" << entry.blockSize;
-            break;
-        }
-        oss << "\n";
-    }
-
-    std::wstring msg = utf8ToWString(oss.str());
-    MessageBox(nullptr, msg.c_str(), L"Log Changes Debug", MB_OK);
+    MessageBox(nullptr, Encoding::utf8ToWString(_instance->_columns.logText()).c_str(), L"Log Changes Debug", MB_OK);
 }
 
 #pragma endregion

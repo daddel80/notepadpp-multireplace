@@ -115,6 +115,7 @@
     <ClCompile Include="..\src\MultiReplacePanel_BatchUI.cpp" />
     <ClCompile Include="..\src\DialogFreeze.cpp" />
     <ClCompile Include="..\src\StringUtils.cpp" />
+    <ClCompile Include="..\src\ColumnLayout.cpp" />
     <ClCompile Include="..\src\ColumnTabs.cpp" />
     <ClCompile Include="..\src\CSVDocState.cpp" />
     <ClCompile Include="..\src\LineOrder.cpp" />
@@ -298,6 +299,7 @@
     <ClInclude Include="..\src\DialogFreeze.h" />
     <ClInclude Include="..\src\InputBlock.h" />
     <ClInclude Include="..\src\StringUtils.h" />
+    <ClInclude Include="..\src\ColumnLayout.h" />
     <ClInclude Include="..\src\ColumnTabs.h" />
     <ClInclude Include="..\src\CSVDocState.h" />
     <ClInclude Include="..\src\LineOrder.h" />
@@ -364,6 +366,7 @@
     <ClInclude Include="..\src\ReplaceItemData.h" />
     <ClInclude Include="..\src\RunOptions.h" />
     <ClInclude Include="..\src\RunState.h" />
+    <ClInclude Include="..\src\SciBinding.h" />
     <ClInclude Include="..\src\FileDialogUtil.h" />
     <ClInclude Include="..\src\FileLoad.h" />
     <ClInclude Include="..\src\FileLoadPool.h" />

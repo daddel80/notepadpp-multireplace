@@ -3367,7 +3367,7 @@ INT_PTR MultiReplace::onCommand(WPARAM wParam)
     case IDC_COLUMN_SORT_ASC_BUTTON:
     {
         handleDelimiterPositions(DelimiterOperation::LoadAll);
-        if (_columnDelimiterData.isValid()) {
+        if (_columns.settings().isValid()) {
             handleSortStateAndSort(SortDirection::Ascending);
             updateSortButtonSymbols();
         }
@@ -3378,7 +3378,7 @@ INT_PTR MultiReplace::onCommand(WPARAM wParam)
     case IDC_COLUMN_SORT_DESC_BUTTON:
     {
         handleDelimiterPositions(DelimiterOperation::LoadAll);
-        if (_columnDelimiterData.isValid()) {
+        if (_columns.settings().isValid()) {
             handleSortStateAndSort(SortDirection::Descending);
             updateSortButtonSymbols();
         }
@@ -3390,7 +3390,7 @@ INT_PTR MultiReplace::onCommand(WPARAM wParam)
     {
         if (confirmColumnDeletion()) {
             handleDelimiterPositions(DelimiterOperation::LoadAll);
-            if (_columnDelimiterData.isValid()) {
+            if (_columns.settings().isValid()) {
                 handleDeleteColumns();
             }
         }
@@ -3401,7 +3401,7 @@ INT_PTR MultiReplace::onCommand(WPARAM wParam)
     case IDC_COLUMN_COPY_BUTTON:
     {
         handleDelimiterPositions(DelimiterOperation::LoadAll);
-        if (_columnDelimiterData.isValid()) {
+        if (_columns.settings().isValid()) {
             handleCopyColumnsToClipboard();
         }
         drainMessageQueue();
@@ -3414,7 +3414,7 @@ INT_PTR MultiReplace::onCommand(WPARAM wParam)
 
         if (!_csvDocs.highlighted(currentBufferID)) {
             handleDelimiterPositions(DelimiterOperation::LoadAll);
-            if (_columnDelimiterData.isValid()) {
+            if (_columns.settings().isValid()) {
                 handleHighlightColumnsInDocument();
             }
         }
@@ -3429,7 +3429,7 @@ INT_PTR MultiReplace::onCommand(WPARAM wParam)
     case IDC_COLUMN_GRIDTABS_BUTTON:
     {
         handleDelimiterPositions(DelimiterOperation::LoadAll);
-        if (_columnDelimiterData.isValid()) {
+        if (_columns.settings().isValid()) {
             handleColumnGridTabsButton();
         }
         drainMessageQueue();
@@ -3439,7 +3439,7 @@ INT_PTR MultiReplace::onCommand(WPARAM wParam)
     case IDC_COLUMN_DUPLICATES_BUTTON:
     {
         handleDelimiterPositions(DelimiterOperation::LoadAll);
-        if (_columnDelimiterData.isValid()) {
+        if (_columns.settings().isValid()) {
             handleDuplicatesButton();
         }
         drainMessageQueue();
@@ -3613,7 +3613,7 @@ INT_PTR MultiReplace::onCommand(WPARAM wParam)
         handleDelimiterPositions(DelimiterOperation::LoadAll);
         withFlowTabsLifted([this] { return handleReplaceAllButton(); });
         if (_isColumnHighlighted) {
-            findAllDelimitersInDocument();
+            _columns.readAll(binding());
             reapplyColumnHighlighting();
         }
         drainMessageQueue();
@@ -3642,7 +3642,7 @@ INT_PTR MultiReplace::onCommand(WPARAM wParam)
             handleDelimiterPositions(DelimiterOperation::LoadAll);
             withFlowTabsLifted([this] { return handleReplaceAllButton(); });
             if (_isColumnHighlighted) {
-                findAllDelimitersInDocument();
+                _columns.readAll(binding());
                 reapplyColumnHighlighting();
             }
         }
@@ -4305,7 +4305,7 @@ void MultiReplace::replaceAllInOpenedDocs()
         if (!processOneDoc(tab.view, tab.index)) break;   // aborted via Stop/Error
     }
 
-    discardDelimiterSnapshot();
+    _columns.discard();
     cycle.restore();
 
     applyRunCounts(run.total);
@@ -4399,7 +4399,7 @@ bool MultiReplace::onePassReplaceAll(const SearchContext& startCtx, Sci_Position
     doc.length = [&]() { return static_cast<Sci_Position>(ctx.docLength); };
     doc.utf8 = ctx.cachedCodepage == SC_CP_UTF8;
 
-    const OnePassHits::Scope scope = (ctx.isColumnMode && _columnDelimiterData.isValid()) ? OnePassHits::Scope::Column
+    const OnePassHits::Scope scope = (ctx.isColumnMode && _columns.settings().isValid()) ? OnePassHits::Scope::Column
         : ctx.isSelectionMode ? OnePassHits::Scope::Selection : OnePassHits::Scope::Full;
     OnePassHits hits(doc, std::move(entries), scope);
 
@@ -4671,7 +4671,7 @@ bool MultiReplace::replaceInDocument(const RunOptions& options, RunState& run, c
 
             send(SCI_SETMODEVENTMASK, savedEventMask, 0);
             ensureModEventMask();   // the first marks of the run ask for deletions beforehand
-            _delimiterPositionsStale = true;
+            _columns.markStale();
         }
 
     }
@@ -4695,7 +4695,7 @@ bool MultiReplace::replaceInDocument(const RunOptions& options, RunState& run, c
 
             send(SCI_SETMODEVENTMASK, savedEventMask, 0);
             ensureModEventMask();
-            _delimiterPositionsStale = true;
+            _columns.markStale();
         }
 
     }
@@ -5014,7 +5014,7 @@ MultiReplace::ReplaceOutcome MultiReplace::replaceOne(const ReplaceItemData& ite
                     ? performRegexReplace(finalReplaceText, searchResult.pos, searchResult.length)
                     : performReplace(finalReplaceText, searchResult.pos, searchResult.length);
 
-                updateLineDelimiterAfterReplace(searchResult.pos);
+                _columns.updateAfterReplace(binding(), searchResult.pos);
 
                 Sci_Position newLen = newPos - searchResult.pos;
                 if (context.isSelectionMode) {
@@ -5172,7 +5172,7 @@ bool MultiReplace::replaceAll(const ReplaceItemData& itemData, int& findCount, i
                         : performReplace(finalReplaceText, searchResult.pos, searchResult.length);
                 }
 
-                updateLineDelimiterAfterReplace(searchResult.pos);
+                _columns.updateAfterReplace(binding(), searchResult.pos);
 
                 Sci_Position newLen = nextPos - searchResult.pos;
                 if (context.isSelectionMode) {
@@ -5232,35 +5232,6 @@ Sci_Position MultiReplace::performRegexReplace(const std::string& replaceTextUTF
 
     if (marked) markReplacement(static_cast<Sci_Position>(replacedLen));
     return pos + static_cast<Sci_Position>(replacedLen);
-}
-
-// Keep _lineDelimiterPositions in sync after a replace so CSV-mode
-// searches don't loop on stale column boundaries.
-void MultiReplace::updateLineDelimiterAfterReplace(Sci_Position pos)
-{
-    if (_lineDelimiterPositions.empty()) return;
-    if (!_columnDelimiterData.isValid()) return;
-
-    // Line count changed (newline added/removed, or replace spanned a
-    // line boundary) -> full rebuild. findAllDelimitersInDocument now
-    // also invalidates the numcol/txtcol caches.
-    const size_t lineCount = static_cast<size_t>(send(SCI_GETLINECOUNT, 0, 0));
-    if (lineCount != _lineDelimiterPositions.size()) {
-        findAllDelimitersInDocument();
-        return;
-    }
-
-    const Sci_Position modifiedLine = send(SCI_LINEFROMPOSITION, pos, 0);
-    findDelimitersInLine(modifiedLine);
-    // The just-modified line could be the one we cached; drop it so
-    // the next numcol/txtcol call re-extracts from the updated bytes.
-    _csvRowCacheLine = -1;
-    // If the header line itself was modified, the name->index map is
-    // stale too; force a rebuild on the next by-name lookup.
-    if (modifiedLine == 0) {
-        _csvHeaderMap.clear();
-        _csvHeaderMapBuilt = false;
-    }
 }
 
 bool MultiReplace::preProcessListForReplace(bool highlight) {
@@ -5609,43 +5580,13 @@ bool MultiReplace::isDebugRunSilenced() const
 bool MultiReplace::readCurrentRowColumnByIndex(int colIndex1Based,
     std::string& out) const
 {
-    if (colIndex1Based < 1) return false;
-    if (!_columnDelimiterData.isValid()) return false;
-    if (_lineDelimiterPositions.empty()) return false;
-    if (_currentMatchPos < 0) return false;
-
-    const LRESULT line = send(SCI_LINEFROMPOSITION,
-        static_cast<uptr_t>(_currentMatchPos), 0);
-
-    if (line != _csvRowCacheLine) {
-        if (!extractColumnsForLine(line, _csvRowCacheColumns)) {
-            _csvRowCacheLine = -1;
-            return false;
-        }
-        _csvRowCacheLine = line;
-    }
-
-    const size_t idx = static_cast<size_t>(colIndex1Based - 1);
-    if (idx >= _csvRowCacheColumns.size()) return false;
-
-    out = _csvRowCacheColumns[idx];
-    return true;
+    return _columns.readField(binding(), _currentMatchPos, colIndex1Based, out);
 }
 
 bool MultiReplace::readCurrentRowColumnByName(const std::string& headerName,
     std::string& out) const
 {
-    if (headerName.empty()) return false;
-    if (!_columnDelimiterData.isValid()) return false;
-    if (_lineDelimiterPositions.empty()) return false;
-    if (_currentMatchPos < 0) return false;
-
-    if (!ensureCSVHeaderMap()) return false;
-
-    auto it = _csvHeaderMap.find(headerName);
-    if (it == _csvHeaderMap.end()) return false;
-
-    return readCurrentRowColumnByIndex(it->second, out);
+    return _columns.readField(binding(), _currentMatchPos, headerName, out);
 }
 
 // ---------------------------------------------------------------------
@@ -5678,7 +5619,7 @@ void MultiReplace::fillFormulaVars(MultiReplaceEngine::FormulaVars& vars,
     vars.FNAME = _cachedFileName;
 
     if (isColumnMode) {
-        ColumnInfo columnInfo = getColumnInfo(matchPos);
+        ColumnInfo columnInfo = _columns.columnAt(binding(), matchPos);
         vars.COL = static_cast<int>(columnInfo.startColumnIndex);
     }
 
@@ -6525,7 +6466,7 @@ void MultiReplace::handleReplaceInFiles() {
     pool.reset();   // a canceled run stops its workers here
     if (_isShuttingDown) return;   // Notepad++ is closing: its views may already be gone
 
-    discardDelimiterSnapshot();
+    _columns.discard();
     cycle.restore();
 
     if (options.useList) {
@@ -6970,7 +6911,7 @@ void MultiReplace::handleFindAllInDocsButton()
         if (!processCurrentBuffer(tab.view)) break;
         ++docsSearched;
     }
-    discardDelimiterSnapshot();
+    _columns.discard();
     cycle.restore();
 
     if (options.useList) {
@@ -7279,7 +7220,7 @@ void MultiReplace::handleFindInFiles() {
     dock.ensureCreatedAndVisible(g_nppData);
     if (ResultDock::purgeEnabled()) dock.clear();
 
-    discardDelimiterSnapshot();
+    _columns.discard();
 
     // Report what was actually searched: files the loop reached (idx falls short
     // of files.size() when canceled), minus everything the guard skipped.
@@ -7678,7 +7619,7 @@ SearchResult MultiReplace::performSearchForward(const SearchContext& context, LR
     SearchResult result;
 
     // Use cached mode states from the context to decide the search method
-    if (context.isColumnMode && _columnDelimiterData.isValid()) {
+    if (context.isColumnMode && _columns.settings().isValid()) {
         result = performSearchColumn(context, start, isBackward);
     }
     else if (context.isSelectionMode) {
@@ -7698,7 +7639,7 @@ SearchResult MultiReplace::performSearchBackward(const SearchContext& context, L
     SelectionRange targetRange;
     SearchResult result;
 
-    if (context.isColumnMode && _columnDelimiterData.isValid()) {
+    if (context.isColumnMode && _columns.settings().isValid()) {
         result = performSearchColumn(context, start, isBackward);
     }
     else if (context.isSelectionMode) {
@@ -7770,7 +7711,7 @@ SearchResult MultiReplace::performSearchColumn(const SearchContext& context, LRE
     SelectionRange targetRange;
 
     // Identify column start information based on the starting position
-    ColumnInfo columnInfo = getColumnInfo(start);
+    ColumnInfo columnInfo = _columns.columnAt(binding(), start);
     LRESULT startLine = columnInfo.startLine;
     SIZE_T startColumnIndex = columnInfo.startColumnIndex;
     LRESULT totalLines = columnInfo.totalLines;
@@ -7778,13 +7719,13 @@ SearchResult MultiReplace::performSearchColumn(const SearchContext& context, LRE
     // Set line iteration based on search direction
     LRESULT line = startLine;
     while (isBackward ? (line >= 0) : (line < totalLines)) {
-        // Avoid out-of-bounds access in _lineDelimiterPositions
-        if (line >= static_cast<LRESULT>(_lineDelimiterPositions.size())) {
+        // Avoid out-of-bounds access: lines not read
+        if (line >= static_cast<LRESULT>(_columns.lines().size())) {
             break;
         }
 
         // Retrieve local info for the line
-        const auto& lineInfo = _lineDelimiterPositions[line];
+        const auto& lineInfo = _columns.lines()[line];
         const auto& linePositions = lineInfo.positions;
         SIZE_T totalColumns = linePositions.size() + 1;
 
@@ -7799,8 +7740,8 @@ SearchResult MultiReplace::performSearchColumn(const SearchContext& context, LRE
 
         // Iterate over columns in the specified direction
         for (; (isBackward ? (column >= endColumnIdx) : (column <= endColumnIdx)); column += columnStep) {
-            // Skip columns not in _columnDelimiterData (before bounds calculation)
-            if (_columnDelimiterData.columns.find(static_cast<int>(column)) == _columnDelimiterData.columns.end()) {
+            // Skip columns that are not picked (before bounds calculation)
+            if (_columns.settings().columns.find(static_cast<int>(column)) == _columns.settings().columns.end()) {
                 continue;
             }
 
@@ -7814,7 +7755,7 @@ SearchResult MultiReplace::performSearchColumn(const SearchContext& context, LRE
             else {
                 startColumn = lineStartPos
                     + lineInfo.positions[column - 2].offsetInLine
-                    + _columnDelimiterData.delimiterLength;
+                    + _columns.settings().delimiterLength;
             }
 
             // Define absolute end of this column
@@ -8025,14 +7966,14 @@ std::uint64_t MultiReplace::listWalkState(const SearchContext& context)
         mixValue(-1);
     }
 
-    const bool columnScope = context.isColumnMode && _columnDelimiterData.isValid();
+    const bool columnScope = context.isColumnMode && _columns.settings().isValid();
     mixValue(columnScope ? -4 : (context.isSelectionMode ? -3 : -2));
     if (columnScope) {
-        for (int column : _columnDelimiterData.columns) mixValue(column);
+        for (int column : _columns.settings().columns) mixValue(column);
         mixValue(-1);
-        mix(_columnDelimiterData.extendedDelimiter.data(), _columnDelimiterData.extendedDelimiter.size());
+        mix(_columns.settings().extendedDelimiter.data(), _columns.settings().extendedDelimiter.size());
         mixValue(-1);
-        mix(_columnDelimiterData.quoteChar.data(), _columnDelimiterData.quoteChar.size());
+        mix(_columns.settings().quoteChar.data(), _columns.settings().quoteChar.size());
     }
     else if (context.isSelectionMode) {
         for (const SelectionRange& range : _selectionScope) {
@@ -9642,6 +9583,20 @@ sptr_t MultiReplace::send(unsigned int iMessage, uptr_t wParam, sptr_t lParam, b
     }
 }
 
+static sptr_t messageToWindow(sptr_t window, unsigned int iMessage, uptr_t wParam, sptr_t lParam) {
+    return ::SendMessage(reinterpret_cast<HWND>(window), iMessage, wParam, lParam);
+}
+
+// How the units reach the document the panel is bound to, the same way as send()
+SciBinding MultiReplace::binding() const {
+    return { _pSciMsg, _pSciWndData, messageToWindow, reinterpret_cast<sptr_t>(_hScintilla), &_isShuttingDown };
+}
+
+// A view by messages only
+SciBinding MultiReplace::windowBinding(HWND hSci) {
+    return { nullptr, 0, messageToWindow, reinterpret_cast<sptr_t>(hSci), &_isShuttingDown };
+}
+
 bool MultiReplace::normalizeAndValidateNumber(std::string& str) {
     // Trim spaces/tabs before classifying
     auto isSpace = [](unsigned char c) noexcept { return c == ' ' || c == '\t'; };
@@ -9670,17 +9625,6 @@ int MultiReplace::getFontHeight(HWND hwnd, HFONT hFont) {
     int fontHeight = tm.tmHeight;  // Extract the font height
     ReleaseDC(hwnd, hdc);  // Release the device context
     return fontHeight;  // Return the font height
-}
-
-// The ranges typed in a panel field; reports errorMessage if the text is no valid list
-std::vector<NumberRanges::Range> MultiReplace::parseNumberRanges(const std::wstring& input, int maxValue, const std::wstring& errorMessage)
-{
-    std::vector<NumberRanges::Range> ranges;
-    if (!NumberRanges::parse(input, maxValue, ranges) || ranges.empty()) {
-        showStatusMessage(errorMessage, MessageStatus::Error);
-        ranges.clear();
-    }
-    return ranges;
 }
 
 UINT MultiReplace::getCurrentDocCodePage()
@@ -10496,61 +10440,9 @@ void MultiReplace::checkForFileChangesAtStartup() {
 #pragma region Event Handling -- triggered in beNotified() in MultiReplace.cpp
 
 void MultiReplace::processTextChange(SCNotification* notifyCode) {
-    if (_instance) _instance->followLineOrder(notifyCode);
-    if (!_isLoggingEnabled) {
-        return;
-    }
-
-    Sci_Position cursorPosition = notifyCode->position;
-    Sci_Position addedLines = notifyCode->linesAdded;
-    Sci_Position notifyLength = notifyCode->length;
-
-    Sci_Position lineNumber = ::SendMessage(getScintillaHandle(), SCI_LINEFROMPOSITION, cursorPosition, 0);
-    if (notifyCode->modificationType & SC_MOD_INSERTTEXT) {
-        if (addedLines != 0) {
-            _logChanges.push_back({ ChangeType::Modify, lineNumber });
-            Sci_Position lineStart = ::SendMessage(getScintillaHandle(), SCI_POSITIONFROMLINE, lineNumber, 0);
-            Sci_Position insertLineNumber = (cursorPosition == lineStart) ? lineNumber : lineNumber + 1;
-            LogEntry insertEntry;
-            insertEntry.changeType = ChangeType::Insert;
-            insertEntry.lineNumber = insertLineNumber;
-            insertEntry.blockSize = static_cast<Sci_Position>(std::abs(addedLines));
-            _logChanges.push_back(insertEntry);
-        }
-        else {
-            // Check if the last entry is a Modify on the same line
-            if (_logChanges.empty() || _logChanges.back().changeType != ChangeType::Modify || _logChanges.back().lineNumber != lineNumber) {
-                _logChanges.push_back({ ChangeType::Modify, lineNumber });
-            }
-        }
-    }
-    else if (notifyCode->modificationType & SC_MOD_DELETETEXT) {
-        if (addedLines != 0) {
-            // Special handling for deletions at position 0
-            if (cursorPosition == 0 && notifyLength == 0) {
-                _logChanges.push_back({ ChangeType::Delete, 0 });
-                return;
-            }
-
-            // Determine where deletion actually occurred
-            Sci_Position lineStart = ::SendMessage(getScintillaHandle(), SCI_POSITIONFROMLINE, lineNumber, 0);
-            Sci_Position deletePos = (cursorPosition == lineStart) ? lineNumber : lineNumber + 1;
-
-            _logChanges.push_back({ ChangeType::Modify, lineNumber });
-
-            LogEntry deleteEntry;
-            deleteEntry.changeType = ChangeType::Delete;
-            deleteEntry.lineNumber = deletePos;
-            deleteEntry.blockSize = static_cast<Sci_Position>(std::abs(addedLines));
-            _logChanges.push_back(deleteEntry);
-        }
-        else {
-            // Check if the last entry is a Modify on the same line
-            if (_logChanges.empty() || _logChanges.back().changeType != ChangeType::Modify || _logChanges.back().lineNumber != lineNumber) {
-                _logChanges.push_back({ ChangeType::Modify, lineNumber });
-            }
-        }
-    }
+    if (!_instance) return;
+    _instance->followLineOrder(notifyCode);
+    _instance->_columns.noteChange(windowBinding(getScintillaHandle()), *notifyCode);
 }
 
 void MultiReplace::processLog() {
@@ -10622,7 +10514,7 @@ void MultiReplace::onFileBeforeSave(UINT_PTR bufferID) {
     {
         WaitCursor wait;
         ScopedRedrawLock redrawLock(hSci);
-        ScopedFlag noLog(_isLoggingEnabled, false);
+        ColumnLayout::Unlogged noLog(self->_columns);
         self->_flowTabs.switchOff(directSend(hSci), &ranges);
     }
     self->_flowTabsSaving = bufferID;
@@ -10676,7 +10568,7 @@ LRESULT MultiReplace::saveCopyWithoutPadding(const std::function<LRESULT()>& sav
     LRESULT result = 0;
     {
         ScopedRedrawLock redrawLock(hSci);
-        ScopedFlag noLog(_isLoggingEnabled, false);
+        ColumnLayout::Unlogged noLog(_columns);
         {
             WaitCursor wait;
             _flowTabs.switchOff(view, &removed);
@@ -10756,7 +10648,7 @@ void MultiReplace::onFileSaved(UINT_PTR bufferID) {
     {
         WaitCursor wait;
         ScopedRedrawLock redrawLock(hSci);
-        ScopedFlag noLog(_isLoggingEnabled, false);
+        ColumnLayout::Unlogged noLog(self->_columns);
         self->_flowTabs.realign(directSend(hSci), self->flowTabsSettings(), &ranges);
     }
     if (hSci == self->_hScintilla) self->afterFlowTabsChange(ranges, true, true);
@@ -10797,7 +10689,7 @@ void MultiReplace::onBeforeShutdown() {
         const std::intptr_t document = known.second;
         if (!self->_flowTabs.padded(document)) continue;
         if (const HWND hSci = viewShowing(document)) {
-            ScopedFlag noLog(_isLoggingEnabled, false);
+            ColumnLayout::Unlogged noLog(self->_columns);
             self->_flowTabs.switchOff(directSend(hSci), nullptr);
         }
     }
@@ -10939,7 +10831,7 @@ void MultiReplace::onDocumentSwitched()
         {
             WaitCursor wait;
             ScopedRedrawLock redrawLock(hSci);
-            ScopedFlag noLog(_isLoggingEnabled, false);
+            ColumnLayout::Unlogged noLog(self->_columns);
             self->_flowTabs.switchOff(directSend(hSci), &ranges);
         }
         self->afterFlowTabsChange(ranges, false, false);
@@ -11093,7 +10985,6 @@ void MultiReplace::onSelectionChanged()
 }
 
 void MultiReplace::onTextChanged() {
-    _textModified = true;
     ++_textEdits;
 }
 
