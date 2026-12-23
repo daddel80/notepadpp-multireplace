@@ -38,7 +38,7 @@
 //      editor path handleDelimiterPositions is not used there: a pending
 //      document switch made it rebind the scan to the active editor view.
 //   7. A run that cycles tabs holds a DocCycleGuard: the switches are MR's own,
-//      so the FlowTabs cleanup machine stays out of the run (no posted hop, the
+//      so no document counts as left with Flow Tabs (nothing is posted, the
 //      editor ends on the user's tab) and the panel's column state survives.
 //      A later real user switch still cleans the padding. Every activation
 //      drops the view's flow tab stops and column styles, so the guard has to
@@ -606,14 +606,15 @@ int main() {
               now.bound == 0 && now.scans == 3 && now.documentSwitched);
     }
 
-    std::printf("\n=== S7 a run cycles tabs: the FlowTabs cleanup machine stays out ===\n\n");
+    std::printf("\n=== S7 a run cycles tabs: no document counts as left with Flow Tabs ===\n\n");
     {
         struct Panel {
             int  prevBuf = 0;                  // g_prevBufID
-            std::unordered_set<int> padBufs;   // g_padBufs: buffers carrying flow padding
-            bool cleanInProgress = false;      // g_cleanInProgress
-            int  pendingCleanId = 0;           // g_pendingCleanID
-            int  returnBufId = 0;              // g_returnBufID
+            std::unordered_set<int> padBufs;   // _flowTabsDocs: buffers carrying flow padding
+            bool hop = false;                  // before: a hop to the document left and back
+            bool cleanInProgress = false;      // before: under way,
+            int  pendingCleanId = 0;           // before: to this buffer
+            int  returnBufId = 0;              // before: and back to this one
             bool docSwitched = false;          // documentSwitched
             bool cycleActive = false;          // DocCycleGuard::active()
             std::unordered_set<int> marks;     // buffers with painted column highlight
@@ -626,7 +627,7 @@ int main() {
         struct Editor {
             std::vector<int> tabs;
             int active = 0;
-            std::vector<int> posted;           // queued NPPM_ACTIVATEDOC (PostMessage)
+            std::vector<int> posted;           // PostMessage: LEFT, before NPPM_ACTIVATEDOC with a buffer
             int buf() const { return tabs[static_cast<size_t>(active)]; }
             int indexOf(int bufId) const {
                 for (size_t i = 0; i < tabs.size(); ++i)
@@ -634,21 +635,26 @@ int main() {
                 return -1;
             }
         };
+        static constexpr int LEFT = 0;                                   // WM_FLOWTAB_LEFT
         // MIRROR: onDocumentSwitched(). The guard's early return keeps the
         // per-view undo mask (not modeled) and skips everything below it.
         auto onDocumentSwitched = [](Editor& ed, Panel& p) {
             if (p.cycleActive) return;
             const int cur = ed.buf();
             if (p.prevBuf == 0) p.prevBuf = cur;
-            if (p.cleanInProgress && p.pendingCleanId == cur) {          // PHASE A
+            const bool left = p.prevBuf != cur && p.padBufs.count(p.prevBuf) != 0;
+            if (!p.hop && left) {
+                ed.posted.push_back(LEFT);
+                return;
+            }
+            if (p.cleanInProgress && p.pendingCleanId == cur) {          // before, at the document left
                 p.padBufs.erase(cur);
                 p.cleanInProgress = false;
                 p.pendingCleanId = 0;
                 ed.posted.push_back(p.returnBufId);
                 return;
             }
-            if (!p.cleanInProgress && p.prevBuf != cur                   // PHASE B
-                && p.padBufs.count(p.prevBuf) != 0) {
+            if (!p.cleanInProgress && left) {                            // before, at the first switch
                 p.returnBufId = cur;
                 p.pendingCleanId = p.prevBuf;
                 p.cleanInProgress = true;
@@ -666,10 +672,26 @@ int main() {
             p.viewStyles = false;
             onDocumentSwitched(ed, p);
         };
+        // MIRROR: cleanLeftDocument()
+        auto cleanLeftDocument = [&](Editor& ed, Panel& p) {
+            const int cur = ed.buf(), index = ed.active;
+            if (p.prevBuf == cur) return;
+            const int leftIndex = ed.indexOf(p.prevBuf);
+            if (leftIndex >= 0 && p.padBufs.count(p.prevBuf) != 0) {
+                p.cycleActive = true;                            // DocCycleGuard
+                activate(ed, p, leftIndex);
+                p.padBufs.erase(p.prevBuf);
+                activate(ed, p, index);
+                p.cycleActive = false;
+            }
+            p.prevBuf = cur;
+            onDocumentSwitched(ed, p);
+        };
         auto drain = [&](Editor& ed, Panel& p) {                 // message loop
             while (!ed.posted.empty()) {
                 const int target = ed.posted.front();
                 ed.posted.erase(ed.posted.begin());
+                if (target == LEFT) { cleanLeftDocument(ed, p); continue; }
                 const int idx = ed.indexOf(target);
                 if (idx >= 0) activate(ed, p, idx);
             }
@@ -708,6 +730,7 @@ int main() {
         const std::vector<int> tabs{ 11, 22, 33 };
         Editor edB{ tabs, 2, {} };
         Panel  pB;
+        pB.hop = true;
         pB.prevBuf = 33; pB.padBufs = { 33 }; pB.marks = { 33 }; pB.delimMapOf = 33;
         run(edB, pB, /*gated=*/false);
         CHECK("S7 before: the run ends on the first tab, not the user's",
@@ -728,7 +751,7 @@ int main() {
         CHECK("S7 now: highlight, sort state and padding of the user's document survive",
               pN.marks.count(33) == 1 && pN.sorted && pN.padBufs.count(33) == 1);
         CHECK("S7 now: the run left no document switch behind",
-              pN.prevBuf == 33 && !pN.docSwitched && !pN.cleanInProgress);
+              pN.prevBuf == 33 && !pN.docSwitched);
 
         // Without the rebuild the flags would lie: padding in the text, no stops
         Editor edL{ tabs, 2, {} };
@@ -740,11 +763,11 @@ int main() {
         CHECK("S7 now: stops and styles are rebuilt for the document returned to",
               pN.viewStops && pN.viewStyles);
 
-        // The machine itself still works: a real switch cleans the padding
+        // A real switch still cleans the padding of the document left
         activate(edN, pN, 0);
         drain(edN, pN);
-        CHECK("S7 now: a later user switch still cleans the padding",
-              pN.padBufs.empty() && edN.buf() == 11 && pN.docSwitched);
+        CHECK("S7 now: a later user switch still cleans the padding, the user stays where he went",
+              pN.padBufs.empty() && edN.buf() == 11 && pN.docSwitched && pN.prevBuf == 11);
     }
 
     std::printf("\n=== S8 one hidden view for all Files runs ===\n\n");
@@ -852,7 +875,7 @@ int main() {
                 if (e.highlight) e.highlightedSpec = e.panelSpec;
             }
         };
-        // MIRROR: handleFindInFiles in column mode: validateDelimiterData, delimiters per file, discardDelimiterSnapshot
+        // MIRROR: handleFindInFiles in column mode: the fields once, delimiters per file, ColumnLayout::discard
         auto filesRun = [](EditorM& e) { e.parsedSpec = e.panelSpec; e.positionsEmpty = true; e.stale = true; };
         enum class Mode { Editor, Docs, Files };
         // MIRROR: IDC_FIND_ALL_BUTTON and IDC_REPLACE_ALL_BUTTON, editor's delimiters read before the run?
@@ -989,7 +1012,7 @@ int main() {
             ++r.replaced;
             if (aborts) r.aborted = true;
             if (modifies && changedOnDisk) return false;   // FileLoad::unchangedSince before writing
-            ++r.counted;                                   // accumulateListTotals
+            ++r.counted;                                   // RunResult::add
             if (modifies) ++r.written;
             return true;
         };

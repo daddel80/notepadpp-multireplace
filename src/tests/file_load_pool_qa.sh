@@ -34,14 +34,11 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 src="$here/.."
 work="${1:-${TMPDIR:-/tmp}/file_load_pool_qa}"
-mkdir -p "$work/linux" "$work/winstub"
-
-# Encoding.h includes <windows.h>; on Linux the pool needs only these two from it
-printf '#pragma once\ntypedef unsigned int UINT;\n#define CP_ACP 0\n' > "$work/linux/windows.h"
+mkdir -p "$work/winstub"
 
 for san in thread address,undefined; do
     exe="$work/selftest_${san%%,*}"
-    g++ -std=c++17 -O1 -g -Wall -Wextra -fsanitize="$san" -pthread -I"$work/linux" -I"$src" \
+    g++ -std=c++17 -O1 -g -Wall -Wextra -fsanitize="$san" -pthread -I"$src" \
         "$here/file_load_pool_qa.cpp" "$src/FileLoadPool.cpp" -o "$exe"
     "$exe"
 done

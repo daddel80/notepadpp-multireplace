@@ -86,14 +86,14 @@ inline int buildSearchFlags(bool wholeWord, bool matchCase, bool regex,
 struct SearchContext {
     std::string findText = "";      // search string in Scintilla encoding
     int searchFlags = 0;            // Search flags (e.g., SCFIND_MATCHCASE, SCFIND_WHOLEWORD, etc.)
-    sptr_t docLength = 0;          // Cached document length
+    sptr_t docLength = 0;           // Cached document length
     int cachedCodepage = -1;        // Cached document codepage (-1 = not set, use SCI_GETCODEPAGE)
     bool isColumnMode = false;      // Cached state: true if Column Mode is active
     bool isSelectionMode = false;   // Cached state: true if Selection Mode is active
     bool retrieveFoundText = false; // If true, retrieve the found text from Scintilla
     bool highlightMatch = false;    // If true, highlight the found match
     bool useStoredSelections = false; // If true, use the remembered area instead of current selection
-    sptr_t skipEmptyAt = -1;       // Find Previous: an empty hit here is the current position and is not returned
+    sptr_t skipEmptyAt = -1;        // Find Previous: an empty hit here is the current position and is not returned
 };
 
 struct SearchResult {

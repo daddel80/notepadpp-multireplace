@@ -47,7 +47,7 @@
 //
 // Mirrors verbatim:
 //   Encoding::isValidUTF8              (Encoding.cpp)
-//   codepageForLoadedFile              (MultiReplacePanel.cpp)
+//   FileLoad::codepageFor              (FileLoad.h)
 //
 // Build: g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined
 //        -o rawbytes_codepage_qa rawbytes_codepage_qa.cpp
@@ -138,7 +138,7 @@ static LoadOutcome simulateLoad(const std::string& raw)
     return out;
 }
 
-// -------------------------- VERBATIM: codepageForLoadedFile (MultiReplacePanel.cpp)
+// -------------------------- as FileLoad::codepageFor (FileLoad.h)
 static constexpr int SC_CP_UTF8_ = 65001;
 static int codepageForLoadedFile(bool isRawBytes, const Encoding::EncodingInfo& enc)
 {

@@ -115,7 +115,7 @@
 
 #include "Scintilla.h"   // MultiReplace's: SCI_*, STYLE_*, INDIC_*, SC_FOLD*
 
-// Regex execution flags of Notepad++'s Boost bridge, as MultiReplacePanel.h defines them
+// Regex execution flags of Notepad++'s Boost bridge, as SearchCore.h defines them
 constexpr int SCFIND_REGEXP_SKIPCRLFASONE = 0x08000000;
 constexpr int SCFIND_REGEXP_EMPTYMATCH_ALL = 0x40000000;
 

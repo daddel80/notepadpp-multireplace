@@ -291,7 +291,7 @@ struct SciDoc {
     }
 };
 
-// MultiReplacePanel.h
+// SearchCore.h
 constexpr int SKIPCRLFASONE = 0x08000000;
 constexpr int EMPTYMATCH_ALL = 0x40000000;
 
@@ -299,7 +299,7 @@ struct Query {
     const char* key;    // for --queries
     const char* name;
     std::string text;
-    int flags;          // MultiReplace::buildSearchFlags(wholeWord false, matchCase true, regex, false, false)
+    int flags;          // buildSearchFlags(wholeWord false, matchCase true, regex, false, false)
 };
 
 static std::vector<Query> queries()

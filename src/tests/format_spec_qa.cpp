@@ -38,6 +38,11 @@
 #include <iostream>
 #include <string>
 
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
 namespace {
 
 int passed = 0;
@@ -95,6 +100,14 @@ void checkText(const std::wstring& specText, const std::string& value,
                      specText.c_str(), got.c_str(), label);
     }
     ++passed;
+}
+
+// A day or month as Windows names it in the user's language
+std::wstring userName(LCTYPE which)
+{
+    wchar_t name[80] = {};
+    GetLocaleInfoEx(LOCALE_NAME_USER_DEFAULT, which, name, 80);
+    return name;
 }
 
 void checkDefault(double value, const std::string& expected, const char* label)
@@ -474,9 +487,9 @@ int main(int argc, char** argv) {
         }
     }
 
-    // More date edge cases
-    check(L"d:utc:%A",              0.0,          L"Thursday",           "date weekday name (epoch=Thu)");
-    check(L"d:utc:%B",              0.0,          L"January",            "date month name");
+    // More date edge cases; the names are those of the user's language
+    check(L"d:utc:%A",              0.0,          userName(LOCALE_SDAYNAME4),   "date weekday name (epoch=Thu)");
+    check(L"d:utc:%B",              0.0,          userName(LOCALE_SMONTHNAME1), "date month name");
     check(L"d:utc:%j",              0.0,          L"001",                "date day of year");
 
     // Y2038 boundary: 2147483647 = 2038-01-19 03:14:07 UTC (last 32-bit signed)

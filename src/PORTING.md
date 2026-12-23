@@ -36,7 +36,7 @@ These compile without any Windows header. A port that can build C++ takes them a
 | Search | `OnePassHits`, `LiteralPrefilter.h`, `NumberRanges.h`, `ExtendedEscapes.h`, `HitNavigation.h`, `DocScope.h` |
 | CSV | `ColumnLayout`, `CSVLine.h`, `CSVDocState`, `ColumnTabs`, `LineOrder` |
 | Marks in the editor | `ReplaceMarks`, `MarkMatches`, `SelectionFrame`, `EditorIndicators`, `EditorPalette`, `SciIndicators.h` |
-| Formula engines | `engine/` (all but `IFormulaEngine.cpp`), `exprtk/`, Lua and ExprTk |
+| Formula engines | `engine/` (all but `IFormulaEngine.cpp`), `exprtk/`, `LuaEmbedded.h`, Lua and ExprTk |
 | Files | `FileLoadPool`, `Encoding.h`, `FileLoad.h` |
 | Other | `LanguageMapping`, `NumericToken`, `TabStripLayout`, `UndoRedoManager`, `TextReplaceAnimation.h` |
 

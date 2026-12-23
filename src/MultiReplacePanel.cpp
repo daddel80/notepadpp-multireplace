@@ -37,7 +37,6 @@
 #include "DirectoryWalk.h"
 #include "DPIManager.h"
 #include "Encoding.h"
-#include "ExtendedEscapes.h"
 #include "FileDialogUtil.h"
 #include "FileLoad.h"
 #include "FileLoadPool.h"
@@ -52,7 +51,6 @@
 #include "Notepad_plus_msgs.h"
 #include "NppStyleKit.h"
 #include "NumericToken.h"
-#include "OnePassHits.h"
 #include "PluginDefinition.h"
 #include "ResultDock.h"
 #include "Scintilla.h"
@@ -4302,8 +4300,6 @@ void MultiReplace::replaceAllInOpenedDocs()
         if (options.columnMode && !loadDelimitersForScan(target.sci, options.columns)) return false;
         _selectionScope.clear();
 
-        // The document's run converts the column input once more
-        if (options.columnMode && !parseColumnAndDelimiterData(target.sci, options.columns)) return false;
         run.document.reset(countedEntries(options));
         const bool completed = replaceInDocument(target, options, run);
         waitForDebugWindowClose();
@@ -5092,7 +5088,6 @@ bool MultiReplace::readCurrentRowColumnByName(const std::string& headerName,
 // ---------------------------------------------------------------------
 // Engine pipeline helpers
 // ---------------------------------------------------------------------
-// Collect per-match variables into the engine-agnostic FormulaVars.
 
 // Active tab's engine, created on first call; nullptr on failure.
 MultiReplaceEngine::IFormulaEngine* MultiReplace::getActiveEngine()
@@ -5621,9 +5616,6 @@ void MultiReplace::handleReplaceInFiles() {
 
     if (options.useList) {
         resetCountColumns();
-    }
-
-    if (options.useList) {
         startRunTotals(run.total, /*replaces=*/true);
     }
 
@@ -5716,10 +5708,6 @@ void MultiReplace::handleReplaceInFiles() {
         pool = startLoadPool(std::move(onDisk), loadOptions, std::move(prefilter), workers);
     }
 
-    // Each document's run converts the column input once more
-    auto columnsParsed = [&](const SciBinding& doc) { return !options.columnMode || parseColumnAndDelimiterData(doc, options.columns); };
-
-
     // Open document: replace in the editor, like Replace All on that document.
     // A document that was clean is saved afterwards (N++ parity, no reload
     // prompt); one with unsaved edits is left for the user to save, so nothing
@@ -5740,7 +5728,7 @@ void MultiReplace::handleReplaceInFiles() {
         _selectionScope.clear();
 
         run.document.reset(countedEntries(options));
-        const bool stopped = !(columnsParsed(target.sci) && replaceInDocument(target, options, run));
+        const bool stopped = !replaceInDocument(target, options, run);
         if (stopped) { run.cancelRequested = true; aborted = true; }
 
         if (!stopped && run.document.replaced > 0 && run.document.lossy) {
@@ -5771,7 +5759,7 @@ void MultiReplace::handleReplaceInFiles() {
         if (options.columnMode && !loadDelimitersForScan(target.sci, options.columns)) { aborted = true; return true; }
 
         run.document.reset(countedEntries(options));
-        if (!(columnsParsed(target.sci) && replaceInDocument(target, options, run))) {
+        if (!replaceInDocument(target, options, run)) {
             run.cancelRequested = true; aborted = true;
             return true;   // a run that stopped in the file leaves it as it was
         }
