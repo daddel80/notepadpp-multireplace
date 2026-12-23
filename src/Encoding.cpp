@@ -38,6 +38,12 @@ namespace Encoding {
         return (static_cast<double>(ascii) / (len ? len : 1)) >= threshold;
     }
 
+    // From pos on the first place between two characters: a byte below 0x40 is no second half in any CJK code page
+    static inline int characterStart(const char* data, int len, int pos) {
+        while (pos > 0 && pos < len && static_cast<unsigned char>(data[pos - 1]) >= 0x40) ++pos;
+        return pos;
+    }
+
     static inline void pickSamples(const char* base, int len,
         const char*& s1, int& n1,
         const char*& s2, int& n2,
@@ -45,14 +51,15 @@ namespace Encoding {
     {
         const int cap = maxKB * 1024;
         s1 = base;
-        n1 = (len > cap) ? cap : len;
+        n1 = (len > cap) ? characterStart(base, len, cap) : len;
         s2 = nullptr;
         n2 = 0;
 
         // Optional middle slice for very large files
         if (len > cap * 3) {
-            s2 = base + (len / 2);
-            n2 = (std::min)(cap, len - (len / 2));
+            const int from = characterStart(base, len, len / 2);
+            s2 = base + from;
+            n2 = characterStart(base, len, (std::min)(from + cap, len)) - from;
         }
     }
 
@@ -136,18 +143,41 @@ namespace Encoding {
         return std::memcmp(back.data(), data, len) == 0;
     }
 
-    // Quick DBCS plausibility: count lead+trail pairs for a given code page.
-    static int dbcsPairScore(const char* data, int len, UINT cp) {
-        int score = 0;
-        for (int i = 0; i < len; ++i) {
-            unsigned char b = static_cast<unsigned char>(data[i]);
-            if (IsDBCSLeadByteEx(cp, b)) {
-                if (i + 1 < len) { ++score; ++i; }
-            }
+    // The common characters of a CJK code page: punctuation, kana, hangul, the first level of the ideographs
+    static bool isCommonDBCS(UINT cp, unsigned char lead, unsigned char trail) {
+        switch (cp) {
+        case 932: return (lead >= 0x81 && lead <= 0x83) || (lead >= 0x88 && lead <= 0x97);
+        case 936: return trail >= 0xA1 && ((lead >= 0xA1 && lead <= 0xA3) || (lead >= 0xB0 && lead <= 0xD7));
+        case 949: return trail >= 0xA1 && ((lead >= 0xA1 && lead <= 0xA3) || (lead >= 0xB0 && lead <= 0xC8));
+        case 950: return lead >= 0xA1 && lead <= 0xC6;
+        default:  return false;
         }
-        return score;
     }
 
+    static inline bool isASCIILetter(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+
+    // How a text reads in a CJK code page. That its pairs are valid proves nothing, an umlaut and the letter behind it
+    // are a pair as well. Real text consists of common characters, and they are not nearly all inside ASCII words.
+    struct DBCSText {
+        int pairs = 0;
+        int common = 0;
+        int runs = 0;       // pairs side by side
+        int inWords = 0;    // runs with an ASCII letter right before or behind them
+
+        void read(const char* data, int len, UINT cp) {
+            const auto isPair = [&](int i) { return i + 1 < len && static_cast<unsigned char>(data[i]) >= 0x80 && IsDBCSLeadByteEx(cp, static_cast<BYTE>(data[i])); };
+            for (int i = 0; i < len; ++i) {
+                if (!isPair(i)) continue;
+                const bool wordBefore = i > 0 && isASCIILetter(data[i - 1]);
+                for (; isPair(i); i += 2, ++pairs)
+                    if (isCommonDBCS(cp, static_cast<unsigned char>(data[i]), static_cast<unsigned char>(data[i + 1]))) ++common;
+                ++runs;
+                if (wordBefore || (i < len && isASCIILetter(data[i]))) ++inWords;
+            }
+        }
+        double commonShare() const { return pairs > 0 ? static_cast<double>(common) / pairs : 0.0; }
+        bool plausible() const { return pairs >= 3 && commonShare() >= 0.85 && inWords * 3 <= runs * 2; }
+    };
 
     UINT autoDetectANSICodepage(const char* data, int len, UINT acp, const DetectOptions& opt) {
         if (!data || len <= 0) return acp;
@@ -159,19 +189,20 @@ namespace Encoding {
         const char* s1; int n1; const char* s2; int n2;
         pickSamples(data, len, s1, n1, s2, n2, static_cast<int>(opt.sampleKB));
 
-        // 1) Probe CJK first ONLY if we see plausible DBCS structure
-        static const UINT cjk[] = { 932u, 936u, 949u, 950u };
-        constexpr int MIN_DBCS_PAIRS = 3;
-
-        for (UINT cp : cjk) {
-            int score1 = dbcsPairScore(s1, n1, cp);
-            int score2 = (!s2 || n2 <= 0) ? 0 : dbcsPairScore(s2, n2, cp);
-            if (score1 + score2 >= MIN_DBCS_PAIRS) {
-                bool ok1 = roundtripLossless(s1, n1, cp);
-                bool ok2 = (!s2 || n2 <= 0) ? true : roundtripLossless(s2, n2, cp);
-                if (ok1 && ok2) return cp;
-            }
+        // 1) The CJK page the text reads best in, the one of the system first. Hangul is common in 936 as well, so 949
+        //    comes before it.
+        double best = 0.0;
+        UINT found = acp;
+        for (UINT cp : { acp, 949u, 932u, 936u, 950u }) {
+            DBCSText text;
+            text.read(s1, n1, cp);
+            if (s2 && n2 > 0) text.read(s2, n2, cp);
+            if (!text.plausible() || text.commonShare() <= best) continue;
+            if (!roundtripLossless(s1, n1, cp) || (s2 && n2 > 0 && !roundtripLossless(s2, n2, cp))) continue;
+            best = text.commonShare();
+            found = cp;
         }
+        if (best > 0.0) return found;
 
         // 2) Optional extras (only if caller set them)
         for (UINT cp : opt.extraANSICandidates) {
