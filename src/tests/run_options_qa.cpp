@@ -20,7 +20,7 @@
 // Appropriate Legal Notices and not be passed off as the original. Please
 // name MultiReplace for ideas too.
 
-// QA for RunOptions: what each of the seven runs makes of the controls. The table below names the rule per run,
+// QA for RunOptions: what each command makes of the controls. The table below names the rule per command,
 // makeRunOptions() has to give it for every state of the controls.
 // Build: g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined -I.. run_options_qa.cpp -o run_options_qa
 #include <cstdio>
@@ -53,16 +53,20 @@ namespace {
         bool quietSkip;
         bool history;
         bool colors;
+        bool stays;
     };
 
     const Rule RULES[] = {
-        { RunKind::ReplaceAll,     "Replace All",          true,  true,  true,  true,  false, true,  false },
-        { RunKind::ReplaceInDocs,  "Replace All in Docs",  true,  true,  false, true,  true,  false, false },
-        { RunKind::ReplaceInFiles, "Replace in Files",     false, false, false, true,  false, false, false },
-        { RunKind::FindAll,        "Find All",             true,  true,  true,  false, false, false, false },
-        { RunKind::FindInDocs,     "Find All in Docs",     true,  false, false, false, false, false, false },
-        { RunKind::FindInFiles,    "Find in Files",        false, false, false, false, false, false, false },
-        { RunKind::MarkAll,        "Mark",                 true,  true,  true,  false, false, false, true  },
+        { RunKind::ReplaceAll,     "Replace All",          true,  true,  true,  true,  false, true,  false, false },
+        { RunKind::ReplaceInDocs,  "Replace All in Docs",  true,  true,  false, true,  true,  false, false, false },
+        { RunKind::ReplaceInFiles, "Replace in Files",     false, false, false, true,  false, false, false, false },
+        { RunKind::FindAll,        "Find All",             true,  true,  true,  false, false, false, false, false },
+        { RunKind::FindInDocs,     "Find All in Docs",     true,  false, false, false, false, false, false, false },
+        { RunKind::FindInFiles,    "Find in Files",        false, false, false, false, false, false, false, false },
+        { RunKind::MarkAll,        "Mark",                 true,  true,  true,  false, false, false, true,  false },
+        { RunKind::Replace,        "Replace",              true,  true,  false, false, false, false, false, true  },
+        { RunKind::FindNext,       "Find Next",            true,  true,  false, false, false, false, false, false },
+        { RunKind::FindPrevious,   "Find Previous",        true,  true,  false, false, false, false, false, false },
     };
 
     struct Typed {
@@ -84,7 +88,7 @@ namespace {
 int main()
 {
     for (const Rule& rule : RULES) {
-        for (unsigned bits = 0; bits < 256; ++bits) {
+        for (unsigned bits = 0; bits < 512; ++bits) {
             for (const Typed& typed : TYPED) {
                 UiState ui;
                 ui.kind = rule.kind;
@@ -96,6 +100,7 @@ int main()
                 ui.allFromCursor = (bits & 32) != 0;
                 ui.replaceAtMatches = (bits & 64) != 0;
                 ui.listColorsForMarking = (bits & 128) != 0;
+                ui.stayAfterReplace = (bits & 256) != 0;
                 ui.matchSelection = typed.text;
                 ui.fields.findText = L"find";
                 ui.fields.replaceText = L"replace";
@@ -109,7 +114,7 @@ int main()
                 check(options.single.findText == L"find" && options.single.replaceText == L"replace"
                     && options.single.regex == ui.fields.regex, at + ": the entry of the input fields");
 
-                check(options.selectionRequested == ui.selectionScope, at + ": the Selection radio is known to every run");
+                check(options.selectionRequested == ui.selectionScope, at + ": the Selection radio is known to every command");
                 check(options.inSelection == (rule.selection && ui.selectionScope), at + ": matches inside the area");
                 check(options.storedSelection == (rule.stored && ui.selectionScope), at + ": remembered area");
                 check(options.columnMode == ui.columnScope && options.columns.columns == L"1,2"
@@ -122,6 +127,7 @@ int main()
                 check(options.quietSkip == rule.quietSkip, at + ": a document that cannot be processed");
                 check(options.recordHistory == rule.history, at + ": history of the input fields");
                 check(options.listColors == (rule.colors && ui.useList && ui.listColorsForMarking), at + ": list colors");
+                check(options.stayAfterReplace == (rule.stays && ui.stayAfterReplace), at + ": no step to the next match");
 
                 const MatchSelection::State wanted = !rule.replaces || !ui.replaceAtMatches ? MatchSelection::State::Off : typed.state;
                 check(options.matches.state == wanted, at + ": replace at matches");

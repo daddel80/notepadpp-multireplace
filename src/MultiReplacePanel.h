@@ -1436,7 +1436,7 @@ private:
     bool runReplaceMarksMenu(UINT id);
     SelectionFrame::Send docSend() const;
     static SelectionFrame::Send viewSend(HWND hSci);
-    std::wstring getSelectionScopeSuffix();
+    std::wstring getSelectionScopeSuffix(const RunOptions& options);
 
 #pragma endregion
 

@@ -4180,7 +4180,7 @@ UiState MultiReplace::readUiState(RunKind kind) const
     if (!ui.useList) {
         ui.fields = buildItemDataFromDialogOptions();
         ui.fields.findText = getTextFromDialogItem(_hSelf, IDC_FIND_EDIT);
-        if (replaces) ui.fields.replaceText = getTextFromDialogItem(_hSelf, IDC_REPLACE_EDIT);
+        if (replaces || kind == RunKind::Replace) ui.fields.replaceText = getTextFromDialogItem(_hSelf, IDC_REPLACE_EDIT);
     }
 
     // A search over files takes no area from the editor; Replace in Files still checks the radio
@@ -4196,6 +4196,7 @@ UiState MultiReplace::readUiState(RunKind kind) const
         ui.replaceAtMatches = (IsDlgButtonChecked(_hSelf, IDC_REPLACE_AT_MATCHES_CHECKBOX) == BST_CHECKED);
         if (ui.replaceAtMatches) ui.matchSelection = getTextFromDialogItem(_hSelf, IDC_REPLACE_HIT_EDIT);
     }
+    ui.stayAfterReplace = _stayAfterReplaceEnabled;
     if (kind == RunKind::MarkAll) {
         ui.bookmarkMatches = (IsDlgButtonChecked(_hSelf, IDC_BOOKMARK_MATCHES_CHECKBOX) == BST_CHECKED);
     }
@@ -4606,15 +4607,16 @@ bool MultiReplace::replaceInDocument(DocTarget& target, const RunOptions& option
 
 void MultiReplace::handleReplaceButton() {
 
+    const RunOptions options = makeRunOptions(readUiState(RunKind::Replace));
     RunState run;
     ActiveRun active(*this, run);
     run.showEntry = [this](size_t entry) { selectListItem(entry); };
-    run.document.reset(_useListEnabled ? _replaceListData.size() : 0);
+    run.document.reset(countedEntries(options));
     const ShowRunCounts show{ *this, run.document };
     // The list is redrawn inside this click, it has to hold the counts by then
     const auto refreshCounts = [&] { applyRunCounts(run.document); refreshUIListView(); };
 
-    if (!validateDelimiterData()) {
+    if (options.columnMode && !parseColumnAndDelimiterData(binding(), options.columns)) {
         return;
     }
 
@@ -4629,14 +4631,14 @@ void MultiReplace::handleReplaceButton() {
     // Safety: Selection mode with no selection and no stored scope -> do nothing.
     // hasAnyNonEmptySelection() covers rectangular selections whose first
     // sub-selection may be zero-length (Scintilla quirk for column mode).
-    if (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED) {
+    if (options.selectionRequested) {
         if (!core.hasAnyNonEmptySelection() && !hasSelectionScope()) {
             showStatusMessage(LM.get(L"status_no_selection"), MessageStatus::Error, true);
             return;
         }
     }
 
-    if (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED) updateSelectionScope();
+    if (options.selectionRequested) updateSelectionScope();
 
     // First check if the document is read-only
     LRESULT isReadOnly = send(SCI_GETREADONLY, 0, 0);
@@ -4650,15 +4652,13 @@ void MultiReplace::handleReplaceButton() {
     // Read Filename and Path for the formula engine
     nameTarget(target);
 
-    bool wrapAroundEnabled = (IsDlgButtonChecked(_hSelf, IDC_WRAP_AROUND_CHECKBOX) == BST_CHECKED);
-
     SearchResult searchResult;
     searchResult.pos = -1;
     searchResult.length = 0;
     searchResult.foundText = "";
 
     // The Selection scope starts at its first range, otherwise the current selection counts
-    const SelectionInfo selection = (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED)
+    const SelectionInfo selection = options.inSelection
         ? core.getSelectionInfo(false) : core.getCurrentSelectionInfo();
     Sci_Position newPos = (selection.length > 0) ? selection.startPos : send(SCI_GETCURRENTPOS, 0, 0);
 
@@ -4666,13 +4666,13 @@ void MultiReplace::handleReplaceButton() {
 
     SearchContext context;
     context.docLength = send(SCI_GETLENGTH, 0, 0);
-    context.isColumnMode = (IsDlgButtonChecked(_hSelf, IDC_COLUMN_MODE_RADIO) == BST_CHECKED);
-    context.isSelectionMode = (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED);
-    context.useStoredSelections = context.isSelectionMode;
+    context.isColumnMode = options.columnMode;
+    context.isSelectionMode = options.inSelection;
+    context.useStoredSelections = options.storedSelection;
     context.retrieveFoundText = true;
     context.highlightMatch = true;
 
-    if (_useListEnabled) {
+    if (options.useList) {
         if (_replaceListData.empty()) {
             showStatusMessage(LM.get(L"status_add_values_or_uncheck"), MessageStatus::Error);
             return;
@@ -4717,17 +4717,17 @@ void MultiReplace::handleReplaceButton() {
             }
         }
 
-        if (!(wasReplaced && _stayAfterReplaceEnabled)) {
+        if (!(wasReplaced && options.stayAfterReplace)) {
             searchResult = core.performListSearchForward(_replaceListData, newPos, matchIndex, context, replacedEntry);
 
-            if (searchResult.pos < 0 && wrapAroundEnabled) {
+            if (searchResult.pos < 0 && options.wrapAround) {
                 searchResult = core.performListSearchForward(_replaceListData, 0, matchIndex, context);
             }
         }
 
         // Build and show message based on results
         if (wasReplaced) {
-            if (_stayAfterReplaceEnabled) {
+            if (options.stayAfterReplace) {
                 refreshCounts();
                 showStatusMessage(LM.get(L"status_replace_one"), MessageStatus::Success);
             }
@@ -4754,14 +4754,7 @@ void MultiReplace::handleReplaceButton() {
         }
     }
     else {
-        ReplaceItemData replaceItem;
-        replaceItem.findText = getTextFromDialogItem(_hSelf, IDC_FIND_EDIT);
-        replaceItem.replaceText = getTextFromDialogItem(_hSelf, IDC_REPLACE_EDIT);
-        replaceItem.wholeWord = (IsDlgButtonChecked(_hSelf, IDC_WHOLE_WORD_CHECKBOX) == BST_CHECKED);
-        replaceItem.matchCase = (IsDlgButtonChecked(_hSelf, IDC_MATCH_CASE_CHECKBOX) == BST_CHECKED);
-        replaceItem.formulaSupport = (IsDlgButtonChecked(_hSelf, IDC_FORMULA_SUPPORT_CHECKBOX) == BST_CHECKED);
-        replaceItem.regex = (IsDlgButtonChecked(_hSelf, IDC_REGEX_RADIO) == BST_CHECKED);
-        replaceItem.extended = (IsDlgButtonChecked(_hSelf, IDC_EXTENDED_RADIO) == BST_CHECKED);
+        const ReplaceItemData& replaceItem = options.single;
 
         addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_FIND_EDIT), replaceItem.findText);
         addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_REPLACE_EDIT), replaceItem.replaceText);
@@ -4787,16 +4780,16 @@ void MultiReplace::handleReplaceButton() {
             context.docLength = send(SCI_GETLENGTH); // Update after replacement changed document size
         }
 
-        if (!(wasReplaced && _stayAfterReplaceEnabled)) {
+        if (!(wasReplaced && options.stayAfterReplace)) {
             searchResult = wasReplaced ? core.performSearchForward(context, newPos) : core.performFirstSearch(context, newPos);
 
-            if (searchResult.pos < 0 && wrapAroundEnabled) {
+            if (searchResult.pos < 0 && options.wrapAround) {
                 searchResult = core.performFirstSearch(context, 0);
             }
         }
 
         if (wasReplaced) {
-            if (_stayAfterReplaceEnabled) {
+            if (options.stayAfterReplace) {
                 showStatusMessage(LM.get(L"status_replace_one"), MessageStatus::Success);
             }
             else if (searchResult.pos >= 0) {
@@ -6650,7 +6643,8 @@ void MultiReplace::handleFindInFiles() {
 
 void MultiReplace::handleFindNextButton() {
 
-    if (!validateDelimiterData()) {
+    const RunOptions options = makeRunOptions(readUiState(RunKind::FindNext));
+    if (options.columnMode && !parseColumnAndDelimiterData(binding(), options.columns)) {
         return;
     }
 
@@ -6659,28 +6653,27 @@ void MultiReplace::handleFindNextButton() {
 
     // Safety: Selection mode with no selection and no stored scope -> do nothing.
     // hasAnyNonEmptySelection() is rectangular-safe.
-    if (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED) {
+    if (options.selectionRequested) {
         if (!core.hasAnyNonEmptySelection() && !hasSelectionScope()) {
             showStatusMessage(LM.get(L"status_no_selection"), MessageStatus::Error, true);
             return;
         }
     }
 
-    if (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED) updateSelectionScope();
+    if (options.selectionRequested) updateSelectionScope();
 
     // Selection mode requires valid scope
-    if (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED && _selectionScope.empty()) {
+    if (options.selectionRequested && _selectionScope.empty()) {
         showStatusMessage(LM.get(L"status_select_area_first"), MessageStatus::Error, true);
         return;
     }
 
     size_t matchIndex = std::numeric_limits<size_t>::max();
-    bool wrapAroundEnabled = (IsDlgButtonChecked(_hSelf, IDC_WRAP_AROUND_CHECKBOX) == BST_CHECKED);
     SelectionInfo selection = core.getSelectionInfo(false);
 
     // Determine the starting search position for forward search
     Sci_Position searchPos;
-    if (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED && selection.length > 0) {
+    if (options.inSelection && selection.length > 0) {
         bool isFollowUpSearch = (static_cast<LRESULT>(selection.startPos) == _lastFindResult.start &&
             static_cast<LRESULT>(selection.endPos) == _lastFindResult.end);
         // Follow-up search: start AFTER last find. New selection: start at BEGINNING.
@@ -6694,13 +6687,13 @@ void MultiReplace::handleFindNextButton() {
     // Initialize SearchContext
     SearchContext context;
     context.docLength = send(SCI_GETLENGTH, 0, 0);
-    context.isColumnMode = (IsDlgButtonChecked(_hSelf, IDC_COLUMN_MODE_RADIO) == BST_CHECKED);
-    context.isSelectionMode = (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED);
-    context.useStoredSelections = context.isSelectionMode;
+    context.isColumnMode = options.columnMode;
+    context.isSelectionMode = options.inSelection;
+    context.useStoredSelections = options.storedSelection;
     context.retrieveFoundText = true;
     context.highlightMatch = true;
 
-    if (_useListEnabled) {
+    if (options.useList) {
         if (_replaceListData.empty()) {
             showStatusMessage(LM.get(L"status_add_values_or_uncheck"), MessageStatus::Error);
             return;
@@ -6712,13 +6705,13 @@ void MultiReplace::handleFindNextButton() {
 
         // The next hit of the list, with the complete SearchContext
         SearchResult result = walkListHits(core, true, searchPos, false, false, matchIndex, context);
-        if (result.pos < 0 && wrapAroundEnabled) {
+        if (result.pos < 0 && options.wrapAround) {
             result = walkListHits(core, true, 0, false, true, matchIndex, context);
             if (result.pos >= 0) {
                 updateCountColumns(matchIndex, 1);
                 refreshUIListView();
                 selectListItem(matchIndex);
-                showStatusMessage(LM.get(L"status_wrapped_to_first") + getSelectionScopeSuffix(), MessageStatus::Success);
+                showStatusMessage(LM.get(L"status_wrapped_to_first") + getSelectionScopeSuffix(options), MessageStatus::Success);
                 return;
             }
         }
@@ -6733,19 +6726,13 @@ void MultiReplace::handleFindNextButton() {
         }
     }
     else {
-        // Read search text and check search options
-        std::wstring findText = getTextFromDialogItem(_hSelf, IDC_FIND_EDIT);
-        addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_FIND_EDIT), findText);
+        addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_FIND_EDIT), options.single.findText);
 
-        // Determine if extended mode is active
-        bool isExtended = (IsDlgButtonChecked(_hSelf, IDC_EXTENDED_RADIO) == BST_CHECKED);
-        context.findText = core.convertAndExtendW(findText, isExtended);
-
-        // Set search flags
+        context.findText = core.convertAndExtendW(options.single.findText, options.single.extended);
         context.searchFlags = buildSearchFlags(
-            IsDlgButtonChecked(_hSelf, IDC_WHOLE_WORD_CHECKBOX) == BST_CHECKED,
-            IsDlgButtonChecked(_hSelf, IDC_MATCH_CASE_CHECKBOX) == BST_CHECKED,
-            IsDlgButtonChecked(_hSelf, IDC_REGEX_RADIO) == BST_CHECKED,
+            options.single.wholeWord,
+            options.single.matchCase,
+            options.single.regex,
             /*dotMatchesNL=*/false, /*isReplaceAll=*/false);
 
         // Set search flags before calling `performSearchForward`
@@ -6753,10 +6740,10 @@ void MultiReplace::handleFindNextButton() {
 
         // Perform forward search
         SearchResult result = core.performSearchForward(context, searchPos);
-        if (result.pos < 0 && wrapAroundEnabled) {
+        if (result.pos < 0 && options.wrapAround) {
             result = core.performSearchForward(context, 0);
             if (result.pos >= 0) {
-                showStatusMessage(LM.get(L"status_wrapped_to_first") + getSelectionScopeSuffix(), MessageStatus::Success);
+                showStatusMessage(LM.get(L"status_wrapped_to_first") + getSelectionScopeSuffix(options), MessageStatus::Success);
                 return;
             }
         }
@@ -6764,14 +6751,15 @@ void MultiReplace::handleFindNextButton() {
             showStatusMessage(L"", MessageStatus::Success);
         }
         else {
-            showStatusMessage(LM.get(L"status_no_matches_found_for", { findText }), MessageStatus::Error, true);
+            showStatusMessage(LM.get(L"status_no_matches_found_for", { options.single.findText }), MessageStatus::Error, true);
         }
     }
 }
 
 void MultiReplace::handleFindPrevButton() {
 
-    if (!validateDelimiterData()) {
+    const RunOptions options = makeRunOptions(readUiState(RunKind::FindPrevious));
+    if (options.columnMode && !parseColumnAndDelimiterData(binding(), options.columns)) {
         return;
     }
 
@@ -6780,22 +6768,20 @@ void MultiReplace::handleFindPrevButton() {
 
     // Safety: Selection mode with no selection and no stored scope -> do nothing.
     // hasAnyNonEmptySelection() is rectangular-safe.
-    if (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED) {
+    if (options.selectionRequested) {
         if (!core.hasAnyNonEmptySelection() && !hasSelectionScope()) {
             showStatusMessage(LM.get(L"status_no_selection"), MessageStatus::Error, true);
             return;
         }
     }
 
-    if (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED) updateSelectionScope();
+    if (options.selectionRequested) updateSelectionScope();
 
     // Selection mode requires valid scope
-    if (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED && _selectionScope.empty()) {
+    if (options.selectionRequested && _selectionScope.empty()) {
         showStatusMessage(LM.get(L"status_select_area_first"), MessageStatus::Error, true);
         return;
     }
-
-    bool wrapAroundEnabled = (IsDlgButtonChecked(_hSelf, IDC_WRAP_AROUND_CHECKBOX) == BST_CHECKED);
 
     SelectionInfo selection = core.getSelectionInfo(true);
     Sci_Position searchPos;
@@ -6803,7 +6789,7 @@ void MultiReplace::handleFindPrevButton() {
 
     // Mirror of Find Next: a follow-up search in the Selection scope starts BEFORE the last find, a new
     // selection at its END; otherwise before the current selection, so the marked hit is never found again
-    if (selection.length > 0 && (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED)) {
+    if (options.inSelection && selection.length > 0) {
         bool isFollowUpSearch = (static_cast<LRESULT>(selection.startPos) == _lastFindResult.start &&
             static_cast<LRESULT>(selection.endPos) == _lastFindResult.end);
         searchPos = isFollowUpSearch ? selection.startPos : selection.endPos;
@@ -6816,15 +6802,15 @@ void MultiReplace::handleFindPrevButton() {
     // Create a fully initialized `SearchContext`
     SearchContext context;
     context.docLength = send(SCI_GETLENGTH, 0, 0);
-    context.isColumnMode = (IsDlgButtonChecked(_hSelf, IDC_COLUMN_MODE_RADIO) == BST_CHECKED);
-    context.isSelectionMode = (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED);
-    context.useStoredSelections = context.isSelectionMode;
+    context.isColumnMode = options.columnMode;
+    context.isSelectionMode = options.inSelection;
+    context.useStoredSelections = options.storedSelection;
     context.retrieveFoundText = true;
     context.highlightMatch = true;
     // An empty hit at the start is the current position itself, except at the end of a new selection
     context.skipEmptyAt = isNewSelection ? -1 : searchPos;
 
-    if (_useListEnabled) {
+    if (options.useList) {
         size_t matchIndex = std::numeric_limits<size_t>::max();
         if (_replaceListData.empty()) {
             showStatusMessage(LM.get(L"status_add_values_or_uncheck"), MessageStatus::Error);
@@ -6835,7 +6821,7 @@ void MultiReplace::handleFindPrevButton() {
             return;
         }
         SearchResult result = walkListHits(core, false, searchPos, context.skipEmptyAt < 0, false, matchIndex, context);
-        if (result.pos < 0 && wrapAroundEnabled) {
+        if (result.pos < 0 && options.wrapAround) {
             searchPos = send(SCI_GETLENGTH, 0, 0);
             context.skipEmptyAt = -1;
             result = walkListHits(core, false, searchPos, true, true, matchIndex, context);
@@ -6843,7 +6829,7 @@ void MultiReplace::handleFindPrevButton() {
                 updateCountColumns(matchIndex, 1);
                 refreshUIListView();
                 selectListItem(matchIndex);
-                showStatusMessage(LM.get(L"status_wrapped_to_last") + getSelectionScopeSuffix(), MessageStatus::Success);
+                showStatusMessage(LM.get(L"status_wrapped_to_last") + getSelectionScopeSuffix(options), MessageStatus::Success);
                 return;
             }
         }
@@ -6858,27 +6844,25 @@ void MultiReplace::handleFindPrevButton() {
         }
     }
     else {
-        // Single mode: read input -> history -> flags -> search
-        std::wstring findText = getTextFromDialogItem(_hSelf, IDC_FIND_EDIT);
-        addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_FIND_EDIT), findText);
+        addStringToComboBoxHistory(GetDlgItem(_hSelf, IDC_FIND_EDIT), options.single.findText);
 
-        context.findText = core.convertAndExtendW(findText, IsDlgButtonChecked(_hSelf, IDC_EXTENDED_RADIO) == BST_CHECKED);
+        context.findText = core.convertAndExtendW(options.single.findText, options.single.extended);
         context.searchFlags = buildSearchFlags(
-            IsDlgButtonChecked(_hSelf, IDC_WHOLE_WORD_CHECKBOX) == BST_CHECKED,
-            IsDlgButtonChecked(_hSelf, IDC_MATCH_CASE_CHECKBOX) == BST_CHECKED,
-            IsDlgButtonChecked(_hSelf, IDC_REGEX_RADIO) == BST_CHECKED,
+            options.single.wholeWord,
+            options.single.matchCase,
+            options.single.regex,
             /*dotMatchesNL=*/false, /*isReplaceAll=*/false);
 
         // Set search flags before calling 'performSearchBackward'
         send(SCI_SETSEARCHFLAGS, context.searchFlags);
 
         SearchResult result = core.performSearchBackward(context, searchPos);
-        if (result.pos < 0 && wrapAroundEnabled) {
+        if (result.pos < 0 && options.wrapAround) {
             searchPos = send(SCI_GETLENGTH, 0, 0);
             context.skipEmptyAt = -1;
             result = core.performSearchBackward(context, searchPos);
             if (result.pos >= 0) {
-                showStatusMessage(LM.get(L"status_wrapped_to_last") + getSelectionScopeSuffix(), MessageStatus::Success);
+                showStatusMessage(LM.get(L"status_wrapped_to_last") + getSelectionScopeSuffix(options), MessageStatus::Success);
                 return;
             }
         }
@@ -6886,7 +6870,7 @@ void MultiReplace::handleFindPrevButton() {
             showStatusMessage(L"", MessageStatus::Success);
         }
         else {
-            showStatusMessage(LM.get(L"status_no_matches_found_for", { findText }),
+            showStatusMessage(LM.get(L"status_no_matches_found_for", { options.single.findText }),
                 MessageStatus::Error, true);
         }
     }
@@ -7204,8 +7188,8 @@ SelectionFrame::Send MultiReplace::viewSend(HWND hSci) {
     };
 }
 
-std::wstring MultiReplace::getSelectionScopeSuffix() {
-    if (IsDlgButtonChecked(_hSelf, IDC_SELECTION_RADIO) == BST_CHECKED && !_selectionScope.empty()) {
+std::wstring MultiReplace::getSelectionScopeSuffix(const RunOptions& options) {
+    if (options.inSelection && !_selectionScope.empty()) {
         return LM.get(L"status_scope_in_selection");
     }
     return L"";

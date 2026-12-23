@@ -29,10 +29,10 @@
 #include "NumberRanges.h"
 #include "ReplaceItemData.h"
 
-// What a run does is fixed at the click: the panel reads its controls once into UiState,
-// makeRunOptions() settles from it what holds for one of the seven runs.
+// What a command does is fixed at the click: the panel reads its controls once into UiState,
+// makeRunOptions() settles from it what holds for the command.
 
-enum class RunKind { ReplaceAll, ReplaceInDocs, ReplaceInFiles, FindAll, FindInDocs, FindInFiles, MarkAll };
+enum class RunKind { ReplaceAll, ReplaceInDocs, ReplaceInFiles, FindAll, FindInDocs, FindInFiles, MarkAll, Replace, FindNext, FindPrevious };
 
 // The column fields as typed; each document converts delimiter and quote to its own codepage
 struct ColumnInput {
@@ -41,7 +41,7 @@ struct ColumnInput {
     std::wstring quoteChar;
 };
 
-// Controls and settings one kind of run depends on, as they are at the click; what it does not use stays unread
+// Controls and settings one kind of command depends on, as they are at the click; what it does not use stays unread
 struct UiState {
     RunKind kind = RunKind::ReplaceAll;
     ReplaceItemData fields;             // Find what, Replace with and their options, without the list
@@ -56,6 +56,7 @@ struct UiState {
     bool allFromCursor = false;
     bool replaceAtMatches = false;
     std::wstring matchSelection;        // the hit numbers typed for "Replace at matches"
+    bool stayAfterReplace = false;
     bool bookmarkMatches = false;
     bool listColorsForMarking = false;
     bool groupResults = false;
@@ -103,6 +104,7 @@ struct RunOptions {
     MatchSelection matches;
     bool quietSkip = false;             // a document without area or read-only is passed over, not reported
     bool recordHistory = false;         // the input fields go into their history with the document
+    bool stayAfterReplace = false;      // a single Replace does not go on to the next match
 
     // Mark
     bool listColors = false;            // a match carries the color of its list entry
@@ -148,6 +150,7 @@ inline RunOptions makeRunOptions(const UiState& ui)
         options.quietSkip = (kind == RunKind::ReplaceInDocs);
         options.recordHistory = (kind == RunKind::ReplaceAll);
     }
+    options.stayAfterReplace = (kind == RunKind::Replace) && ui.stayAfterReplace;
     options.listColors = (kind == RunKind::MarkAll) && ui.useList && ui.listColorsForMarking;
     return options;
 }
