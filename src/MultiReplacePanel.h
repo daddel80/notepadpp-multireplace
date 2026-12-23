@@ -1363,7 +1363,7 @@ private:
     static void copyListViewToClipboard(HWND hListView);
     static void closeDebugWindow();
     void setDebugComplete();
-    void waitForDebugWindowClose(bool autoClose = false);
+    void waitForDebugWindowClose(bool autoClose = false);   // the last thing for a document: the user may leave it meanwhile
 
 #pragma endregion
 

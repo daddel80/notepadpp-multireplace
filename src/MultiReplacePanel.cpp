@@ -4296,7 +4296,9 @@ void MultiReplace::replaceAllInOpenedDocs()
         // The document's run converts the column input once more
         if (options.columnMode && !parseColumnAndDelimiterData(target.sci, options.columns)) return false;
         run.document.reset(countedEntries(options));
-        if (!replaceInDocument(target, options, run)) return false; // aborted via Stop/Error
+        const bool completed = replaceInDocument(target, options, run);
+        waitForDebugWindowClose();
+        if (!completed) return false; // aborted via Stop/Error
         run.total.add(run.document);
         resetCountColumns();
         return true;
@@ -4391,7 +4393,9 @@ bool MultiReplace::handleReplaceAllButton()
 
     startReplaceRun(run);
     DocTarget target = editorTarget();
-    if (!replaceInDocument(target, options, run)) return false;
+    const bool completed = replaceInDocument(target, options, run);
+    waitForDebugWindowClose();
+    if (!completed) return false;
 
     // Status message: replacement count plus the engine's end-of-run summary
     showRunStatus(LM.get(options.onePass
@@ -4418,6 +4422,7 @@ bool MultiReplace::replaceInDocument(DocTarget& target, const RunOptions& option
     const ShowRunCounts show{ *this, run.document };
     const SciBinding& doc = target.sci;
     const HWND view = reinterpret_cast<HWND>(doc.window);
+    const sptr_t document = doc.send(SCI_GETDOCPOINTER, 0, 0);
     SearchCore core(target);
 
     if (auto* engine = getActiveEngine()) {
@@ -4563,8 +4568,14 @@ bool MultiReplace::replaceInDocument(DocTarget& target, const RunOptions& option
 
     }
 
-    // If debug window is still open after all matches, wait for user to close it
-    waitForDebugWindowClose();
+    run.document.replaced = totalReplaceCount;
+
+    // The user left it while the run waited: the document shown now keeps its selection and its selection scope
+    const auto shows = [document](const SciBinding& sci) { return sci.send(SCI_GETDOCPOINTER, 0, 0) == document; };
+    if (!shows(doc) || (target.editor && !shows(binding()))) {
+        target.area.clear();
+        return replaceSuccess;
+    }
 
     if (!target.area.empty() && totalReplaceCount > 0) {
         if (target.area.size() == 1) {
@@ -4578,8 +4589,6 @@ bool MultiReplace::replaceInDocument(DocTarget& target, const RunOptions& option
         }
     }
     releaseSelectionScope();
-
-    run.document.replaced = totalReplaceCount;
 
     return replaceSuccess;
 }
@@ -4664,6 +4673,7 @@ void MultiReplace::handleReplaceButton() {
 
         // Check status of initial if stopped by DEBUG
         if (!core.preProcessListForReplace(_replaceListData, run)) {
+            waitForDebugWindowClose(true);
             return;
         }
 
@@ -5816,6 +5826,7 @@ void MultiReplace::handleReplaceInFiles() {
             int view = 0, index = 0;
             if (locateOpenScanDoc(*openDoc, fp, view, index)) {
                 replaceInOpenDoc(view, index, fp);
+                waitForDebugWindowClose();
                 if (aborted) break;
                 continue;
             }
@@ -5845,6 +5856,7 @@ void MultiReplace::handleReplaceInFiles() {
         if (!replaceInFile(fp, u8in, enc, loadKind, ahead ? &loaded.result.stamp : nullptr) && !aborted
             && guard.loadTextFile(fp, u8in, enc, loadKind) == HiddenSciGuard::SkipReason::None)
             replaceInFile(fp, u8in, enc, loadKind, nullptr);
+        waitForDebugWindowClose();
 
         if (aborted) break;
     }
