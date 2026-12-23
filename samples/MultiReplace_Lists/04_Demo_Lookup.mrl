@@ -1,6 +1,22 @@
-﻿Selected,Find,Replace,WholeWord,MatchCase,UseVariables,Regex,Extended,Comments
-0,"","vars({DEBUG=true}); ",0,0,1,0,0,"\r"
-1,"","lvars([[C:\\MultiReplace\\samples\\MultiReplace_Lookup_Tables\\myvars.vars]])",0,0,1,0,0,"Adjust the path to the lookup tables folder"
-1,"\\b\\w+\\b","cond(COL==1,lkp(MATCH, countryPath))",0,0,1,0,1,"\r\r"
-1,"\\b\\w+\\b","cond(COL==2,lkp(MATCH, phonecodePath))",0,0,1,0,1,"\r\r"
-1,"\\b\\w+\\b","cond(COL==3,lkp(MATCH, currencyPath))",0,0,1,0,1,"\r\r"
+﻿[MultiReplace-Settings]
+FormatVersion=1
+SearchMode=2
+WholeWord=0
+MatchCase=0
+FormulaSupport=1
+WrapAround=1
+ReplaceAtMatches=0
+ReplaceAtMatchesEdit="1"
+OnePass=0
+Scope=2
+CSVCols="1-3"
+CSVDelim=","
+CSVQuote=""""
+Engine="Lua"
+[End]
+Selected,Find,Replace,WholeWord,MatchCase,FormulaSupport,Extended,Regex,Comments,LastModified
+0,"","vars({DEBUG=true})",0,0,1,0,0,"Switch on to follow every match in the debug window",""
+1,"","lvars(FPATH:match(""^.*[\\\\/]"") .. ""MultiReplace_Lookup_Tables/myvars.vars"")",0,0,1,0,0,"Paths of the lookup tables, found beside the opened text",""
+1,"\\b\\w+\\b","cond(COL==1, lkp(MATCH, countryPath))",0,0,1,0,1,"Column 1: name of the country",""
+1,"\\b\\w+\\b","cond(COL==2, lkp(MATCH, currencyPath))",0,0,1,0,1,"Column 2: currency",""
+1,"\\b\\w+\\b","cond(COL==3, lkp(MATCH, phonecodePath))",0,0,1,0,1,"Column 3: phone code",""

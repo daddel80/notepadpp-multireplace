@@ -1,0 +1,18 @@
+﻿[MultiReplace-Settings]
+FormatVersion=1
+SearchMode=0
+WholeWord=0
+MatchCase=0
+FormulaSupport=0
+WrapAround=1
+ReplaceAtMatches=0
+ReplaceAtMatchesEdit="1"
+OnePass=0
+Scope=2
+CSVCols="2,4,6"
+CSVDelim=","
+CSVQuote=""""
+Engine="Lua"
+[End]
+Selected,Find,Replace,WholeWord,MatchCase,FormulaSupport,Extended,Regex,Comments,LastModified
+1,"Notepad++","OpenPad++",0,0,0,0,0,"Scope CSV: only the columns 2, 4 and 6",""

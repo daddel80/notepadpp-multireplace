@@ -4,9 +4,9 @@ return {
     { {"DE", "Germany", "Deutschland"}, "Deutschland" },
     { {"FR", "France", "French Republic"}, "France" },
     { {"IT", "Italy", "Italia"}, "Italia" },
-    { {"ES", "Spain", "Espa�a"}, "Espa�a" },
+    { {"ES", "Spain", "España"}, "España" },
     { {"CA", "Canada"}, "Canada" },
     { {"AU", "Australia"}, "Australia" },
-    { {"CN", "China", "PRC"}, "??" },
-    { {"JP", "Japan", "Nippon"}, "??" }
+    { {"CN", "China", "PRC"}, "中国" },
+    { {"JP", "Japan", "Nippon"}, "日本" }
 }

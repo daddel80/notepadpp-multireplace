@@ -1,4 +1,3 @@
-
 return {
     { {"US", "USD", "Dollar"}, "USD" },
     { {"UK", "GBP", "Pound"}, "GBP" },

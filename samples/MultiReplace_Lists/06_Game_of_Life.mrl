@@ -1,0 +1,18 @@
+﻿[MultiReplace-Settings]
+FormatVersion=1
+SearchMode=2
+WholeWord=0
+MatchCase=0
+FormulaSupport=1
+WrapAround=1
+ReplaceAtMatches=0
+ReplaceAtMatchesEdit="1"
+OnePass=0
+Scope=0
+CSVCols="1-50"
+CSVDelim=","
+CSVQuote=""""
+Engine="ExprTk"
+[End]
+Selected,Find,Replace,WholeWord,MatchCase,FormulaSupport,Extended,Regex,Comments,LastModified
+1,"^.{60,}(?:\\R.{60,})+","(?=var board := txt(0); var next := '';\r\nvar above := ''; var here := ''; var below := split(board, '\\n', 1);\r\nfor (var row := 2; below != ''; row += 1) {\r\n  above := here; here := below; below := split(board, '\\n', row);\r\n  next += (row > 2) ? '\\n' : '';\r\n  for (var x := 0; x < here[]; x += 1) {\r\n    var cells := 0;\r\n    for (var i := max(x - 1, 0); i < x + 2; i += 1) {\r\n      cells += (above[i:i + 1] == 'O') + (here[i:i + 1] == 'O') + (below[i:i + 1] == 'O');\r\n    };\r\n    var cell := here[x:x + 1];\r\n    next += (cell == '\\r') ? cell : (cells == 3) ? 'O' : (cells == 4) ? cell : '.';\r\n  };\r\n}; next)",0,0,1,0,1,"The whole board is one match, its next generation the replacement",""

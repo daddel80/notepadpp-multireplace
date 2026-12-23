@@ -1,2 +1,19 @@
-Selected,Find,Replace,WholeWord,MatchCase,UseVariables,Regex,Extended,Comments
-1,"(\\d+.\\d+)","set(CAP1.."",""..fmtN ( (CAP1 + (CAP1 * 0.15)) ,2,true) )",0,0,1,0,1,""
+﻿[MultiReplace-Settings]
+FormatVersion=1
+SearchMode=2
+WholeWord=0
+MatchCase=0
+FormulaSupport=1
+WrapAround=1
+ReplaceAtMatches=0
+ReplaceAtMatchesEdit="1"
+OnePass=0
+Scope=0
+CSVCols="1-50"
+CSVDelim=","
+CSVQuote=""""
+Engine="Lua"
+[End]
+Selected,Find,Replace,WholeWord,MatchCase,FormulaSupport,Extended,Regex,Comments,LastModified
+1,"Net Price","Net Price,Gross Price",0,1,0,0,0,"The new column in the header",""
+1,"(\\d+\\.\\d+)","set(CAP1 .. "","" .. fmtN(tonum(CAP1) * 1.15, 2, true))",0,0,1,0,1,"Net price, then the price with 15 % VAT and two decimals",""
