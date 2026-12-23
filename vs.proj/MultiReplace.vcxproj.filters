@@ -116,6 +116,7 @@
     <ClCompile Include="..\src\DialogFreeze.cpp" />
     <ClCompile Include="..\src\StringUtils.cpp" />
     <ClCompile Include="..\src\ColumnLayout.cpp" />
+    <ClCompile Include="..\src\SearchCore.cpp" />
     <ClCompile Include="..\src\ColumnTabs.cpp" />
     <ClCompile Include="..\src\CSVDocState.cpp" />
     <ClCompile Include="..\src\LineOrder.cpp" />
@@ -367,6 +368,8 @@
     <ClInclude Include="..\src\RunOptions.h" />
     <ClInclude Include="..\src\RunState.h" />
     <ClInclude Include="..\src\SciBinding.h" />
+    <ClInclude Include="..\src\DocTarget.h" />
+    <ClInclude Include="..\src\SearchCore.h" />
     <ClInclude Include="..\src\FileDialogUtil.h" />
     <ClInclude Include="..\src\FileLoad.h" />
     <ClInclude Include="..\src\FileLoadPool.h" />

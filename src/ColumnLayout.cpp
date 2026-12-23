@@ -35,10 +35,10 @@
 
 namespace {
 
-    // Typed text in the codepage of the document, 0 for ANSI
+    // Typed text in the codepage of the document
     std::string toDocument(const SciBinding& doc, const std::wstring& text)
     {
-        return Encoding::wstringToBytes(text, static_cast<unsigned int>(doc.send(SCI_GETCODEPAGE)));
+        return Encoding::wstringToBytes(text, static_cast<unsigned int>(doc.codepage()));
     }
 }
 

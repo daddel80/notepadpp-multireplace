@@ -78,6 +78,8 @@ struct MatchSelection {
     enum class State { Off, Missing, Invalid, Ready };
     State state = State::Off;
     std::vector<NumberRanges::Range> ranges;
+
+    bool usable() const { return state == State::Off || state == State::Ready; }
 };
 
 struct RunOptions {

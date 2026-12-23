@@ -43,6 +43,7 @@
     <ClInclude Include="..\src\DialogFreeze.h" />
     <ClInclude Include="..\src\DirectoryWalk.h" />
     <ClInclude Include="..\src\DocScope.h" />
+    <ClInclude Include="..\src\DocTarget.h" />
     <ClInclude Include="..\src\DPIManager.h" />
     <ClInclude Include="..\src\DropTarget.h" />
     <ClInclude Include="..\src\EditorIndicators.h" />
@@ -124,6 +125,7 @@
     <ClInclude Include="..\src\RunState.h" />
     <ClInclude Include="..\src\SciBinding.h" />
     <ClInclude Include="..\src\SciUndoGuard.h" />
+    <ClInclude Include="..\src\SearchCore.h" />
     <ClInclude Include="..\src\SelectionFrame.h" />
     <ClInclude Include="..\src\StaticDialog\Docking.h" />
     <ClInclude Include="..\src\StaticDialog\resource.h" />
@@ -258,6 +260,7 @@
     <ClCompile Include="..\src\PluginDefinition.cpp" />
     <ClCompile Include="..\src\ReplaceMarks.cpp" />
     <ClCompile Include="..\src\ResultDock.cpp" />
+    <ClCompile Include="..\src\SearchCore.cpp" />
     <ClCompile Include="..\src\SelectionFrame.cpp" />
     <ClCompile Include="..\src\StaticDialog\StaticDialog.cpp" />
     <ClCompile Include="..\src\StringUtils.cpp" />

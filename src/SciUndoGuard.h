@@ -23,6 +23,7 @@
 #pragma once
 
 #include <windows.h>
+#include "SciBinding.h"   // the nesting counter
 #include "Scintilla.h"
 
 // ============================================================================
@@ -59,12 +60,6 @@
 // ============================================================================
 
 namespace SciUndo {
-
-    namespace detail {
-        /// Thread-local nesting depth counter.
-        /// 0 → 1 transition triggers BEGIN, 1 → 0 triggers END.
-        inline thread_local int g_nestingDepth = 0;
-    }
 
     /// RAII guard for Scintilla undo actions with automatic nesting support.
     class SciUndoGuard {

@@ -39,4 +39,42 @@ struct SciBinding {
         if (direct && !*closing) return direct(pointer, iMessage, wParam, lParam);
         return message(window, iMessage, wParam, lParam);
     }
+    sptr_t sendToWindow(unsigned int iMessage, uptr_t wParam = 0, sptr_t lParam = 0) const
+    {
+        return message(window, iMessage, wParam, lParam);
+    }
+
+    int codepage() const { return static_cast<int>(send(SCI_GETCODEPAGE)); }   // 0 for ANSI
 };
+
+namespace SciUndo {
+
+    namespace detail {
+        /// Thread-local nesting depth counter.
+        /// 0 → 1 transition triggers BEGIN, 1 → 0 triggers END.
+        inline thread_local int g_nestingDepth = 0;
+    }
+
+    /// One undo step for everything done while it is alive; shares its nesting with SciUndoGuard and the panel's guard
+    class BindingUndoGuard {
+        const SciBinding& _doc;
+        bool _ownsAction = false;   // true if this instance sent SCI_BEGINUNDOACTION
+    public:
+        explicit BindingUndoGuard(const SciBinding& doc) : _doc(doc)
+        {
+            if (detail::g_nestingDepth == 0 && _doc.send(SCI_GETUNDOCOLLECTION)) {
+                _doc.send(SCI_BEGINUNDOACTION);
+                _ownsAction = true;
+            }
+            ++detail::g_nestingDepth;
+        }
+        ~BindingUndoGuard()
+        {
+            if (detail::g_nestingDepth > 0) --detail::g_nestingDepth;
+            if (_ownsAction) _doc.send(SCI_ENDUNDOACTION);
+        }
+        explicit BindingUndoGuard(const SciBinding&&) = delete;   // the binding has to outlive the guard
+        BindingUndoGuard(const BindingUndoGuard&) = delete;
+        BindingUndoGuard& operator=(const BindingUndoGuard&) = delete;
+    };
+}

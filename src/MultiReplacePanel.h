@@ -44,6 +44,7 @@
 #include "ResultDock.h"
 #include "RunOptions.h"
 #include "RunState.h"
+#include "SearchCore.h"
 #include "SciUndoGuard.h"
 #include "SelectionFrame.h"
 #include "StaticDialog/resource.h"
@@ -121,36 +122,6 @@ struct ControlInfo
     LPCWSTR tooltipText = nullptr;
     bool isStatic = false;
     FontRole fontRole = FontRole::Standard;
-};
-
-struct SearchContext {
-    std::string findText = "";      // search string in Scintilla encoding
-    int searchFlags = 0;            // Search flags (e.g., SCFIND_MATCHCASE, SCFIND_WHOLEWORD, etc.)
-    LRESULT docLength = 0;          // Cached document length
-    int cachedCodepage = -1;        // Cached document codepage (-1 = not set, use SCI_GETCODEPAGE)
-    bool isColumnMode = false;      // Cached state: true if Column Mode is active
-    bool isSelectionMode = false;   // Cached state: true if Selection Mode is active
-    bool retrieveFoundText = false; // If true, retrieve the found text from Scintilla
-    bool highlightMatch = false;    // If true, highlight the found match
-    bool useStoredSelections = false; // If true, use _selectionScope instead of current selection
-    LRESULT skipEmptyAt = -1;       // Find Previous: an empty hit here is the current position and is not returned
-};
-
-struct SearchResult {
-    LRESULT pos = -1;
-    LRESULT length = 0;
-    std::string foundText = "";
-};
-
-struct SelectionInfo {
-    Sci_Position startPos;
-    Sci_Position endPos;
-    Sci_Position length;
-};
-
-struct SelectionRange {
-    LRESULT start = 0;
-    LRESULT end = 0;
 };
 
 struct ColumnValue {
@@ -632,54 +603,6 @@ public:
         return _hSharedDlg;
     }
 
-    // Boost-Regex-specific search flags from Notepad++'s embedded Scintilla.
-    // These are not in the public Scintilla.h that MR ships with - they live
-    // in BoostRegexSearch.h in N++'s source. Defined here as fallback so MR
-    // can request the same regex semantics that N++'s own Find/Replace uses,
-    // without having to track every header from N++/Scintilla.
-#ifndef SCFIND_REGEXP_DOTMATCHESNL
-#define SCFIND_REGEXP_DOTMATCHESNL              0x10000000
-#endif
-#ifndef SCFIND_REGEXP_EMPTYMATCH_MASK
-#define SCFIND_REGEXP_EMPTYMATCH_MASK           0xE0000000
-#endif
-#ifndef SCFIND_REGEXP_EMPTYMATCH_NONE
-#define SCFIND_REGEXP_EMPTYMATCH_NONE           0x00000000
-#endif
-#ifndef SCFIND_REGEXP_EMPTYMATCH_NOTAFTERMATCH
-#define SCFIND_REGEXP_EMPTYMATCH_NOTAFTERMATCH  0x20000000
-#endif
-#ifndef SCFIND_REGEXP_EMPTYMATCH_ALL
-#define SCFIND_REGEXP_EMPTYMATCH_ALL            0x40000000
-#endif
-#ifndef SCFIND_REGEXP_EMPTYMATCH_ALLOWATSTART
-#define SCFIND_REGEXP_EMPTYMATCH_ALLOWATSTART   0x80000000
-#endif
-#ifndef SCFIND_REGEXP_SKIPCRLFASONE
-#define SCFIND_REGEXP_SKIPCRLFASONE             0x08000000
-#endif
-
-// Build Scintilla search flags matching Notepad++'s own Find/Replace, so
-// MR's regex behaviour stays consistent with the host (empty-match handling
-// for `^` on empty lines, CRLF-as-one, POSIX mode). Use everywhere flags are
-// built. Deterministic for a given (wholeWord, matchCase, regex, dotMatchesNL,
-// isReplaceAll) tuple, so storing and re-building them for comparison is safe.
-    static inline int buildSearchFlags(bool wholeWord, bool matchCase, bool regex,
-        bool dotMatchesNL = false,
-        bool isReplaceAll = true)
-    {
-        int flags = (wholeWord ? SCFIND_WHOLEWORD : 0)
-            | (matchCase ? SCFIND_MATCHCASE : 0);
-        if (regex) {
-            flags |= SCFIND_REGEXP | SCFIND_POSIX;
-            flags |= SCFIND_REGEXP_SKIPCRLFASONE;
-            if (dotMatchesNL) flags |= SCFIND_REGEXP_DOTMATCHESNL;
-            if (isReplaceAll) flags |= SCFIND_REGEXP_EMPTYMATCH_NOTAFTERMATCH;
-            else              flags |= SCFIND_REGEXP_EMPTYMATCH_ALL;
-        }
-        return flags;
-    }
-
     struct DarkModeColors {
         COLORREF bkgColor;
         COLORREF foreColor;
@@ -888,7 +811,6 @@ private:
     static constexpr const wchar_t* SYMBOL_SORT_DESC = L"▼";
     static constexpr const wchar_t* SYMBOL_SORT_ASC_UNSORTED = L"△";
     static constexpr const wchar_t* SYMBOL_SORT_DESC_UNSORTED = L"▽";
-    static constexpr int MAX_CAP_GROUPS = 9; // Maximum number of capture groups supported by Notepad++
 
     DPIManager* _dpiMgr; // Pointer to DPIManager instance
 
@@ -944,7 +866,6 @@ private:
     // arrow-up past the top entry restores it. Never persisted.
     std::unordered_map<HWND, std::wstring> _rememberedComboText;
     std::vector<char> _styleBuffer; // reusable Buffer for highlightColumnsInLine()
-    std::vector<char> _tagBuffer;  // reusable Buffer for SCI_GETTAG in fillCapturesForEngine()
     bool _isColumnHighlighted = false;
     SIZE_T _csvHeaderLinesCount = 1; // Header rows excluded from sort and dedup (find/replace always searches every line)
     inline static POINT _debugWindowPosition{ CW_USEDEFAULT, CW_USEDEFAULT };
@@ -955,8 +876,6 @@ private:
     int _editingItemIndex = -1;
     int _editingColumnIndex = -1;
     ColumnID _editingColumnID = ColumnID::Invalid;
-    std::string _cachedFilePath;
-    std::string _cachedFileName;
 
     // Debugging and logging related
     std::wstring _findNextButtonText;        // member variable to ensure persists for button label throughout the object's lifetime.
@@ -1064,7 +983,6 @@ private:
     inline static bool _muteSounds = false;                // Status for Bell if String hasn't been found
     inline static bool _doubleClickEditsEnabled = true;    // Double click to Edit List entries
     inline static bool _highlightMatchEnabled = true;      // HighlightMatch during Find in List
-    bool _searchRefused = false;                          // performSingleSearch refused the engine's answer (invalid pattern, exception, match ending before its start)
     inline static bool _isHoverTextEnabled = true;         // Important to set on false as TIMER will be triggered at startup.
     inline static int  _editFieldSize = 5;                 // Size of the edit field for find/replace input
     inline static bool _stayAfterReplaceEnabled = false;   // Status for keeping panel open after replace
@@ -1102,7 +1020,7 @@ private:
     std::vector<SelectionRange> _selectionScope;
     SelectionFrame::Frame _scopeFrame;  // the remembered area as its document keeps it, framed
     bool _scopeFrameAnnounced = false;  // the views report deletions beforehand, see processScopeFrameEdit
-    bool _ownReplace = false;           // MR's own replacement: the panel keeps the frame itself
+    EditorServices _editor;             // what a view offers to a search or a run, see editorTarget()
     // Mark Replacements: what replaced text held before, kept per document and shown on hover
     ReplaceMarks::Marks _replaceMarks;
     std::unordered_map<UINT_PTR, std::intptr_t> _replaceMarkDocs;   // buffer -> document with marks
@@ -1138,7 +1056,6 @@ private:
     inline static unsigned long long _textEdits = 0;    // the text changes Notepad++ reported
     RunState* _run = nullptr;                           // the run in progress, for its dialogs and the Cancel button
     FormulaContext runningFormula() const { return _run ? _run->formula : FormulaContext{}; }
-    void adjustSelectionScope(Sci_Position replacePos, Sci_Position oldLen, Sci_Position newLen);
 
     inline static HWND  _hDebugWnd = nullptr; // Handle for the debug window
     inline static HWND  _hDebugListView = nullptr;  // ListView handle for content updates
@@ -1382,8 +1299,7 @@ private:
 
 #pragma region Replace
     UiState readUiState(RunKind kind) const;                      // the controls and settings a run depends on, once per click
-    // A match replaceOne() did not replace stays as it is; a failed formula or "Stop" in the debug window ends the run
-    enum class ReplaceOutcome { Replaced, NotReplaced, FormulaFailed };
+    using ReplaceOutcome = SearchCore::ReplaceOutcome;
     void replaceAllInOpenedDocs();
     // The run in progress is known to the panel while its handler is on the stack
     struct ActiveRun {
@@ -1401,21 +1317,12 @@ private:
     void applyRunCounts(const RunResult& counts);                 // the one place where counts reach the list
     bool handleReplaceAllButton();
     bool replaceInDocument(const RunOptions& options, RunState& run, const std::filesystem::path* explicitPath = nullptr);   // one document of a run
-    bool matchSelectionUsable(const MatchSelection& matches);     // "Replace at matches" without its hit numbers ends the run
+    void reportMatchSelection(const MatchSelection& matches);     // "Replace at matches" without its hit numbers ended the run
     void handleReplaceButton();
     void startReplaceRun(RunState& run);                          // once per click, before the first document
     void noteRunStop(const std::wstring& reason);                 // a stop no dialog reported, in the status line
     void showRunStatus(std::wstring message, MessageStatus status);   // with the engine's end-of-run summary
-    ReplaceOutcome replaceOne(const ReplaceItemData& itemData, const SelectionInfo& selection, SearchResult& searchResult, Sci_Position& newPos, size_t itemIndex, const SearchContext& context, RunState& run, int cnt = 1, int lcnt = 1, Sci_Position verifyFrom = -1); // verifyFrom: start of the confirming search, default the match itself
-    bool replaceAll(const ReplaceItemData& itemData, int& findCount, int& replaceCount, Sci_Position startPos, const size_t itemIndex, const RunOptions& options, RunState& run);
-    Sci_Position performReplace(const std::string& replaceTextUTF8, Sci_Position pos, Sci_Position length);
-    Sci_Position performRegexReplace(const std::string& replaceTextUTF8, Sci_Position pos, Sci_Position length);
-    bool preProcessListForReplace(RunState& run);
-    SelectionInfo getSelectionInfo(bool isBackward);
-    SelectionInfo getCurrentSelectionInfo();
-    bool hasAnyNonEmptySelection();
     bool hasAnySelectedEntry() const;
-    Sci_Position computeAllStartPos(const SearchContext& context, bool wrapEnabled, bool fromCursorEnabled);
 
 #pragma endregion
 
@@ -1447,18 +1354,8 @@ private:
     std::wstring formulaErrorText(const std::wstring& listKey,
         const std::wstring& fieldsKey, std::vector<std::wstring> args) const;
 
-    // Populate the engine-agnostic FormulaVars for the current match.
-    void fillFormulaVars(MultiReplaceEngine::FormulaVars& vars,
-        Sci_Position matchPos,
-        const std::string& foundText,
-        int cnt, int lcnt,
-        bool isColumnMode,
-        int documentCodepage);
-    void fillCapturesForEngine(MultiReplaceEngine::FormulaVars& vars,
-        int documentCodepage);
-
     MultiReplaceEngine::IFormulaEngine* getActiveEngine();
-    void updateFilePathCache(const std::filesystem::path* explicitPath = nullptr);
+    void nameTarget(DocTarget& target, const std::filesystem::path* explicitPath = nullptr);   // the file, for FPATH and FNAME
 
     // What a run waiting in the debug window relies on: MR's document, its length and the match text
     struct WaitPoint {
@@ -1499,8 +1396,7 @@ private:
 #pragma region Find All
     std::wstring sanitizeSearchPattern(const std::wstring& raw);
     void trimHitToFirstLine(const std::function<LRESULT(UINT, WPARAM, LPARAM)>& sciSend, ResultDock::RawHit& h, int searchFlags);
-    template <typename OnMatch> void findAll(const SearchContext& context, Sci_Position start, OnMatch&& onMatch);
-    std::vector<ResultDock::RawHit> collectHits(const SearchContext& context, Sci_Position start);
+    std::vector<ResultDock::RawHit> collectHits(SearchCore& core, const SearchContext& context, Sci_Position start);
     void handleFindAllButton();
     void handleFindAllInDocsButton();
     void handleFindInFiles();
@@ -1510,15 +1406,8 @@ private:
 #pragma region Find
     void handleFindNextButton();
     void handleFindPrevButton();
-    SearchResult performRegexBackwardFallback(const SearchContext& context, SelectionRange range, LRESULT regionEnd);
-    SearchResult performSingleSearch(const SearchContext& context, SelectionRange range, LRESULT regionEnd = -1, bool isBackward = false);
-    SearchResult performSearchForward(const SearchContext& context, LRESULT start);
-    SearchResult performSearchBackward(const SearchContext& context, LRESULT start);
-    SearchResult performSearchColumn(const SearchContext& context, LRESULT start, bool isBackward);
-    SearchResult performSearchSelection(const SearchContext& context, LRESULT start, bool isBackward);
-    SearchResult performListSearchForward(const std::vector<ReplaceItemData>& list, LRESULT cursorPos, size_t& closestMatchIndex, const SearchContext& context);
-    SearchResult walkListHits(bool forward, Sci_Position anchor, bool emptyAtAnchorBefore, bool restart, size_t& matchIndex, const SearchContext& context);
-    ListHitWalk::Source listWalkSource(const SearchContext& context);
+    SearchResult walkListHits(SearchCore& core, bool forward, Sci_Position anchor, bool emptyAtAnchorBefore, bool restart, size_t& matchIndex, const SearchContext& context);
+    ListHitWalk::Source listWalkSource(SearchCore& core, const SearchContext& context);
     std::uint64_t listWalkState(const SearchContext& context);
     void displayResultCentered(size_t posStart, size_t posEnd, bool isDownwards);
     void selectListItem(size_t matchIndex);
@@ -1561,7 +1450,7 @@ private:
 
 #pragma region Mark
     void handleMarkMatchesButton();
-    int markString(const SearchContext& context, Sci_Position initialStart,
+    int markString(SearchCore& core, const SearchContext& context, Sci_Position initialStart,
         const std::wstring& findText, int bookmarkMarkerID, const RunOptions& options);
     int calcMaxListSlots() const;
     void applyMatchMarksStyle();
@@ -1663,9 +1552,6 @@ private:
 #pragma endregion
 
 #pragma region Utilities
-    std::string convertAndExtendW(const std::wstring& input, bool extended, UINT cp) const;
-    std::string convertAndExtendW(const std::wstring& input, bool extended);
-    std::string convertReplacementW(const std::wstring& input, bool extended, UINT cp, bool strict, bool& lossy) const;
     static void addStringToComboBoxHistory(HWND hComboBox, const std::wstring& str, int maxItems = 100);
     std::wstring getTextFromDialogItem(HWND hwnd, int itemID) const;
     void setTextInDialogItem(HWND hDlg, int itemID, const std::wstring& text);
@@ -1686,12 +1572,11 @@ private:
     std::string getEOLStyle();
     sptr_t send(unsigned int iMessage, uptr_t wParam = 0, sptr_t lParam = 0, bool useDirect = true) const;
     SciBinding binding() const;
+    DocTarget editorTarget();
     static SciBinding windowBinding(HWND hSci);
     bool normalizeAndValidateNumber(std::string& str);
     int getFontHeight(HWND hwnd, HFONT hFont);
     UINT getCurrentDocCodePage();
-    Sci_Position advanceAfterMatch(const SearchResult& r);
-    Sci_Position ensureForwardProgress(Sci_Position nextPos, const SearchResult& r);
     void forceWrapRecalculation();
 
 #pragma endregion
@@ -1761,7 +1646,6 @@ private:
     void onTabRename(int tabIndex);
     void onTabDuplicate(int tabIndex);
     void onTabToggleOnePass(int tabIndex);
-    bool onePassReplaceAll(const SearchContext& startCtx, Sci_Position fixedStart, int& totalReplaceCount, const RunOptions& options, RunState& run);
     void onTabClose(int tabIndex);
     void onTabCloseOthers(int keepTabIndex);
     void onTabCloseAll();

@@ -29,6 +29,7 @@
 #include <vector>
 
 namespace MultiReplaceEngine { class IFormulaEngine; }
+struct DocTarget;
 
 // What a run counts and the switches that hold while it runs. One RunState belongs to one click.
 
@@ -68,6 +69,7 @@ struct RunResult {
 
 // The formula that runs right now: its engine asks for the match and its row, an error message names the entry
 struct FormulaContext {
+    const DocTarget* target = nullptr;  // the document, null while no formula runs
     std::size_t entry = SIZE_MAX;       // in the list, SIZE_MAX outside
     std::ptrdiff_t matchPos = -1;       // -1 without a match, as for an entry that prepares the run
     std::ptrdiff_t matchLength = 0;
