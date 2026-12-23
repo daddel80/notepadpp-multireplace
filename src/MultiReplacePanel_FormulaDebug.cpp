@@ -191,9 +191,7 @@ int MultiReplace::runDebugWindow(const std::string& message) {
             clientH = _dpiMgr->scaleY(clientH);
         }
         RECT r = { 0, 0, clientW, clientH };
-        const DWORD style = WS_OVERLAPPEDWINDOW;
-        const DWORD exStyle = WS_EX_TOPMOST;
-        if (AdjustWindowRectEx(&r, style, FALSE, exStyle)) {
+        if (AdjustWindowRectEx(&r, WS_OVERLAPPEDWINDOW, FALSE, 0)) {
             width = r.right - r.left;
             height = r.bottom - r.top;
         }
@@ -207,8 +205,9 @@ int MultiReplace::runDebugWindow(const std::string& message) {
     int x = _debugWindowPositionSet ? _debugWindowPosition.x : (GetSystemMetrics(SM_CXSCREEN) - width) / 2;
     int y = _debugWindowPositionSet ? _debugWindowPosition.y : (GetSystemMetrics(SM_CYSCREEN) - height) / 2;
 
+    // Not topmost: as Notepad++ owns it, it lies above Notepad++ anyway, and a message has to come up in front of it
     HWND hwnd = CreateWindowEx(
-        WS_EX_TOPMOST,
+        0,
         L"DebugWindowClass",
         windowTitle.c_str(),
         WS_OVERLAPPEDWINDOW,
@@ -587,6 +586,11 @@ LRESULT CALLBACK MultiReplace::debugWindowProc(HWND hwnd, UINT msg, WPARAM wPara
         }
         return 0;
     }
+
+    case WM_MOUSEACTIVATE:
+        // A message waits for its answer, like the one about saving: a click does not bring this window in front of it
+        if (!IsWindowEnabled(g_nppData._nppHandle)) return MA_NOACTIVATEANDEAT;
+        return DefWindowProc(hwnd, msg, wParam, lParam);
 
     case WM_COMMAND:
         if (LOWORD(wParam) == 2) {  // Next button
