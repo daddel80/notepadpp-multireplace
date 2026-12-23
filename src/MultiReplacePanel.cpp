@@ -4269,7 +4269,7 @@ void MultiReplace::replaceAllInOpenedDocs()
     }
 
     // "Run to End" and "Skip all errors" hold for all documents of this run
-    startReplaceRun();
+    startReplaceRun(run);
 
     // Reset the UI counters before starting
     resetCountColumns();
@@ -4338,11 +4338,11 @@ bool MultiReplace::onePassReplaceAll(const SearchContext& startCtx, Sci_Position
     for (size_t i = 0; i < _replaceListData.size(); ++i) {
         const ReplaceItemData& item = _replaceListData[i];
         if (!item.isEnabled || !item.formulaSupport || item.findText.empty()) continue;
-        auto* engine = getActiveEngine();
+        auto* engine = run.engine();
         if (!engine) return false;
-        _currentRuleIndex = i;
+        run.formula = { i };
         const bool compileOk = engine->compile(Encoding::wstringToUTF8(item.replaceText), i);
-        _currentRuleIndex = SIZE_MAX;
+        run.formula = {};
         if (!compileOk) return false;
     }
 
@@ -4403,8 +4403,6 @@ bool MultiReplace::onePassReplaceAll(const SearchContext& startCtx, Sci_Position
         : ctx.isSelectionMode ? OnePassHits::Scope::Selection : OnePassHits::Scope::Full;
     OnePassHits hits(doc, std::move(entries), scope);
 
-    run.bulk = true;
-
     bool replaceSuccess = true;
     Sci_Position pos = fixedStart;
 
@@ -4462,13 +4460,13 @@ bool MultiReplace::onePassReplaceAll(const SearchContext& startCtx, Sci_Position
         run.document.count(w, findTotals[w], replTotals[w]); // absolute totals override replaceOne's per-hit values
     }
 
-    run.bulk = false;
     return replaceSuccess;
 }
 
 // Once per click, before the first document: the engine's "Skip all errors" holds for every document of the run
-void MultiReplace::startReplaceRun()
+void MultiReplace::startReplaceRun(RunState& run)
 {
+    run.engine = [this] { return getActiveEngine(); };
     _listWalk.clear();   // the run changes the text the walk remembers
     if (auto* engine = getActiveEngine()) {
         engine->beginRun();
@@ -4530,7 +4528,7 @@ bool MultiReplace::handleReplaceAllButton()
         return false;
     }
 
-    startReplaceRun();
+    startReplaceRun(run);
     if (!replaceInDocument(options, run)) return false;
 
     // Status message: replacement count plus the engine's end-of-run summary
@@ -4628,8 +4626,8 @@ bool MultiReplace::replaceInDocument(const RunOptions& options, RunState& run, c
             return false;
         }
 
-        // Check status for initial call if stopped by DEBUG, don't highlight entry
-        if (!preProcessListForReplace(/*highlightEntry=*/false)) {
+        // Check status for initial call if stopped by DEBUG
+        if (!preProcessListForReplace(run)) {
             return false;
         }
 
@@ -4725,6 +4723,7 @@ void MultiReplace::handleReplaceButton() {
 
     RunState run;
     ActiveRun active(*this, run);
+    run.showEntry = [this](size_t entry) { selectListItem(entry); };
     run.document.reset(_useListEnabled ? _replaceListData.size() : 0);
     const ShowRunCounts show{ *this, run.document };
     // The list is redrawn inside this click, it has to hold the counts by then
@@ -4734,7 +4733,7 @@ void MultiReplace::handleReplaceButton() {
         return;
     }
 
-    startReplaceRun();
+    startReplaceRun(run);
     if (auto* engine = getActiveEngine()) {
         engine->beginDocument();
     }
@@ -4795,8 +4794,8 @@ void MultiReplace::handleReplaceButton() {
             return;
         }
 
-        // Check status of initial if stopped by DEBUG, highlight entry
-        if (!preProcessListForReplace(/*highlightEntry=*/true)) {
+        // Check status of initial if stopped by DEBUG
+        if (!preProcessListForReplace(run)) {
             return;
         }
 
@@ -4954,7 +4953,7 @@ MultiReplace::ReplaceOutcome MultiReplace::replaceOne(const ReplaceItemData& ite
 
         if (itemIndex != SIZE_MAX) {
             run.document.count(itemIndex, 1);
-            if (!run.bulk) selectListItem(itemIndex);
+            if (run.showEntry) run.showEntry(itemIndex);
         }
 
         {
@@ -4964,7 +4963,7 @@ MultiReplace::ReplaceOutcome MultiReplace::replaceOne(const ReplaceItemData& ite
 
             // --- Formula engine expansion ---
             if (itemData.formulaSupport) {
-                auto* engine = getActiveEngine();
+                auto* engine = run.engine();
                 if (!engine) {
                     return ReplaceOutcome::FormulaFailed;
                 }
@@ -4979,14 +4978,10 @@ MultiReplace::ReplaceOutcome MultiReplace::replaceOne(const ReplaceItemData& ite
                     fillCapturesForEngine(vars, documentCodepage);
                 }
 
-                _currentRuleIndex = itemIndex;
-                _currentMatchPos = searchResult.pos;
-                _currentMatchLen = searchResult.length;
+                run.formula = { itemIndex, searchResult.pos, searchResult.length };
                 MultiReplaceEngine::FormulaResult res = engine->execute(
                     scriptUTF8, vars, replaceModeOf(itemData), documentCodepage);
-                _currentRuleIndex = SIZE_MAX;
-                _currentMatchPos = -1;
-                _currentMatchLen = 0;
+                run.formula = {};
 
                 if (!res.success) {
                     return ReplaceOutcome::FormulaFailed;
@@ -5081,13 +5076,13 @@ bool MultiReplace::replaceAll(const ReplaceItemData& itemData, int& findCount, i
     MultiReplaceEngine::IFormulaEngine* engine = nullptr;
     if (itemData.formulaSupport) {
         luaTemplateUTF8 = Encoding::wstringToUTF8(itemData.replaceText);
-        engine = getActiveEngine();
+        engine = run.engine();
         if (!engine) {
             return false;
         }
-        _currentRuleIndex = itemIndex;
+        run.formula = { itemIndex };
         const bool compileOk = engine->compile(luaTemplateUTF8, itemIndex);
-        _currentRuleIndex = SIZE_MAX;
+        run.formula = {};
         if (!compileOk) {
             return false;
         }
@@ -5136,14 +5131,10 @@ bool MultiReplace::replaceAll(const ReplaceItemData& itemData, int& findCount, i
                         fillCapturesForEngine(vars, documentCodepage);
                     }
 
-                    _currentRuleIndex = itemIndex;
-                    _currentMatchPos = searchResult.pos;
-                    _currentMatchLen = searchResult.length;
+                    run.formula = { itemIndex, searchResult.pos, searchResult.length };
                     MultiReplaceEngine::FormulaResult res = engine->execute(
                         luaTemplateUTF8, vars, replaceModeOf(itemData), documentCodepage);
-                    _currentRuleIndex = SIZE_MAX;
-                    _currentMatchPos = -1;
-                    _currentMatchLen = 0;
+                    run.formula = {};
 
                     if (!res.success) {
                         return false;
@@ -5234,24 +5225,22 @@ Sci_Position MultiReplace::performRegexReplace(const std::string& replaceTextUTF
     return pos + static_cast<Sci_Position>(replacedLen);
 }
 
-bool MultiReplace::preProcessListForReplace(bool highlight) {
+bool MultiReplace::preProcessListForReplace(RunState& run) {
     if (!_replaceListData.empty()) {
         for (size_t i = 0; i < _replaceListData.size(); ++i) {
             if (_replaceListData[i].isEnabled && _replaceListData[i].formulaSupport) {
                 if (_replaceListData[i].findText.empty()) {
-                    if (highlight) {
-                        selectListItem(i);  // Highlight the list entry
-                    }
+                    if (run.showEntry) run.showEntry(i);
                     std::string localReplaceTextUTF8 = Encoding::wstringToUTF8(_replaceListData[i].replaceText);
 
                     // Pre-compile the script once via the active engine.
-                    auto* engine = getActiveEngine();
+                    auto* engine = run.engine();
                     if (!engine) {
                         return false;
                     }
-                    _currentRuleIndex = i;
+                    run.formula = { i };
                     if (!engine->compile(localReplaceTextUTF8, i)) {
-                        _currentRuleIndex = SIZE_MAX;
+                        run.formula = {};
                         return false;
                     }
 
@@ -5268,7 +5257,7 @@ bool MultiReplace::preProcessListForReplace(bool highlight) {
 
                     MultiReplaceEngine::FormulaResult res = engine->execute(
                         localReplaceTextUTF8, vars, replaceModeOf(_replaceListData[i]), -1);
-                    _currentRuleIndex = SIZE_MAX;
+                    run.formula = {};
                     if (!res.success) {
                         return false;
                     }
@@ -5409,15 +5398,16 @@ MultiReplace::WaitPoint MultiReplace::waitPoint()
     WaitPoint point;
     point.doc = send(SCI_GETDOCPOINTER, 0, 0);
     point.length = static_cast<Sci_Position>(send(SCI_GETLENGTH, 0, 0));
-    const Sci_Position end = _currentMatchPos + _currentMatchLen;
-    if (_currentMatchPos >= 0 && _currentMatchLen > 0 && end <= point.length) {
-        std::vector<char> buffer(static_cast<size_t>(_currentMatchLen) + 1, '\0');
+    const FormulaContext formula = runningFormula();
+    const Sci_Position end = formula.matchPos + formula.matchLength;
+    if (formula.matchPos >= 0 && formula.matchLength > 0 && end <= point.length) {
+        std::vector<char> buffer(static_cast<size_t>(formula.matchLength) + 1, '\0');
         Sci_TextRangeFull range;
-        range.chrg.cpMin = _currentMatchPos;
+        range.chrg.cpMin = formula.matchPos;
         range.chrg.cpMax = end;
         range.lpstrText = buffer.data();
         send(SCI_GETTEXTRANGEFULL, 0, reinterpret_cast<sptr_t>(&range));
-        point.match.assign(buffer.data(), static_cast<size_t>(_currentMatchLen));
+        point.match.assign(buffer.data(), static_cast<size_t>(formula.matchLength));
     }
     return point;
 }
@@ -5425,8 +5415,9 @@ MultiReplace::WaitPoint MultiReplace::waitPoint()
 std::wstring MultiReplace::formulaErrorText(const std::wstring& listKey,
     const std::wstring& fieldsKey, std::vector<std::wstring> args) const
 {
-    if (_currentRuleIndex == SIZE_MAX) return LM.get(fieldsKey, args);
-    args.insert(args.begin(), std::to_wstring(_currentRuleIndex + 1));
+    const size_t entry = runningFormula().entry;
+    if (entry == SIZE_MAX) return LM.get(fieldsKey, args);
+    args.insert(args.begin(), std::to_wstring(entry + 1));
     return LM.get(listKey, args);
 }
 
@@ -5443,7 +5434,8 @@ void MultiReplace::showErrorMessage(
     if (_run) applyRunCounts(_run->document);
 
     // Jump to the offending rule so the user sees the row the message names
-    focusListRow(_currentRuleIndex);
+    const FormulaContext formula = runningFormula();
+    focusListRow(formula.entry);
 
     std::wstring body;
     std::wstring title;
@@ -5456,11 +5448,11 @@ void MultiReplace::showErrorMessage(
     }
     else {
         // Without a match (init entry) there is no position to name
-        body = (_currentMatchPos >= 0)
+        body = (formula.matchPos >= 0)
             ? formulaErrorText(
                 L"msgbox_formula_support_execution_error_engine",
                 L"msgbox_formula_support_execution_error_engine_no_list",
-                { engineW, std::to_wstring(_currentMatchPos), detailsW })
+                { engineW, std::to_wstring(formula.matchPos), detailsW })
             : formulaErrorText(
                 L"msgbox_formula_support_execution_error_engine_no_pos",
                 L"msgbox_formula_support_execution_error_engine_no_list_no_pos",
@@ -5501,12 +5493,13 @@ MultiReplace::runRecoverableErrorDialog(
 
     const std::wstring engineW = Encoding::utf8ToWString(engineName);
     const std::wstring detailsW = Encoding::utf8ToWString(details);
-    const std::wstring posW = (_currentMatchPos >= 0)
-        ? std::to_wstring(_currentMatchPos)
+    const FormulaContext formula = runningFormula();
+    const std::wstring posW = (formula.matchPos >= 0)
+        ? std::to_wstring(formula.matchPos)
         : L"?";
 
     // Jump to the offending rule so the user sees the row the dialog names.
-    focusListRow(_currentRuleIndex);
+    focusListRow(formula.entry);
 
     const std::wstring title = LM.get(
         L"msgbox_title_formula_support_execution_error");
@@ -5580,13 +5573,13 @@ bool MultiReplace::isDebugRunSilenced() const
 bool MultiReplace::readCurrentRowColumnByIndex(int colIndex1Based,
     std::string& out) const
 {
-    return _columns.readField(binding(), _currentMatchPos, colIndex1Based, out);
+    return _columns.readField(binding(), runningFormula().matchPos, colIndex1Based, out);
 }
 
 bool MultiReplace::readCurrentRowColumnByName(const std::string& headerName,
     std::string& out) const
 {
-    return _columns.readField(binding(), _currentMatchPos, headerName, out);
+    return _columns.readField(binding(), runningFormula().matchPos, headerName, out);
 }
 
 // ---------------------------------------------------------------------
@@ -6208,7 +6201,7 @@ void MultiReplace::handleReplaceInFiles() {
         return;
 
     // "Run to End" and "Skip all errors" hold for all files of this run
-    startReplaceRun();
+    startReplaceRun(run);
 
     if (options.useList) {
         resetCountColumns();

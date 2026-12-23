@@ -945,9 +945,6 @@ private:
     std::unordered_map<HWND, std::wstring> _rememberedComboText;
     std::vector<char> _styleBuffer; // reusable Buffer for highlightColumnsInLine()
     std::vector<char> _tagBuffer;  // reusable Buffer for SCI_GETTAG in fillCapturesForEngine()
-    size_t _currentRuleIndex = SIZE_MAX; // List entry of the running formula; SIZE_MAX outside the list
-    Sci_Position _currentMatchPos = -1;  // Match position for the formula error texts; -1 without a match
-    Sci_Position _currentMatchLen = 0;   // Its length, checked after the debug window waited
     bool _isColumnHighlighted = false;
     SIZE_T _csvHeaderLinesCount = 1; // Header rows excluded from sort and dedup (find/replace always searches every line)
     inline static POINT _debugWindowPosition{ CW_USEDEFAULT, CW_USEDEFAULT };
@@ -1140,6 +1137,7 @@ private:
     ListHitWalk::Walk _listWalk;                        // Find Next and Find Previous through the hits of the list
     inline static unsigned long long _textEdits = 0;    // the text changes Notepad++ reported
     RunState* _run = nullptr;                           // the run in progress, for its dialogs and the Cancel button
+    FormulaContext runningFormula() const { return _run ? _run->formula : FormulaContext{}; }
     void adjustSelectionScope(Sci_Position replacePos, Sci_Position oldLen, Sci_Position newLen);
 
     inline static HWND  _hDebugWnd = nullptr; // Handle for the debug window
@@ -1405,14 +1403,14 @@ private:
     bool replaceInDocument(const RunOptions& options, RunState& run, const std::filesystem::path* explicitPath = nullptr);   // one document of a run
     bool matchSelectionUsable(const MatchSelection& matches);     // "Replace at matches" without its hit numbers ends the run
     void handleReplaceButton();
-    void startReplaceRun();                                       // once per click, before the first document
+    void startReplaceRun(RunState& run);                          // once per click, before the first document
     void noteRunStop(const std::wstring& reason);                 // a stop no dialog reported, in the status line
     void showRunStatus(std::wstring message, MessageStatus status);   // with the engine's end-of-run summary
     ReplaceOutcome replaceOne(const ReplaceItemData& itemData, const SelectionInfo& selection, SearchResult& searchResult, Sci_Position& newPos, size_t itemIndex, const SearchContext& context, RunState& run, int cnt = 1, int lcnt = 1, Sci_Position verifyFrom = -1); // verifyFrom: start of the confirming search, default the match itself
     bool replaceAll(const ReplaceItemData& itemData, int& findCount, int& replaceCount, Sci_Position startPos, const size_t itemIndex, const RunOptions& options, RunState& run);
     Sci_Position performReplace(const std::string& replaceTextUTF8, Sci_Position pos, Sci_Position length);
     Sci_Position performRegexReplace(const std::string& replaceTextUTF8, Sci_Position pos, Sci_Position length);
-    bool preProcessListForReplace(bool highlight);
+    bool preProcessListForReplace(RunState& run);
     SelectionInfo getSelectionInfo(bool isBackward);
     SelectionInfo getCurrentSelectionInfo();
     bool hasAnyNonEmptySelection();

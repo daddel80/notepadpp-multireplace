@@ -23,8 +23,12 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
+
+namespace MultiReplaceEngine { class IFormulaEngine; }
 
 // What a run counts and the switches that hold while it runs. One RunState belongs to one click.
 
@@ -62,12 +66,22 @@ struct RunResult {
     }
 };
 
+// The formula that runs right now: its engine asks for the match and its row, an error message names the entry
+struct FormulaContext {
+    std::size_t entry = SIZE_MAX;       // in the list, SIZE_MAX outside
+    std::ptrdiff_t matchPos = -1;       // -1 without a match, as for an entry that prepares the run
+    std::ptrdiff_t matchLength = 0;
+};
+
 struct RunState {
     RunResult document;                 // of the document the run is in
     RunResult total;                    // over the documents of the run
     std::wstring stopReason;            // why the run stopped when no dialog said it
     bool debugSkip = false;             // "Run to End" in the debug window, for the rest of the run
     bool cancelRequested = false;
-    bool bulk = false;                  // one-pass walk: no list highlight per hit
     bool strictCodepage = false;        // open document in a run over files: a replacement its codepage cannot hold is noted
+    FormulaContext formula;
+
+    std::function<MultiReplaceEngine::IFormulaEngine*()> engine;   // of the active list tab, made on its first use; null if it cannot start
+    std::function<void(std::size_t entry)> showEntry;              // Replace selects the list entry it uses; empty in a run over all matches
 };
