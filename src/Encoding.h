@@ -32,7 +32,6 @@
 #include <vector>
 #include <cstdint>
 #include <climits>
-#include <windows.h>
 
 namespace Encoding {
 
@@ -49,14 +48,14 @@ namespace Encoding {
         bool  preferUTF8NoBOM = true;       // treat valid UTF-8 (no BOM) as UTF-8
         bool  enableUTF16NoBOMLE = true;    // detect UTF-16 LE without BOM (N++ heuristic)
         bool  enableAutoCJK = true;      // probe CJK codepages on ANSI fallback
-        std::vector<UINT> extraANSICandidates{}; // user-provided extra candidates (e.g., 1250)
+        std::vector<unsigned int> extraANSICandidates{}; // user-provided extra candidates (e.g., 1250)
         double asciiQuickPathThreshold = 0.98;   // skip probing if mostly ASCII
         size_t sampleKB = 128;              // size per sample for probing
     };
 
     struct EncodingInfo {
         Kind  kind = Kind::ANSI;
-        UINT  codepage = CP_ACP;  // used when kind==ANSI
+        unsigned int codepage = 0;  // used when kind==ANSI, 0 for the one of the system
         bool  withBOM = false;   // preserve BOM on write
         int   bomBytes = 0;       // 0, 2, or 3
     };
@@ -66,21 +65,21 @@ namespace Encoding {
 
     // ---------- Detection ----------
     EncodingInfo detectEncoding(const char* data, size_t len, const DetectOptions& opt = {});
-    UINT autoDetectANSICodepage(const char* data, int len, UINT acp, const DetectOptions& opt);
+    unsigned int autoDetectANSICodepage(const char* data, int len, unsigned int acp, const DetectOptions& opt);
 
     // ---------- Low-level helper ----------
-    bool roundtripLossless(const char* data, int len, UINT cp);
+    bool roundtripLossless(const char* data, int len, unsigned int cp);
 
     // ---------- String conversions ----------
     // Longest input the Win32 converters take (int lengths); longer input converts to empty
     constexpr size_t MAX_CONVERT_LENGTH = static_cast<size_t>(INT_MAX);
-    std::wstring bytesToWString(const std::string& bytes, UINT cp);
-    std::wstring bytesToWString(const char* data, size_t len, UINT cp);
-    std::string  wstringToBytes(const std::wstring& w, UINT cp);
-    std::string  bytesToUTF8(const char* data, size_t len, UINT cp);
+    std::wstring bytesToWString(const std::string& bytes, unsigned int cp);
+    std::wstring bytesToWString(const char* data, size_t len, unsigned int cp);
+    std::string  wstringToBytes(const std::wstring& w, unsigned int cp);
+    std::string  bytesToUTF8(const char* data, size_t len, unsigned int cp);
     std::string  wstringToUTF8(const std::wstring& w);
     std::wstring utf8ToWString(const std::string& u8);
-    std::string  utf8ToBytes(const std::string& u8, UINT cp);
+    std::string  utf8ToBytes(const std::string& u8, unsigned int cp);
 
     // ---------- Buffer conversions with BOM handling ----------
     bool convertBufferToUTF8(const char* data, size_t len, const EncodingInfo& src, std::string& outUTF8);

@@ -558,7 +558,7 @@ namespace MultiReplaceEngine {
 
         // A file that is not UTF-8 is read in the ANSI codepage
         if (!Encoding::isValidUTF8(text.data(), text.size())) {
-            text = Encoding::bytesToUTF8(text.data(), text.size(), CP_ACP);
+            text = Encoding::bytesToUTF8(text.data(), text.size(), 0);
         }
         if (text.size() >= 3
             && static_cast<unsigned char>(text[0]) == 0xEF
