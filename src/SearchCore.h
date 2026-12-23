@@ -122,6 +122,7 @@ public:
     // ---- search
     SearchResult performSearchForward(const SearchContext& context, sptr_t start);
     SearchResult performSearchBackward(const SearchContext& context, sptr_t start);
+    void searchAgain(SearchContext context, sptr_t start, const SearchResult& match);   // after a formula's window was open
     SearchResult performListSearchForward(const std::vector<ReplaceItemData>& list, sptr_t cursorPos, size_t& closestMatchIndex, const SearchContext& context);
     Sci_Position advanceAfterMatch(const SearchResult& r) const;
     template <typename OnMatch> void findAll(const SearchContext& context, Sci_Position start, OnMatch&& onMatch);

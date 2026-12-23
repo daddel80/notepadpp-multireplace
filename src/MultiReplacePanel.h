@@ -1340,12 +1340,16 @@ private:
     MultiReplaceEngine::IFormulaEngine* getActiveEngine();
     void nameTarget(DocTarget& target, const std::filesystem::path* explicitPath = nullptr);   // the file, for FPATH and FNAME
 
-    // What a run waiting in the debug window or an error dialog relies on: MR's document, its length and the match text
+    // What a run waiting in the debug window or an error dialog relies on
     struct WaitPoint {
-        sptr_t doc = 0;
+        sptr_t doc = 0;                     // MR's document, its length and the match text: the run goes on only if they stay
         Sci_Position length = 0;
         std::string match;
-        bool operator==(const WaitPoint&) const = default;
+        std::vector<SelectionRange> area;   // comes back when it goes on
+        sptr_t eventMask = 0;
+        ColumnDelimiterData columns;
+        bool columnsRead = false;
+        unsigned long long edits = 0;       // _textEdits: what is typed changes the column data, in any document
     };
     WaitPoint waitPoint();
     bool resumeRun(const WaitPoint& before);   // false if the document changed, the status line says so

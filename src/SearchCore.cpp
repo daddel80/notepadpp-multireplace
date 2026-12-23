@@ -296,6 +296,20 @@ SearchResult SearchCore::performRegexBackwardFallback(const SearchContext& conte
     return lastMatch;
 }
 
+// Searches in Notepad++ while the window was open, like Smart Highlighting after a double-click, leave the view their options
+// and captures. The match is found once more, an empty one right at the start too, so the run goes on as if nobody had searched.
+void SearchCore::searchAgain(SearchContext context, sptr_t start, const SearchResult& match)
+{
+    context.retrieveFoundText = false;
+    context.highlightMatch = false;
+    for (const int flags : { context.searchFlags | static_cast<int>(SCFIND_REGEXP_EMPTYMATCH_ALLOWATSTART), context.searchFlags }) {
+        send(SCI_SETSEARCHFLAGS, flags);
+        const SearchResult again = performSearchForward(context, start);
+        if (again.pos == match.pos && again.length == match.length) break;
+    }
+    send(SCI_SETSEARCHFLAGS, context.searchFlags);
+}
+
 SearchResult SearchCore::performSearchForward(const SearchContext& context, sptr_t start)
 {
     bool isBackward = false;
@@ -709,7 +723,8 @@ SearchCore::ReplaceOutcome SearchCore::replaceOne(const ReplaceItemData& itemDat
     // The match is confirmed by an independent search with the entry's own flags before anything is
     // written. It starts at the match, except where the caller knows the match is only visible from
     // the position it was searched from (\K, \G and lookbehind in the one-pass walk).
-    searchResult = performSearchForward(context, verifyFrom >= 0 ? verifyFrom : selection.startPos);
+    const Sci_Position searchStart = verifyFrom >= 0 ? verifyFrom : selection.startPos;
+    searchResult = performSearchForward(context, searchStart);
 
     // Only proceed if the found match is exactly the same as the initial selection.
     if (searchResult.pos == selection.startPos && searchResult.length == selection.length) {
@@ -745,11 +760,13 @@ SearchCore::ReplaceOutcome SearchCore::replaceOne(const ReplaceItemData& itemDat
                 run.formula = { &_target, itemIndex, searchResult.pos, searchResult.length };
                 MultiReplaceEngine::FormulaResult res = engine->execute(
                     scriptUTF8, vars, replaceModeOf(itemData), documentCodepage);
+                const bool waited = run.formula.waited;
                 run.formula = {};
 
                 if (!res.success) {
                     return ReplaceOutcome::FormulaFailed;
                 }
+                if (waited) searchAgain(context, searchStart, searchResult);
                 skipReplace = res.skip;
                 engineOutputIsRegexSafe = res.outputIsRegexSafe;
 
@@ -828,7 +845,8 @@ bool SearchCore::replaceAll(const ReplaceItemData& itemData, int& findCount, int
 
     send(SCI_SETSEARCHFLAGS, context.searchFlags);
 
-    SearchResult searchResult = performSearchForward(context, startPos);
+    Sci_Position searchStart = startPos;
+    SearchResult searchResult = performSearchForward(context, searchStart);
 
     // --- Replace at matches---
     if (!options.matches.usable()) return false;
@@ -898,11 +916,13 @@ bool SearchCore::replaceAll(const ReplaceItemData& itemData, int& findCount, int
                     run.formula = { &_target, itemIndex, searchResult.pos, searchResult.length };
                     MultiReplaceEngine::FormulaResult res = engine->execute(
                         luaTemplateUTF8, vars, replaceModeOf(itemData), documentCodepage);
+                    const bool waited = run.formula.waited;
                     run.formula = {};
 
                     if (!res.success) {
                         return false;
                     }
+                    if (waited) searchAgain(context, searchStart, searchResult);
                     skipReplace = res.skip;
                     engineOutputIsRegexSafe = res.outputIsRegexSafe;
 
@@ -945,7 +965,8 @@ bool SearchCore::replaceAll(const ReplaceItemData& itemData, int& findCount, int
             if (searchResult.length == 0 || nextPos != searchResult.pos) {
                 nextPos = ensureForwardProgress(nextPos, searchResult);
             }
-            searchResult = performSearchForward(context, nextPos);
+            searchStart = nextPos;
+            searchResult = performSearchForward(context, searchStart);
         }
     }
     return true;

@@ -4846,9 +4846,24 @@ int MultiReplace::showDebugWindow(const std::string& message)
 // dialog it still opens a file from the Explorer.
 bool MultiReplace::resumeRun(const WaitPoint& before)
 {
-    if (waitPoint() == before) return true;
-    noteRunStop(LM.get(L"status_debug_document_changed"));
-    return false;
+    const WaitPoint now = waitPoint();
+    if (now.doc != before.doc || now.length != before.length || now.match != before.match) {
+        noteRunStop(LM.get(L"status_debug_document_changed"));
+        return false;
+    }
+
+    // Going to another tab and back or typing there took the run's area, its column data and the event mask of the view
+    if (_run && _run->formula.target) {
+        const DocTarget* const target = _run->formula.target;
+        _run->formula.waited = true;
+        target->sci.send(SCI_SETMODEVENTMASK, static_cast<uptr_t>(before.eventMask), 0);
+        target->area = before.area;
+        if (before.columnsRead && (now.edits != before.edits || target->columns.lines().empty())) {
+            target->columns.setSettings(before.columns);
+            target->columns.readAll(target->sci);
+        }
+    }
+    return true;
 }
 
 // A file waits in the hidden buffer, any other document in the view the panel is bound to: a switch of tabs ends the
@@ -4871,7 +4886,13 @@ MultiReplace::WaitPoint MultiReplace::waitPoint()
         doc.send(SCI_GETTEXTRANGEFULL, 0, reinterpret_cast<sptr_t>(&range));
         point.match.assign(buffer.data(), static_cast<size_t>(formula.matchLength));
     }
-    if (target && target->sci.window != doc.window && target->sci.send(SCI_GETDOCPOINTER, 0, 0) != point.doc) point.doc = 0;
+    if (!target) return point;
+    if (target->sci.window != doc.window && target->sci.send(SCI_GETDOCPOINTER, 0, 0) != point.doc) point.doc = 0;
+    point.eventMask = target->sci.send(SCI_GETMODEVENTMASK, 0, 0);
+    point.area = target->area;
+    point.columns = target->columns.settings();
+    point.columnsRead = !target->columns.lines().empty();
+    point.edits = _textEdits;
     return point;
 }
 

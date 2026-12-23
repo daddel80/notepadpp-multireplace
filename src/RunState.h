@@ -73,6 +73,7 @@ struct FormulaContext {
     std::size_t entry = SIZE_MAX;       // in the list, SIZE_MAX outside
     std::ptrdiff_t matchPos = -1;       // -1 without a match, as for an entry that prepares the run
     std::ptrdiff_t matchLength = 0;
+    bool waited = false;                // its window was open: Notepad++ may have searched in the document since
 };
 
 struct RunState {
