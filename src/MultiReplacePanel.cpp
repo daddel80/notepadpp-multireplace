@@ -186,11 +186,7 @@ FileFormat resolveFormat(const std::wstring& path) {
 // Pointer-sized BufferID
 using BufferID = UINT_PTR;
 
-// Async leave-clean state machine
-static BufferID g_prevBufID = 0;    // last active buffer (source)
-static BufferID g_returnBufID = 0;    // where we must end up
-static BufferID g_pendingCleanID = 0;    // buffer we still need to clean
-static bool     g_cleanInProgress = false;
+static BufferID g_prevBufID = 0;    // last active buffer: Flow Tabs padding goes out of it once it is left
 
 // Static member: thread-local message filter hook for Alt+Up/Down
 HHOOK MultiReplace::_hMsgFilterHook = nullptr;
@@ -2353,6 +2349,12 @@ INT_PTR CALLBACK MultiReplace::run_dlgProc(UINT message, WPARAM wParam, LPARAM l
     {
         // The hook may have replayed already before a further Ctrl+Z/Y; then nothing is pending
         flushFlowTabsReplays();
+        return TRUE;
+    }
+
+    case WM_FLOWTAB_LEFT:
+    {
+        cleanLeftDocument();
         return TRUE;
     }
 
@@ -9763,15 +9765,16 @@ static bool getViewIndexFromBufferID(BufferID bufID, int& viewOut, int& indexOut
     return true;
 }
 
-// Post (not Send) an activation to avoid reentrancy freezes inside onDocumentSwitched().
-// Returns false if the buffer no longer shows in a visible view: for a hidden one Notepad++ would activate that index here.
-static bool postActivateBufferID(BufferID bufID)
+// Activates a buffer, where its document is shown already if a view shows it.
+// Returns false if it has no tab in a visible view: for a hidden one Notepad++ would activate that index here.
+static bool activateBufferID(BufferID bufID, std::intptr_t document)
 {
-    for (const int view : { MAIN_VIEW, SUB_VIEW }) {
+    const bool inSub = ::SendMessage(g_nppData._scintillaSecondHandle, SCI_GETDOCPOINTER, 0, 0) == document;
+    for (const int view : { inSub ? SUB_VIEW : MAIN_VIEW, inSub ? MAIN_VIEW : SUB_VIEW }) {
         const HWND sci = (view == MAIN_VIEW) ? g_nppData._scintillaMainHandle : g_nppData._scintillaSecondHandle;
         const int pos = static_cast<int>(::SendMessage(g_nppData._nppHandle, NPPM_GETPOSFROMBUFFERID, (WPARAM)bufID, view));
         if (pos < 0 || ((pos >> 30) & 0x3) != view || !::IsWindowVisible(sci)) continue;
-        ::PostMessage(g_nppData._nppHandle, NPPM_ACTIVATEDOC, static_cast<WPARAM>(view), static_cast<LPARAM>(pos & 0x3FFFFFFF));
+        ::SendMessage(g_nppData._nppHandle, NPPM_ACTIVATEDOC, static_cast<WPARAM>(view), static_cast<LPARAM>(pos & 0x3FFFFFFF));
         return true;
     }
     return false;
@@ -9812,58 +9815,15 @@ void MultiReplace::onDocumentSwitched()
     if (g_prevBufID == 0)
         g_prevBufID = currBufID;
 
-    // PHASE A: We posted an activation to the *previous* buffer, and it is now active.
-    // Clean *here*, because now the leaving document is really active. The padding goes
-    // out with an undo marker: Ctrl+Z there brings it back.
-    if (g_cleanInProgress && g_pendingCleanID == currBufID)
-    {
-        std::vector<ColumnTabs::Range> ranges;
-        {
-            WaitCursor wait;
-            ScopedRedrawLock redrawLock(hSci);
-            ColumnLayout::Unlogged noLog(self->_columns);
-            self->_flowTabs.switchOff(directSend(hSci), &ranges);
-        }
-        self->afterFlowTabsChange(ranges, false, false);
-        self->noteCSVText();   // the text this document is left with
-
-        // Now go back to the originally requested target buffer, asynchronously (not into a hidden view).
-        const BufferID backID = g_returnBufID;
-        g_pendingCleanID = 0;
-        g_cleanInProgress = false;
-        // No way back (closed, or in a view that closed): this document stays, without its padding
-        if (!postActivateBufferID(backID))
-            self->showStatusMessage(LM.get(L"status_tabs_removed"), MessageStatus::Info);
-        return; // stop here; arrival on target continues in the next call
-    }
-
-    // PHASE B: Natural user switch (we just arrived on a target buffer).
-    // If the previous buffer has padding, schedule an async hop back to clean it.
+    // An aligned document was left: its padding goes out once the switch is over. Activating in here can freeze Notepad++,
+    // and a click on a tab of the other view reports the document shown there first.
     // Aligned by tab stops only, it lost them with the view and is aligned no more.
-    const bool differentDoc = (g_prevBufID != 0 && g_prevBufID != currBufID);
     const auto prev = self->_flowTabsDocs.find(g_prevBufID);
-    const bool prevKnown = differentDoc && prev != self->_flowTabsDocs.end();
-    const bool prevHasPads = prevKnown && self->_flowTabs.padded(prev->second);
-    if (prevKnown && !prevHasPads)
-        self->_flowTabs.leave(prev->second);
-
-    if (!g_cleanInProgress && prevHasPads)
-    {
-        // Remember where to return after cleaning; then hop back asynchronously.
-        g_returnBufID = currBufID;
-        g_pendingCleanID = g_prevBufID;
-        g_cleanInProgress = true;
-        if (!postActivateBufferID(g_prevBufID))
-        {
-            // Buffer was closed or shows only in a hidden view - abandon cleanup.
-            g_pendingCleanID = 0;
-            g_cleanInProgress = false;
-            // Fall through to normal arrival housekeeping below.
-        }
-        else
-        {
-            return; // we will clean in the next onDocumentSwitched() (when prev becomes active)
-        }
+    if (g_prevBufID != currBufID && prev != self->_flowTabsDocs.end()) {
+        if (!self->_flowTabs.padded(prev->second))
+            self->_flowTabs.leave(prev->second);
+        else if (::PostMessage(self->_hSelf, WM_FLOWTAB_LEFT, 0, 0))
+            return;   // cleanLeftDocument() goes on
     }
 
     // From here: normal "arrival" housekeeping for the active doc (cheap; no text scans).
@@ -9890,6 +9850,35 @@ void MultiReplace::onDocumentSwitched()
 
     // This buffer is now the "previous" for the *next* user switch
     g_prevBufID = currBufID;
+}
+
+// The switch that left an aligned document is over: its padding goes out there with an undo marker, Ctrl+Z there brings it
+// back. Then the user arrives, and both views show the tabs he chose.
+void MultiReplace::cleanLeftDocument()
+{
+    const BufferID currBufID =
+        (BufferID)::SendMessage(g_nppData._nppHandle, NPPM_GETCURRENTBUFFERID, 0, 0);
+    if (g_prevBufID == currBufID) return;   // it is in use after all, moved to the other view for example
+
+    const auto left = _flowTabsDocs.find(g_prevBufID);
+    if (left != _flowTabsDocs.end() && _flowTabs.padded(left->second)) {
+        DocCycleGuard cycle;
+        if (activateBufferID(g_prevBufID, left->second)) {
+            pointerToScintilla();
+            std::vector<ColumnTabs::Range> ranges;
+            {
+                WaitCursor wait;
+                ScopedRedrawLock redrawLock(_hScintilla);
+                ColumnLayout::Unlogged noLog(_columns);
+                _flowTabs.switchOff(directSend(_hScintilla), &ranges);
+            }
+            afterFlowTabsChange(ranges, false, false);
+            noteCSVText();   // the text this document is left with
+        }
+        parkCSVView();
+    }
+    g_prevBufID = currBufID;
+    onDocumentSwitched();
 }
 
 // Bind to one view explicitly. pointerToScintilla() cannot do this:

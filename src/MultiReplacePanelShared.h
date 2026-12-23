@@ -44,6 +44,7 @@ inline UndoRedoManager& URM = UndoRedoManager::instance();
 inline constexpr UINT WM_FLOWTAB_UNDO = WM_APP + 4;
 inline constexpr UINT WM_TANDEM_SNAP = WM_APP + 5;    // LL hook -> snap the pair
 inline constexpr UINT WM_REPLACE_MARKS_STROKE = WM_APP + 6;   // the views have their new DPI: the marks follow it
+inline constexpr UINT WM_FLOWTAB_LEFT = WM_APP + 7;   // the switch that left an aligned document is over
 
 // The wait cursor while Flow Tabs work through a large document
 class WaitCursor {

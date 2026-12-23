@@ -1490,6 +1490,7 @@ private:
     void showDeleteDuplicatesDialog();
     void deleteDuplicateLines();
     void clearFlowTabsIfAny();
+    void cleanLeftDocument();
     bool runCSVWithFlowTabs(CSVOp op, const std::function<bool()>& body);
     bool showFlowTabsIntroDialog(bool& dontShowFlag) const;
     ViewState saveViewState() const;
