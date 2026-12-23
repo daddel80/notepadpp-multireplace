@@ -121,9 +121,10 @@ public:
 
     // ---- search
     SearchResult performSearchForward(const SearchContext& context, sptr_t start);
+    SearchResult performFirstSearch(const SearchContext& context, sptr_t start);   // an empty match right at the start counts
     SearchResult performSearchBackward(const SearchContext& context, sptr_t start);
     void searchAgain(SearchContext context, sptr_t start, const SearchResult& match);   // after a formula's window was open
-    SearchResult performListSearchForward(const std::vector<ReplaceItemData>& list, sptr_t cursorPos, size_t& closestMatchIndex, const SearchContext& context);
+    SearchResult performListSearchForward(const std::vector<ReplaceItemData>& list, sptr_t cursorPos, size_t& closestMatchIndex, const SearchContext& context, size_t replacedEntry = SIZE_MAX);
     Sci_Position advanceAfterMatch(const SearchResult& r) const;
     template <typename OnMatch> void findAll(const SearchContext& context, Sci_Position start, OnMatch&& onMatch);
 
@@ -179,7 +180,7 @@ template <typename OnMatch>
 void SearchCore::findAll(const SearchContext& context, Sci_Position start, OnMatch&& onMatch)
 {
     Sci_Position pos = start;
-    for (SearchResult r = performSearchForward(context, pos); r.pos >= 0; r = performSearchForward(context, pos)) {
+    for (SearchResult r = performFirstSearch(context, pos); r.pos >= 0; r = performSearchForward(context, pos)) {
         pos = advanceAfterMatch(r);
         if (!onMatch(r, pos)) break;
     }

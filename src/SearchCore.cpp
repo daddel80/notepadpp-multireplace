@@ -331,6 +331,17 @@ SearchResult SearchCore::performSearchForward(const SearchContext& context, sptr
     return result;
 }
 
+// The first search of a run over all matches, or the one that confirms a match. The regex engine holds back an empty match
+// where the last search ended, as already found: here it may have been another entry's or the one of Find Next.
+SearchResult SearchCore::performFirstSearch(const SearchContext& context, sptr_t start)
+{
+    if (!(context.searchFlags & SCFIND_REGEXP)) return performSearchForward(context, start);
+    send(SCI_SETSEARCHFLAGS, context.searchFlags | SCFIND_REGEXP_EMPTYMATCH_ALLOWATSTART);
+    const SearchResult result = performSearchForward(context, start);
+    send(SCI_SETSEARCHFLAGS, context.searchFlags);
+    return result;
+}
+
 SearchResult SearchCore::performSearchBackward(const SearchContext& context, sptr_t start)
 {
     bool isBackward = true;
@@ -503,7 +514,9 @@ SearchResult SearchCore::performSearchColumn(const SearchContext& context, sptr_
     return result; // No match found in column mode
 }
 
-SearchResult SearchCore::performListSearchForward(const std::vector<ReplaceItemData>& list, sptr_t cursorPos, size_t& closestMatchIndex, const SearchContext& context) {
+// The nearest match of any entry, the upper one on a tie. The entry that has just replaced the match before cursorPos does not
+// find an empty one right behind it, as in Replace All.
+SearchResult SearchCore::performListSearchForward(const std::vector<ReplaceItemData>& list, sptr_t cursorPos, size_t& closestMatchIndex, const SearchContext& context, size_t replacedEntry) {
     SearchResult closestMatch;
     closestMatch.pos = -1;
     closestMatch.length = 0;
@@ -527,7 +540,11 @@ SearchResult SearchCore::performListSearchForward(const std::vector<ReplaceItemD
 
         send(SCI_SETSEARCHFLAGS, localContext.searchFlags);
 
-        SearchResult result = performSearchForward(localContext, cursorPos);
+        SearchResult result = performFirstSearch(localContext, cursorPos);
+        if (i == replacedEntry && result.pos == cursorPos && result.length == 0) {
+            const Sci_Position next = advanceAfterMatch(result);
+            result = (next > cursorPos) ? performFirstSearch(localContext, next) : SearchResult{};
+        }
 
         if (result.pos >= 0) {
             if (closestMatch.pos < 0 || result.pos < closestMatch.pos) {
@@ -724,7 +741,7 @@ SearchCore::ReplaceOutcome SearchCore::replaceOne(const ReplaceItemData& itemDat
     // written. It starts at the match, except where the caller knows the match is only visible from
     // the position it was searched from (\K, \G and lookbehind in the one-pass walk).
     const Sci_Position searchStart = verifyFrom >= 0 ? verifyFrom : selection.startPos;
-    searchResult = performSearchForward(context, searchStart);
+    searchResult = verifyFrom >= 0 ? performSearchForward(context, searchStart) : performFirstSearch(context, searchStart);
 
     // Only proceed if the found match is exactly the same as the initial selection.
     if (searchResult.pos == selection.startPos && searchResult.length == selection.length) {
@@ -846,7 +863,7 @@ bool SearchCore::replaceAll(const ReplaceItemData& itemData, int& findCount, int
     send(SCI_SETSEARCHFLAGS, context.searchFlags);
 
     Sci_Position searchStart = startPos;
-    SearchResult searchResult = performSearchForward(context, searchStart);
+    SearchResult searchResult = performFirstSearch(context, searchStart);
 
     // --- Replace at matches---
     if (!options.matches.usable()) return false;

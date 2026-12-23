@@ -32,6 +32,8 @@
 //      new selection every hit right to left, none twice; from every cursor in the scope the last hit before it
 //   D  CSV column scope (quotes, empty cells, CRLF, a two-character delimiter, UTF-8, literals spanning a
 //      delimiter): pressing through from the end and from every cursor position the last hit before it
+//   E  a run over all hits, as Replace All searches: neither what was found before it (performFirstSearch) nor a search
+//      in the same view while it waits for the window of a formula (searchAgain) changes its hits and captures
 // Build: object files as for onepass_engine_qa (Notepad++ sources: scintilla + boostregex, Boost.Regex), then
 //   g++ -std=c++20 -O2 -DNDEBUG -I$S/include -I$S/src find_prev_engine_qa.cpp ../SearchCore.cpp ../ColumnLayout.cpp
 //       ../OnePassHits.cpp encoding_utf8.cpp *.o -lboost_regex -o find_prev_engine_qa
@@ -188,6 +190,37 @@ static Hit columnBackward(Doc& doc, Sci::Position start, const std::string& pat,
     return searchBackward(doc, start, pat, flags, skipEmptyAt, false, true);
 }
 
+// Every hit of a run and its first capture. While it waits at one, somebody searches in the view, as Notepad++ does for a
+// double-click or in its Find dialog, and leaves it other options and another match.
+struct RunHit {
+    Hit hit;
+    std::string capture;
+    bool operator==(const RunHit& o) const { return hit == o.hit && capture == o.capture; }
+};
+static std::vector<RunHit> runOverAll(Doc& doc, const std::string& pat, int flags, bool searched, bool again) {
+    SearchContext context;
+    context.findText = pat;
+    context.searchFlags = flags;
+    context.docLength = doc.len();
+    doc.target.sci.send(SCI_SETSEARCHFLAGS, static_cast<uptr_t>(flags));
+    std::vector<RunHit> hits;
+    Sci_Position start = 0;
+    doc.core.findAll(context, start, [&](const SearchResult& r, Sci_Position next) {
+        if (searched) {
+            doc.target.sci.send(SCI_SETSEARCHFLAGS, SCFIND_REGEXP | SCFIND_POSIX);
+            doc.target.sci.send(SCI_SETTARGETRANGE, 0, doc.len());
+            doc.target.sci.send(SCI_SEARCHINTARGET, 3, reinterpret_cast<sptr_t>("(.)"));
+        }
+        if (again) doc.core.searchAgain(context, start, r);
+        Sci::Position length = 2;
+        const char* const capture = (flags & SCFIND_REGEXP) ? doc.d->SubstituteByPosition("\\1", &length) : nullptr;
+        hits.push_back({ { r.pos, r.length }, capture ? std::string(capture, static_cast<size_t>(length)) : std::string() });
+        start = next;
+        return static_cast<Sci::Position>(hits.size()) <= 2 * doc.len();
+    });
+    return hits;
+}
+
 // The reference searches forward only and on its own
 static Hit forward(Doc& doc, Sci::Position from, Sci::Position to, const std::string& pat, int flags) {
     Sci::Position l = static_cast<Sci::Position>(pat.size());
@@ -264,11 +297,11 @@ static std::string show(const std::string& s) { std::string o; for (char c : s) 
 
 int main() {
     const std::vector<std::string> texts = { "foo bar foo baz foo bar", "foofoofoo", "aa\nbb\n\ncc\n", "ab cd\r\nef\r\n\r\ng",
-                                             "x  yy x", "f\xC3\xA4\xC3\xA4 f\xC3\xA4\xC3\xA4\n\xC3\xA4" };
+                                             "x  yy x", "f\xC3\xA4\xC3\xA4 f\xC3\xA4\xC3\xA4\n\xC3\xA4", "a.b A.B aab a.b" };
     const std::vector<std::pair<std::string, bool>> pats = { { "foo", false }, { "a", false }, { "\xC3\xA4", false },
         { "^", true }, { "$", true }, { "\\b", true }, { "(?=b)", true }, { "x*", true }, { "\\w+", true }, { "fo+", true },
-        { "b+|^", true }, { "^$", true }, { "\\r?\\n", true } };
-    int failsA = 0, failsB = 0, failsC = 0, cases = 0, runs = 0, scopeRuns = 0, scopeClicks = 0;
+        { "b+|^", true }, { "^$", true }, { "\\r?\\n", true }, { "a.b", false }, { "(\\w)(\\W)?", true } };
+    int failsA = 0, failsB = 0, failsC = 0, failsE = 0, cases = 0, runs = 0, scopeRuns = 0, scopeClicks = 0, notAgain = 0;
     for (const auto& t : texts) for (const auto& [pat, regex] : pats) {
         const int flags = findFlags(regex);
         Doc doc(t);
@@ -296,6 +329,15 @@ int main() {
         ++runs;
         if (got != want && ++failsB <= 8)
             std::printf("B FAIL '%s' in '%s': %zu presses, %zu hits expected\n", show(pat).c_str(), show(t).c_str(), got.size(), want.size());
+
+        const int allFlags = buildSearchFlags(/*wholeWord=*/false, /*matchCase=*/true, regex);   // E: B ended at the first hit
+        Doc fresh(t);
+        const std::vector<RunHit> alone = runOverAll(fresh, pat, allFlags, false, false);
+        notAgain += runOverAll(fresh, pat, allFlags, true, false) != alone;
+        for (const bool searched : { false, true })
+            if (runOverAll(doc, pat, allFlags, searched, searched) != alone && ++failsE <= 8)
+                std::printf("E FAIL '%s' in '%s': other hits or captures after a search %s\n", show(pat).c_str(), show(t).c_str(),
+                    searched ? "in between" : "before");
 
         for (const std::vector<ScopeRange>& scope : scopesFor(doc)) {   // C: Selection scope
             const std::vector<Hit> inScope = walkScope(doc, scope, pat, flags);
@@ -368,7 +410,8 @@ int main() {
     std::printf("A  %d cursor positions: %d wrong\nB  %d texts x patterns pressed through: %d wrong\n", cases, failsA, runs, failsB);
     std::printf("C  %d scopes pressed through, %d cursor positions in them: %d wrong\n", scopeRuns, scopeClicks, failsC);
     std::printf("D  %d column runs pressed through, %d cursor positions in them: %d wrong\n", columnRuns, columnClicks, failsD);
-    const bool ok = failsA == 0 && failsB == 0 && failsC == 0 && failsD == 0;
+    std::printf("E  %d runs after another search and searched into at each hit: %d wrong, without searchAgain %d\n", runs, failsE, notAgain);
+    const bool ok = failsA == 0 && failsB == 0 && failsC == 0 && failsD == 0 && failsE == 0 && notAgain > 0;
     std::printf("\n%s\n", ok ? "ALL CHECKS PASSED" : "CHECKS FAILED");
     return ok ? 0 : 1;
 }

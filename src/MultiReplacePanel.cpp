@@ -4687,6 +4687,7 @@ void MultiReplace::handleReplaceButton() {
         }
 
         bool wasReplaced = false;  // Detection for eplacements
+        size_t replacedEntry = SIZE_MAX;
         for (size_t i = 0; i < _replaceListData.size(); ++i) {
             if (_replaceListData[i].isEnabled) {
                 context.findText = core.convertAndExtendW(_replaceListData[i].findText, _replaceListData[i].extended);
@@ -4706,6 +4707,7 @@ void MultiReplace::handleReplaceButton() {
                 }
                 wasReplaced = (outcome == ReplaceOutcome::Replaced);
                 if (wasReplaced) {
+                    replacedEntry = i;
                     context.docLength = send(SCI_GETLENGTH); // Update after replacement changed document size
                     refreshCounts();
                     break;
@@ -4714,7 +4716,7 @@ void MultiReplace::handleReplaceButton() {
         }
 
         if (!(wasReplaced && _stayAfterReplaceEnabled)) {
-            searchResult = core.performListSearchForward(_replaceListData, newPos, matchIndex, context);
+            searchResult = core.performListSearchForward(_replaceListData, newPos, matchIndex, context, replacedEntry);
 
             if (searchResult.pos < 0 && wrapAroundEnabled) {
                 searchResult = core.performListSearchForward(_replaceListData, 0, matchIndex, context);
@@ -4784,10 +4786,10 @@ void MultiReplace::handleReplaceButton() {
         }
 
         if (!(wasReplaced && _stayAfterReplaceEnabled)) {
-            searchResult = core.performSearchForward(context, newPos);
+            searchResult = wasReplaced ? core.performSearchForward(context, newPos) : core.performFirstSearch(context, newPos);
 
             if (searchResult.pos < 0 && wrapAroundEnabled) {
-                searchResult = core.performSearchForward(context, 0);
+                searchResult = core.performFirstSearch(context, 0);
             }
         }
 
