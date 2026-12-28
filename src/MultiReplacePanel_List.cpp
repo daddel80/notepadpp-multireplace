@@ -1782,7 +1782,7 @@ void MultiReplace::updateHeaderSelection() {
 void MultiReplace::updateHeaderSortDirection() {
     const wchar_t* ascendingSymbol = L" ▲";
     const wchar_t* descendingSymbol = L" ▼";
-    const wchar_t* lockedSymbol = L" 🔒"; // Lock symbol for locked columns
+    const std::wstring lockedSymbol = std::wstring(L" ") + symbol(PanelSymbol::ColumnLocked).text;
 
     // Iterate through all columns in _columnIndices
     for (const auto& [columnID, columnIndex] : _columnIndices) {

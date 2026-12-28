@@ -27,6 +27,7 @@
 #include "menuCmdID.h"
 
 #include <shlwapi.h>
+#include <array>
 
 namespace NppStyleKit {
 
@@ -154,6 +155,47 @@ namespace NppStyleKit {
         for (const size_t pos : DocScope::colorMenuPositions(items, IDM_VIEW_TAB_COLOUR_1, IDM_VIEW_TAB_COLOUR_5, IDM_VIEW_TAB_COLOUR_NONE))
             colors.push_back(sampleColor(samples[pos]));
         return colors;
+    }
+
+    // ---------- FontTools ----------
+    namespace {
+        // Side of the bitmap; the character is drawn half as high, so that every symbol differs clearly from the box
+        constexpr int CHECK_SIZE = 128;
+        using CheckBits = std::array<BYTE, CHECK_SIZE * CHECK_SIZE / 8>;
+
+        CheckBits drawnBits(HDC hdc, const wchar_t* character)
+        {
+            RECT area = { 0, 0, CHECK_SIZE, CHECK_SIZE };
+            ::PatBlt(hdc, 0, 0, CHECK_SIZE, CHECK_SIZE, WHITENESS);
+            ::DrawText(hdc, character, -1, &area, DT_SINGLELINE | DT_NOPREFIX);
+            CheckBits bits{};
+            ::GetBitmapBits(static_cast<HBITMAP>(::GetCurrentObject(hdc, OBJ_BITMAP)), static_cast<LONG>(bits.size()), bits.data());
+            return bits;
+        }
+    }
+
+    bool FontTools::canDraw(HFONT font, const wchar_t* character)
+    {
+        LOGFONT logFont{};
+        if (!::GetObject(font, sizeof(logFont), &logFont)) return true;
+        logFont.lfHeight = CHECK_SIZE / 2;
+        const HFONT largeFont = ::CreateFontIndirect(&logFont);
+        const HBITMAP bitmap = ::CreateBitmap(CHECK_SIZE, CHECK_SIZE, 1, 1, nullptr);
+        const HDC hdc = ::CreateCompatibleDC(nullptr);
+        bool drawable = true;
+        if (largeFont && bitmap && hdc) {
+            const HGDIOBJ oldFont = ::SelectObject(hdc, largeFont);
+            const HGDIOBJ oldBitmap = ::SelectObject(hdc, bitmap);
+            // Unicode has nothing at these two, so they always show the box
+            const wchar_t* unassigned = IS_HIGH_SURROGATE(character[0]) ? L"\U0001FFFD" : L"\u2FE0";
+            drawable = drawnBits(hdc, character) != drawnBits(hdc, unassigned);
+            ::SelectObject(hdc, oldBitmap);
+            ::SelectObject(hdc, oldFont);
+        }
+        if (hdc) ::DeleteDC(hdc);
+        if (bitmap) ::DeleteObject(bitmap);
+        if (largeFont) ::DeleteObject(largeFont);
+        return drawable;
     }
 
 } // namespace NppStyleKit

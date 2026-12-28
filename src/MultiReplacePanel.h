@@ -107,7 +107,34 @@ enum class FontRole {
     Normal7, // 26px Courier New
     Bold1,   // 22px Courier New Bold
     Bold2,   // 12px MS Shell Dlg 2 Bold
+    Symbol1, // 16px Wingdings
+    Symbol2, // 16px Symbol Bold
     Count    // Keep this last to determine array size
+};
+
+// Symbols that not every Windows can draw: MultiReplace::symbol() gives what the panel shows
+enum class PanelSymbol {
+    Swap = 0,
+    DropColumns,
+    CopyColumns,
+    HighlightColumns,
+    AlignColumns,
+    UnalignColumns,
+    SortAscUnsorted,
+    SortDescUnsorted,
+    ReplaceAll,
+    CopyMarked,
+    LoadList,
+    SaveList,
+    ListOn,
+    ColumnLocked,
+    Count    // Keep this last to determine array size
+};
+
+struct SymbolLook
+{
+    LPCWSTR text = L"";
+    FontRole fontRole = FontRole::Standard;
 };
 
 struct ControlInfo
@@ -796,8 +823,6 @@ private:
 
     static constexpr const wchar_t* SYMBOL_SORT_ASC = L"▲";
     static constexpr const wchar_t* SYMBOL_SORT_DESC = L"▼";
-    static constexpr const wchar_t* SYMBOL_SORT_ASC_UNSORTED = L"△";
-    static constexpr const wchar_t* SYMBOL_SORT_DESC_UNSORTED = L"▽";
 
     DPIManager* _dpiMgr; // Pointer to DPIManager instance
 
@@ -812,6 +837,7 @@ private:
     HWND _hScintilla;
     HWND _replaceListView;
     std::array<HFONT, static_cast<size_t>(FontRole::Count)> _fontHandles{};
+    std::array<SymbolLook, static_cast<size_t>(PanelSymbol::Count)> _symbols{};
     COLORREF _colorSuccess;
     COLORREF _colorError;
     COLORREF _colorInfo;
@@ -1126,6 +1152,8 @@ private:
     void cleanupFonts();
     void applyFonts();
     HFONT font(FontRole role) const;
+    void chooseSymbols();
+    const SymbolLook& symbol(PanelSymbol id) const;
     void positionAndResizeControls(int windowWidth, int windowHeight);
     void initializeCtrlMap();
     bool createAndShowWindows();

@@ -474,15 +474,38 @@ void MultiReplace::initializeWindowSize()
     );
 }
 
+namespace {
+    // What the panel shows, and what takes its place on a Windows without it: symbols from the fonts every Windows has.
+    // The two states of a button share a font.
+    struct SymbolChoice { PanelSymbol id; SymbolLook usual; SymbolLook substitute; };
+    constexpr SymbolChoice SYMBOL_CHOICES[] = {
+        { PanelSymbol::Swap,             { L"⇅", FontRole::Bold1 },     { L"\uF0AD\uF0AF", FontRole::Symbol2 } },  // arrows up, down
+        { PanelSymbol::DropColumns,      { L"✖", FontRole::Normal2 },   { L"×", FontRole::Bold1 } },
+        { PanelSymbol::CopyColumns,      { L"⧉", FontRole::Normal3 },   { L"\uF072", FontRole::Symbol1 } },        // square with a shadow
+        { PanelSymbol::HighlightColumns, { L"🖍", FontRole::Normal2 },   { L"\uF021", FontRole::Symbol1 } },        // pencil
+        { PanelSymbol::AlignColumns,     { L"⇥", FontRole::Normal7 },   { L"\uF0AE\uF07C", FontRole::Symbol2 } },  // arrow right, bar
+        { PanelSymbol::UnalignColumns,   { L"⇤", FontRole::Normal7 },   { L"\uF07C\uF0AC", FontRole::Symbol2 } },  // bar, arrow left
+        { PanelSymbol::SortAscUnsorted,  { L"△", FontRole::Standard },  { L"◊", FontRole::Standard } },
+        { PanelSymbol::SortDescUnsorted, { L"▽", FontRole::Standard },  { L"◊", FontRole::Standard } },
+        { PanelSymbol::ReplaceAll,       { L"∀", FontRole::Normal6 },   { L"\uF022", FontRole::Symbol2 } },        // the same sign
+        { PanelSymbol::CopyMarked,       { L"⧉", FontRole::Normal4 },   { L"\uF072", FontRole::Symbol1 } },
+        { PanelSymbol::LoadList,         { L"📂", FontRole::Standard },  { L"\uF031", FontRole::Symbol1 } },        // open folder
+        { PanelSymbol::SaveList,         { L"💾", FontRole::Normal3 },   { L"\uF03C", FontRole::Symbol1 } },        // floppy disk
+        { PanelSymbol::ListOn,           { L"☰", FontRole::Normal5 },   { L"≡", FontRole::Normal5 } },
+        { PanelSymbol::ColumnLocked,     { L"🔒", FontRole::Standard },  { L"▪", FontRole::Standard } },
+    };
+    static_assert(std::size(SYMBOL_CHOICES) == static_cast<size_t>(PanelSymbol::Count));
+}
+
 void MultiReplace::createFonts() {
     if (!_dpiMgr) return;
     cleanupFonts(); // Clean up before recreation
 
     // Helper lambda with fallback
-    auto create = [&](int height, int weight, const wchar_t* fontName) -> HFONT {
+    auto create = [&](int height, int weight, const wchar_t* fontName, DWORD charSet = DEFAULT_CHARSET) -> HFONT {
         HFONT hf = ::CreateFont(
             _dpiMgr->scaleY(height), 0, 0, 0, weight, FALSE, FALSE, FALSE,
-            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+            charSet, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
             DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, fontName
         );
         return hf ? hf : reinterpret_cast<HFONT>(::GetStockObject(DEFAULT_GUI_FONT));
@@ -500,6 +523,9 @@ void MultiReplace::createFonts() {
     _fontHandles[(size_t)FR::Normal7] = create(26, FW_NORMAL, L"Courier New");
     _fontHandles[(size_t)FR::Bold1] = create(22, FW_BOLD, L"Courier New");
     _fontHandles[(size_t)FR::Bold2] = create(12, FW_BOLD, L"MS Shell Dlg 2");
+    _fontHandles[(size_t)FR::Symbol1] = create(16, FW_NORMAL, L"Wingdings", SYMBOL_CHARSET);
+    _fontHandles[(size_t)FR::Symbol2] = create(16, FW_BOLD, L"Symbol", SYMBOL_CHARSET);
+    chooseSymbols();
 
     // Calculate metrics (Using Screen DC to allow running before window creation)
     HDC hdc = GetDC(NULL);
@@ -529,6 +555,19 @@ void MultiReplace::createFonts() {
         ReleaseDC(nullptr, hdc);
     }
     _deleteButtonColumnWidth = _crossWidthScaled;
+}
+
+// Windows 10 and later have every symbol. On an older one each is tried, and only what is missing gives way to its substitute.
+void MultiReplace::chooseSymbols() {
+    const bool complete = ::SendMessage(g_nppData._nppHandle, NPPM_GETWINDOWSVERSION, 0, 0) >= WV_WIN10;
+    for (const SymbolChoice& choice : SYMBOL_CHOICES) {
+        const bool drawable = complete || NppStyleKit::FontTools::canDraw(font(choice.usual.fontRole), choice.usual.text);
+        _symbols[static_cast<size_t>(choice.id)] = drawable ? choice.usual : choice.substitute;
+    }
+}
+
+const SymbolLook& MultiReplace::symbol(PanelSymbol id) const {
+    return _symbols[static_cast<size_t>(id)];
 }
 
 void MultiReplace::cleanupFonts() {
@@ -690,11 +729,11 @@ void MultiReplace::positionAndResizeControls(int windowWidth, int windowHeight)
     _ctrlMap[IDC_COLUMN_SORT_ASC_BUTTON] = { sx(373), sy(176), sx(30), sy(20), WC_BUTTON, SYMBOL_SORT_ASC, BS_PUSHBUTTON | WS_TABSTOP, LM.getLPCW(L"tooltip_sort_ascending"), true, FontRole::Standard };
     _ctrlMap[IDC_COLUMN_SORT_DESC_BUTTON] = { sx(404), sy(176), sx(30), sy(20), WC_BUTTON, SYMBOL_SORT_DESC, BS_PUSHBUTTON | WS_TABSTOP, LM.getLPCW(L"tooltip_sort_descending"), true, FontRole::Standard };
     // Group 2: EDIT (gap before, tight spacing)
-    _ctrlMap[IDC_COLUMN_DROP_BUTTON] = { sx(441), sy(176), sx(30), sy(20), WC_BUTTON, L"✖", BS_PUSHBUTTON | WS_TABSTOP, LM.getLPCW(L"tooltip_drop_columns"), true, FontRole::Normal2 };
-    _ctrlMap[IDC_COLUMN_COPY_BUTTON] = { sx(472), sy(176), sx(30), sy(20), WC_BUTTON, L"⧉", BS_PUSHBUTTON | WS_TABSTOP, LM.getLPCW(L"tooltip_copy_columns"), true, FontRole::Normal3 };
+    _ctrlMap[IDC_COLUMN_DROP_BUTTON] = { sx(441), sy(176), sx(30), sy(20), WC_BUTTON, symbol(PanelSymbol::DropColumns).text, BS_PUSHBUTTON | WS_TABSTOP, LM.getLPCW(L"tooltip_drop_columns"), true, symbol(PanelSymbol::DropColumns).fontRole };
+    _ctrlMap[IDC_COLUMN_COPY_BUTTON] = { sx(472), sy(176), sx(30), sy(20), WC_BUTTON, symbol(PanelSymbol::CopyColumns).text, BS_PUSHBUTTON | WS_TABSTOP, LM.getLPCW(L"tooltip_copy_columns"), true, symbol(PanelSymbol::CopyColumns).fontRole };
     // Group 3: VIEW (gap before, tight spacing)
-    _ctrlMap[IDC_COLUMN_HIGHLIGHT_BUTTON] = { sx(509), sy(176), sx(30), sy(20), WC_BUTTON, L"🖍", BS_PUSHBUTTON | WS_TABSTOP, LM.getLPCW(L"tooltip_column_highlight"), true, FontRole::Normal2 };
-    _ctrlMap[IDC_COLUMN_GRIDTABS_BUTTON] = { sx(540), sy(176), sx(30), sy(20), WC_BUTTON, L"⇥", BS_PUSHBUTTON | WS_TABSTOP, LM.getLPCW(L"tooltip_column_tabs"), true, FontRole::Normal7 };
+    _ctrlMap[IDC_COLUMN_HIGHLIGHT_BUTTON] = { sx(509), sy(176), sx(30), sy(20), WC_BUTTON, symbol(PanelSymbol::HighlightColumns).text, BS_PUSHBUTTON | WS_TABSTOP, LM.getLPCW(L"tooltip_column_highlight"), true, symbol(PanelSymbol::HighlightColumns).fontRole };
+    _ctrlMap[IDC_COLUMN_GRIDTABS_BUTTON] = { sx(540), sy(176), sx(30), sy(20), WC_BUTTON, symbol(PanelSymbol::AlignColumns).text, BS_PUSHBUTTON | WS_TABSTOP, LM.getLPCW(L"tooltip_column_tabs"), true, symbol(PanelSymbol::AlignColumns).fontRole };
     // Group 4: ANALYZE (gap before)
     _ctrlMap[IDC_COLUMN_DUPLICATES_BUTTON] = { sx(577), sy(176), sx(30), sy(20), WC_BUTTON, L"☰", BS_PUSHBUTTON | WS_TABSTOP, LM.getLPCW(L"tooltip_find_duplicates"), true, FontRole::Standard };
 
@@ -704,15 +743,15 @@ void MultiReplace::positionAndResizeControls(int windowWidth, int windowHeight)
     _ctrlMap[IDC_FIND_EDIT] = { sx(96), sy(14), comboWidth, sy(160), WC_COMBOBOX, nullptr, CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP, nullptr, false, FontRole::Normal1 };
     _ctrlMap[IDC_REPLACE_EDIT] = { sx(96), sy(44), comboWidth, sy(160), WC_COMBOBOX, nullptr, CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP, nullptr, false, FontRole::Normal1 };
 
-    // Swap Button -> Bold1
-    _ctrlMap[IDC_SWAP_BUTTON] = { swapButtonX, sy(26), sx(22), sy(27), WC_BUTTON, L"⇅", BS_PUSHBUTTON | WS_TABSTOP, nullptr, false, FontRole::Bold1 };
+    // Swap Button
+    _ctrlMap[IDC_SWAP_BUTTON] = { swapButtonX, sy(26), sx(22), sy(27), WC_BUTTON, symbol(PanelSymbol::Swap).text, BS_PUSHBUTTON | WS_TABSTOP, nullptr, false, symbol(PanelSymbol::Swap).fontRole };
 
     _ctrlMap[IDC_COPY_TO_LIST_BUTTON] = { buttonX, sy(14), sx(128), sy(52), WC_BUTTON, LM.getLPCW(L"panel_add_into_list"), BS_PUSHBUTTON | WS_TABSTOP, nullptr, false, FontRole::Standard };
     _ctrlMap[IDC_REPLACE_ALL_BUTTON] = { buttonX, sy(91), sx(128), sy(24), WC_BUTTON, LM.getLPCW(L"panel_replace_all"), BS_SPLITBUTTON | WS_TABSTOP, nullptr, false, FontRole::Standard };
     _ctrlMap[IDC_REPLACE_BUTTON] = { buttonX, sy(91), sx(96), sy(24), WC_BUTTON, LM.getLPCW(L"panel_replace"), BS_PUSHBUTTON | WS_TABSTOP, nullptr, false, FontRole::Standard };
 
-    // Replace All Small -> Normal6
-    _ctrlMap[IDC_REPLACE_ALL_SMALL_BUTTON] = { buttonX + sx(100), sy(91), sx(28), sy(24), WC_BUTTON, L"\u2200", BS_PUSHBUTTON | WS_TABSTOP, LM.getLPCW(L"tooltip_replace_all"), false, FontRole::Normal6 };
+    // Replace All Small
+    _ctrlMap[IDC_REPLACE_ALL_SMALL_BUTTON] = { buttonX + sx(100), sy(91), sx(28), sy(24), WC_BUTTON, symbol(PanelSymbol::ReplaceAll).text, BS_PUSHBUTTON | WS_TABSTOP, LM.getLPCW(L"tooltip_replace_all"), false, symbol(PanelSymbol::ReplaceAll).fontRole };
 
     _ctrlMap[IDC_2_BUTTONS_MODE] = { checkbox2X, sy(91), sx(20), sy(20), WC_BUTTON, L"", BS_AUTOCHECKBOX | WS_TABSTOP, LM.getLPCW(L"tooltip_2_buttons_mode"), false, FontRole::Standard };
 
@@ -729,8 +768,8 @@ void MultiReplace::positionAndResizeControls(int windowWidth, int windowHeight)
     // adds a bookmark on every match line (handled inside markString).
     _ctrlMap[IDC_BOOKMARK_MATCHES_CHECKBOX] = { checkbox2X, sy(149), sx(20), sy(20), WC_BUTTON, L"", BS_AUTOCHECKBOX | WS_TABSTOP, LM.getLPCW(L"tooltip_bookmark_matches"), false, FontRole::Standard };
 
-    // Copy Marked -> Normal4
-    _ctrlMap[IDC_COPY_MARKED_TEXT_BUTTON] = { buttonX + sx(100), sy(147), sx(28), sy(24), WC_BUTTON, L"⧉", BS_PUSHBUTTON | WS_TABSTOP, LM.getLPCW(L"tooltip_copy_marked_text"), false, FontRole::Normal4 };
+    // Copy Marked
+    _ctrlMap[IDC_COPY_MARKED_TEXT_BUTTON] = { buttonX + sx(100), sy(147), sx(28), sy(24), WC_BUTTON, symbol(PanelSymbol::CopyMarked).text, BS_PUSHBUTTON | WS_TABSTOP, LM.getLPCW(L"tooltip_copy_marked_text"), false, symbol(PanelSymbol::CopyMarked).fontRole };
 
     _ctrlMap[IDC_CLEAR_MARKS_BUTTON] = { buttonX, sy(175), sx(128), sy(24), WC_BUTTON, LM.getLPCW(L"panel_clear_all_marks"), BS_PUSHBUTTON | WS_TABSTOP, nullptr, false, FontRole::Standard };
 
@@ -744,14 +783,14 @@ void MultiReplace::positionAndResizeControls(int windowWidth, int windowHeight)
     // File-ops on the left, item-ops on the right, visual gap in between.
     // The New-List button lives in the tab bar (Excel/Browser convention)
     // and is positioned in the tab-bar block below.
-    _ctrlMap[IDC_LOAD_FROM_CSV_BUTTON] = { buttonX, statusRowY, sx(32), sy(24), WC_BUTTON, L"📂", BS_PUSHBUTTON | WS_TABSTOP, LM.getLPCW(L"panel_load_list"), false, FontRole::Standard };
-    _ctrlMap[IDC_SAVE_TO_CSV_BUTTON] = { buttonX + sx(36), statusRowY, sx(40), sy(24), WC_BUTTON, L"💾", BS_SPLITBUTTON | WS_TABSTOP, LM.getLPCW(L"tooltip_save"), false, FontRole::Normal3 };
+    _ctrlMap[IDC_LOAD_FROM_CSV_BUTTON] = { buttonX, statusRowY, sx(32), sy(24), WC_BUTTON, symbol(PanelSymbol::LoadList).text, BS_PUSHBUTTON | WS_TABSTOP, LM.getLPCW(L"panel_load_list"), false, symbol(PanelSymbol::LoadList).fontRole };
+    _ctrlMap[IDC_SAVE_TO_CSV_BUTTON] = { buttonX + sx(36), statusRowY, sx(40), sy(24), WC_BUTTON, symbol(PanelSymbol::SaveList).text, BS_SPLITBUTTON | WS_TABSTOP, LM.getLPCW(L"tooltip_save"), false, symbol(PanelSymbol::SaveList).fontRole };
     _ctrlMap[IDC_UP_BUTTON] = { buttonX + sx(86), statusRowY, sx(20), sy(24), WC_BUTTON, L"▲", BS_PUSHBUTTON | WS_TABSTOP | BS_CENTER, LM.getLPCW(L"tooltip_move_up"), false, FontRole::Standard };
     _ctrlMap[IDC_DOWN_BUTTON] = { buttonX + sx(108), statusRowY, sx(20), sy(24), WC_BUTTON, L"▼", BS_PUSHBUTTON | WS_TABSTOP | BS_CENTER, LM.getLPCW(L"tooltip_move_down"), false, FontRole::Standard };
 
     // Legacy buttons: repositioned but hidden (kept for handler compatibility)
-    _ctrlMap[IDC_LOAD_LIST_BUTTON] = { buttonX + sx(26), statusRowY, sx(24), sy(24), WC_BUTTON, L"📂", BS_PUSHBUTTON | WS_TABSTOP, LM.getLPCW(L"panel_load_list"), false, FontRole::Standard };
-    _ctrlMap[IDC_SAVE_BUTTON] = { buttonX + sx(52), statusRowY, sx(24), sy(24), WC_BUTTON, L"💾", BS_PUSHBUTTON | WS_TABSTOP, LM.getLPCW(L"tooltip_save"), false, FontRole::Normal3 };
+    _ctrlMap[IDC_LOAD_LIST_BUTTON] = { buttonX + sx(26), statusRowY, sx(24), sy(24), WC_BUTTON, symbol(PanelSymbol::LoadList).text, BS_PUSHBUTTON | WS_TABSTOP, LM.getLPCW(L"panel_load_list"), false, symbol(PanelSymbol::LoadList).fontRole };
+    _ctrlMap[IDC_SAVE_BUTTON] = { buttonX + sx(52), statusRowY, sx(24), sy(24), WC_BUTTON, symbol(PanelSymbol::SaveList).text, BS_PUSHBUTTON | WS_TABSTOP, LM.getLPCW(L"tooltip_save"), false, symbol(PanelSymbol::SaveList).fontRole };
     _ctrlMap[IDC_SAVE_AS_BUTTON] = { buttonX + sx(52), statusRowY, sx(24), sy(24), WC_BUTTON, LM.getLPCW(L"panel_save_as"), BS_PUSHBUTTON | WS_TABSTOP, nullptr, false, FontRole::Standard };
 
     // List (full width); WS_CLIPCHILDREN keeps its row painting (hot rows) off the cell editor
@@ -797,7 +836,7 @@ void MultiReplace::positionAndResizeControls(int windowWidth, int windowHeight)
 
     // Use List toggle -> Normal5
     LPCWSTR useListBtnText = _keepListVisible
-        ? (_useListEnabled ? L"\u2630" : L"\u2500")
+        ? (_useListEnabled ? symbol(PanelSymbol::ListOn).text : L"\u2500")
         : (_useListEnabled ? L"\u02C4" : L"\u02C5");
     _ctrlMap[IDC_USE_LIST_BUTTON] = { useListButtonX, useListButtonY, sx(22), sy(22), WC_BUTTON, useListBtnText, BS_PUSHBUTTON | WS_TABSTOP, nullptr, false, FontRole::Normal5 };
 
@@ -1859,7 +1898,7 @@ void MultiReplace::updateUseListState(bool isUpdate)
 
     // Set the button text based on the current state and mode
     if (_keepListVisible) {
-        SetDlgItemText(_hSelf, IDC_USE_LIST_BUTTON, _useListEnabled ? L"\u2630" : L"\u2500");
+        SetDlgItemText(_hSelf, IDC_USE_LIST_BUTTON, _useListEnabled ? symbol(PanelSymbol::ListOn).text : L"\u2500");
     }
     else {
         SetDlgItemText(_hSelf, IDC_USE_LIST_BUTTON, _useListEnabled ? L"\u02C4" : L"\u02C5");

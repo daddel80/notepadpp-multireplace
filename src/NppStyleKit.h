@@ -51,4 +51,11 @@ namespace NppStyleKit {
         std::vector<COLORREF> nppTabColors(HWND hNpp);
     }
 
+    // ---------- Fonts ----------
+    namespace FontTools {
+        // Whether Windows draws this character in this font, or only the box for a missing one.
+        // The fonts it falls back to count as well, and those differ between Windows versions.
+        bool canDraw(HFONT font, const wchar_t* character);
+    }
+
 } // namespace NppStyleKit

@@ -379,7 +379,7 @@ void MultiReplace::syncFlowTabsState()
         _flowTabsDocs[bufferID] = view(SCI_GETDOCPOINTER, 0, 0);
     }
     if (HWND h = ::GetDlgItem(_hSelf, IDC_COLUMN_GRIDTABS_BUTTON))
-        ::SetWindowText(h, aligned ? L"⇤" : L"⇥");
+        ::SetWindowText(h, symbol(aligned ? PanelSymbol::UnalignColumns : PanelSymbol::AlignColumns).text);
 }
 
 // Markers undo or redo reached, in order: the padding follows each step
@@ -1288,12 +1288,12 @@ void MultiReplace::updateSortButtonSymbols() {
         SetWindowText(hwndDescButton, SYMBOL_SORT_DESC);
         break;
     case SortDirection::Ascending:
-        SetWindowText(hwndAscButton, SYMBOL_SORT_ASC_UNSORTED);
+        SetWindowText(hwndAscButton, symbol(PanelSymbol::SortAscUnsorted).text);
         SetWindowText(hwndDescButton, SYMBOL_SORT_DESC);
         break;
     case SortDirection::Descending:
         SetWindowText(hwndAscButton, SYMBOL_SORT_ASC);
-        SetWindowText(hwndDescButton, SYMBOL_SORT_DESC_UNSORTED);
+        SetWindowText(hwndDescButton, symbol(PanelSymbol::SortDescUnsorted).text);
         break;
     }
 }
