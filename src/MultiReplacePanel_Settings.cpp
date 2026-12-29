@@ -388,9 +388,6 @@ void MultiReplace::loadSettings() {
     // set by restoreStateFromTab via CheckRadioButton do not fire
     // WM_COMMAND, so we must call this explicitly here.
     setUIElementVisibility();
-    ListView_SetItemCountEx(_replaceListView, _replaceListData.size(), LVSICF_NOINVALIDATEALL);
-    InvalidateRect(_replaceListView, nullptr, TRUE);
-
 }
 
 // Panel alpha from the INI, never so low that the panel looks closed

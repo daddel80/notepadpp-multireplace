@@ -1982,6 +1982,9 @@ void MultiReplace::setKeepListVisible(bool enable)
     }
     _keepListVisible = enable;
     CFG.writeBool(optSec(L"KeepListVisible"), L"KeepListVisible", _keepListVisible);
+    if (!isCreated()) {
+        return;
+    }
 
     if (!_useListEnabled) {
         const std::vector<int> listToolbarButtons = {
@@ -10008,10 +10011,11 @@ void MultiReplace::onWordStylesUpdated()
     _instance->redrawTabColorSwatch();
 }
 
+// Before the panel first opens there is nothing to repaint, and InvalidateRect without a window means every window
 void MultiReplace::onThemeChanged()
 {
     if (_instance) {
-        _instance->applyThemePalette();
+        if (_instance->isCreated()) _instance->applyThemePalette();
         _instance->applyEditorColors();
     }
 }

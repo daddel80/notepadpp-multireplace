@@ -241,8 +241,10 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* notifyCode)
         MultiReplace::onThemeChanged();
         ResultDock::instance().onThemeChanged();
         g_multiReplaceConfig.onThemeChanged();
-        g_multiReplace.applyNppDarkModeTheme(NppDarkMode::dmfHandleChange);
-        ::SetWindowPos(g_multiReplace.getHSelf(), nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+        if (g_multiReplace.isCreated()) {
+            g_multiReplace.applyNppDarkModeTheme(NppDarkMode::dmfHandleChange);
+            ::SetWindowPos(g_multiReplace.getHSelf(), nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+        }
         break;
     }
     case NPPN_WORDSTYLESUPDATED:
