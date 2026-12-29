@@ -748,6 +748,8 @@ public:
     static HWND currentEditorView();
     static void onSelectionChanged();
     static void onTextChanged();
+    static void onGlobalModified(UINT_PTR bufferID);
+    static bool isAnnouncing() { return _announcing; }
     static void onCaretPositionChanged();
     static void onViewUpdated(HWND view);
     static void onThemeChanged();
@@ -1067,6 +1069,7 @@ private:
     SelectionRange _lastFindResult = { -1, -1 };
     ListHitWalk::Walk _listWalk;                        // Find Next and Find Previous through the hits of the list
     inline static unsigned long long _textEdits = 0;    // the text changes Notepad++ reported
+    inline static bool _announcing = false;             // MR's own notices of a finished run are on their way
     RunState* _run = nullptr;                           // the run in progress, for its dialogs and the Cancel button
     FormulaContext runningFormula() const { return _run ? _run->formula : FormulaContext{}; }
 
@@ -1505,6 +1508,8 @@ private:
     LRESULT saveCopyWithoutPadding(const std::function<LRESULT()>& save);
     void onClipboardUpdate();
     void ensureModEventMask(HWND view = nullptr);
+    void announceTextChange(HWND view);
+    void announceBeforeWait();
     void bindToView(int view);
     void handleDuplicatesButton();
     void findAndMarkDuplicates(bool showDialog = true);

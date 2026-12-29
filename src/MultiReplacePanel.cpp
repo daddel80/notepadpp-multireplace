@@ -4553,6 +4553,7 @@ bool MultiReplace::replaceInDocument(DocTarget& target, const RunOptions& option
             // per-edit re-lexing and folding overhead.
             const LRESULT savedEventMask = doc.send(SCI_GETMODEVENTMASK, 0, 0);
             doc.send(SCI_SETMODEVENTMASK, 0, 0);
+            run.eventMask = savedEventMask;
 
             const SciUndo::BindingUndoGuard undo(doc, HiddenSciGuard::sendToDocument);
 
@@ -4586,6 +4587,7 @@ bool MultiReplace::replaceInDocument(DocTarget& target, const RunOptions& option
                     }
                 }
 
+            run.eventMask = 0;
             doc.send(SCI_SETMODEVENTMASK, savedEventMask, 0);
             ensureModEventMask(view);   // the first marks of the run ask for deletions beforehand
             target.columns.markStale();
@@ -4605,12 +4607,14 @@ bool MultiReplace::replaceInDocument(DocTarget& target, const RunOptions& option
         {
             const LRESULT savedEventMask = doc.send(SCI_GETMODEVENTMASK, 0, 0);
             doc.send(SCI_SETMODEVENTMASK, 0, 0);
+            run.eventMask = savedEventMask;
 
             const SciUndo::BindingUndoGuard undo(doc, HiddenSciGuard::sendToDocument);
             int findCount = 0;
             replaceSuccess = core.replaceAll(itemData, findCount, totalReplaceCount, fixedStart, SIZE_MAX, options, run);
             if (!replaceSuccess) reportMatchSelection(options.matches);
 
+            run.eventMask = 0;
             doc.send(SCI_SETMODEVENTMASK, savedEventMask, 0);
             ensureModEventMask(view);
             target.columns.markStale();
@@ -4639,6 +4643,8 @@ bool MultiReplace::replaceInDocument(DocTarget& target, const RunOptions& option
         }
     }
     releaseSelectionScope();
+
+    if (target.editor && totalReplaceCount > 0) announceTextChange(view);
 
     return replaceSuccess;
 }
@@ -4892,6 +4898,7 @@ int MultiReplace::showDebugWindow(const std::string& message)
     if (_run) applyRunCounts(_run->document);
 
     const WaitPoint before = waitPoint();
+    announceBeforeWait();
     const int response = runDebugWindow(message);
     return (response == 3 || response == -1 || resumeRun(before)) ? response : 3;
 }
@@ -5023,6 +5030,7 @@ MultiReplace::showRecoverableErrorDialog(
     if (_run) applyRunCounts(_run->document);
 
     const WaitPoint before = waitPoint();
+    announceBeforeWait();
     const Choice choice = runRecoverableErrorDialog(engineName, details);
     return (choice == Choice::Stop || resumeRun(before)) ? choice : Choice::Stop;
 }
@@ -7547,7 +7555,8 @@ void MultiReplace::applyReplaceMarksDwell(bool enabled) {
             dwellSet[i] = true;
         }
         else if (!enabled && dwellSet[i]) {
-            ::SendMessage(views[i], SCI_SETMOUSEDWELLTIME, SC_TIME_FOREVER, 0);
+            if (::SendMessage(views[i], SCI_GETMOUSEDWELLTIME, 0, 0) == DWELL_MS)
+                ::SendMessage(views[i], SCI_SETMOUSEDWELLTIME, SC_TIME_FOREVER, 0);
             dwellSet[i] = false;
         }
     }
@@ -7561,8 +7570,7 @@ void MultiReplace::applyReplaceMarksDwell(bool enabled) {
 // fallback to 20 mirrors MARK_BOOKMARK for versions without the message.
 int resolveBookmarkMarkerID()
 {
-    constexpr UINT LOCAL_NPPM_GETBOOKMARKID = (WM_USER + 1000) + 113;
-    const LRESULT id = ::SendMessage(g_nppData._nppHandle, LOCAL_NPPM_GETBOOKMARKID, 0, 0);
+    const LRESULT id = ::SendMessage(g_nppData._nppHandle, NPPM_GETBOOKMARKID, 0, 0);
     return (id > 0 && id < 32) ? static_cast<int>(id) : 20;
 }
 
@@ -9765,6 +9773,31 @@ void MultiReplace::ensureModEventMask(HWND view) {
         ::SendMessage(view, SCI_SETMODEVENTMASK, (WPARAM)(now | wanted), 0);
 }
 
+// Changes the view kept to itself: Notepad++ writes its session backup only after a reported change, other plugins keep
+// up with the text by these notices. Both hear of them once, as after Notepad++'s own Replace All
+void MultiReplace::announceTextChange(HWND view) {
+    const ScopedFlag announcing(_announcing, true);
+    SCNotification notice{};
+    notice.nmhdr.hwndFrom = view;
+    notice.nmhdr.code = SCN_MODIFIED;
+    notice.modificationType = SC_MOD_INSERTTEXT | SC_PERFORMED_USER;
+    notice.text = "";
+    ::SendMessage(g_nppData._nppHandle, WM_NOTIFY, 0, reinterpret_cast<LPARAM>(&notice));
+
+    notice = {};
+    notice.nmhdr.hwndFrom = reinterpret_cast<HWND>(::SendMessage(g_nppData._nppHandle, NPPM_GETCURRENTBUFFERID, 0, 0));
+    notice.nmhdr.code = NPPN_GLOBALMODIFIED;
+    ::SendMessage(g_nppData._nppHandle, WM_NOTIFY, 0, reinterpret_cast<LPARAM>(&notice));
+}
+
+// While a run waits, the document is the user's: Scintilla reports again what is typed, resumeRun silences it for the run
+void MultiReplace::announceBeforeWait() {
+    if (!_run || !_run->eventMask || !_run->formula.target) return;
+    const SciBinding& doc = _run->formula.target->sci;
+    doc.send(SCI_SETMODEVENTMASK, static_cast<uptr_t>(_run->eventMask), 0);
+    announceTextChange(reinterpret_cast<HWND>(doc.window));
+}
+
 // Resolve (view, index) from BufferID. Returns false if not found in any view.
 static bool getViewIndexFromBufferID(BufferID bufID, int& viewOut, int& indexOut)
 {
@@ -9979,6 +10012,18 @@ void MultiReplace::onSelectionChanged()
 
 void MultiReplace::onTextChanged() {
     ++_textEdits;
+}
+
+// Notepad++'s own Replace All and runs of other plugins report their changes only afterwards, as a whole
+void MultiReplace::onGlobalModified(UINT_PTR bufferID) {
+    MultiReplace* self = _instance;
+    if (!self || !self->_hSelf) return;
+    onTextChanged();
+    self->_columns.markStale();
+    if (!self->_isColumnHighlighted || bufferID != self->_csvBuffer
+        || IsDlgButtonChecked(self->_hSelf, IDC_COLUMN_MODE_RADIO) != BST_CHECKED) return;
+    self->_columns.readAll(self->binding());
+    self->reapplyColumnHighlighting();
 }
 
 // The text a document with a CSV view shows, as MultiReplace last saw it

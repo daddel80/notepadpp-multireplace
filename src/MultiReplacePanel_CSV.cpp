@@ -112,6 +112,7 @@ void MultiReplace::handleDeleteColumns()
         send(SCI_SETMODEVENTMASK, savedEventMask, 0);
         return true;
         });
+    if (deletedFieldsCount > 0) announceTextChange(_hScintilla);
 
     // Display a status message with the number of deleted fields.
     showStatusMessage(LM.get(L"status_deleted_fields_count", { std::to_wstring(deletedFieldsCount) }), MessageStatus::Success);
@@ -820,6 +821,7 @@ void MultiReplace::deleteDuplicateLines()
         send(SCI_SETMODEVENTMASK, savedEventMask, 0);
         return true;
         });
+    announceTextChange(_hScintilla);
 
     // Clear all bookmarks if Find Duplicates set them
     clearDuplicateBookmarks();

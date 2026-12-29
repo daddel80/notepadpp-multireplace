@@ -173,6 +173,7 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* notifyCode)
     break;
     case SCN_MODIFIED:
     {
+        if (MultiReplace::isAnnouncing()) break;   // its own notice, for Notepad++ and the other plugins
         if (notifyCode->modificationType & (SC_MOD_BEFOREDELETE | SC_MOD_INSERTTEXT)) {
             MultiReplace::processScopeFrameEdit(notifyCode);
         }
@@ -194,6 +195,12 @@ extern "C" __declspec(dllexport) void beNotified(SCNotification* notifyCode)
         }
     }
     break;
+
+    case NPPN_GLOBALMODIFIED:
+        if (!MultiReplace::isAnnouncing()) {
+            MultiReplace::onGlobalModified(reinterpret_cast<UINT_PTR>(notifyCode->nmhdr.hwndFrom));
+        }
+        break;
 
     case SCN_ZOOM:
         MultiReplace::onZoom(notifyCode);

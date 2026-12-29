@@ -84,6 +84,7 @@ struct RunState {
     bool debugSkip = false;             // "Run to End" in the debug window, for the rest of the run
     bool cancelRequested = false;
     bool strictCodepage = false;        // open document in a run over files: a replacement its codepage cannot hold is noted
+    std::intptr_t eventMask = 0;        // the notices the view gives outside the run, 0 while it is not silenced
     std::unordered_set<std::uintptr_t> closed;   // buffer ids given up while the run waited, those of files opened since included
     FormulaContext formula;
 
